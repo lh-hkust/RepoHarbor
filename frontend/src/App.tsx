@@ -1,14 +1,13 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { DndContext, DragOverlay, pointerWithin } from '@dnd-kit/core';
-import type { DragStartEvent, DragEndEvent } from '@dnd-kit/core';
 import { snapCenterToCursor } from '@dnd-kit/modifiers';
 import { AnimatePresence } from 'framer-motion';
 import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton, Snackbar, Alert, Button, useMediaQuery, useTheme, Chip, RadioGroup, Radio, FormControlLabel, Checkbox, FormControl } from '@mui/material';
 import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
-import { toastError } from './utils/errorMapping';
 import { useDragSensors } from './hooks/useDragSensors';
+import { useDragSession } from './hooks/useDockDrop';
 import { NotificationProvider } from './context/NotificationContext';
 import { ProgressProvider, useProgress } from './context/ProgressContext';
 import { Sidebar } from './components/Sidebar';
@@ -30,12 +29,11 @@ import { useKeyboardShortcuts } from './hooks';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useNotifications } from './context/NotificationContext';
-import { api, ApiRequestError } from './api';
-import { logger } from './utils/logger';
 import { formatSize } from './utils/format';
 
 export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string } }) => void;
 
+/** Data of the item being dragged; `null` when no drag is in progress. */
 type ActiveDragData = {
   type: 'repo' | 'dock';
   repoId?: string;
@@ -44,7 +42,7 @@ type ActiveDragData = {
   dockId?: string;
   dockName?: string;
   dockSize?: number;
-} | null;
+};
 
 function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
   const { t } = useConfig();
@@ -100,16 +98,6 @@ function AppInner() {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const [showWizard, setShowWizard] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
-  const [activeDragItem, setActiveDragItem] = useState<ActiveDragData>(null);
-  const [conflictMoveData, setConflictMoveData] = useState<{
-    items: Array<{ itemId: string; dockId: string; dockName: string }>;
-    sourceDockName?: string;
-    sourceDockPath?: string;
-    targetDockPath?: string;
-    conflictFiles?: string[];
-  } | null>(null);
-  const [conflictMoveMode, setConflictMoveMode] = useState<'skip' | 'config-only' | 'overwrite'>('skip');
-  const [conflictApplyAll, setConflictApplyAll] = useState(false);
   const toastId = useRef(0);
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
 
@@ -128,132 +116,33 @@ function AppInner() {
 
   const showDockBarPrompt = isLargeScreen && !useDockBar && !dockBarPromptShown && docks.length > 0;
 
-  const handleDragStart = useCallback((event: DragStartEvent) => {
-    setActiveDragItem(event.active.data.current as ActiveDragData);
-  }, []);
+  // UF-28: the pin on the drag-floated bar is the in-place way to make it
+  // persistent. The toast confirms the lasting effect and where to undo it.
+  const handlePinDockBar = useCallback(() => {
+    setUseDockBar(true);
+    window.dispatchEvent(new CustomEvent('repoharbor-toast', {
+      detail: { message: t('dockBarPinnedToast'), type: 'info' },
+    }));
+  }, [setUseDockBar, t]);
 
-  const handleDragEnd = useCallback(async (event: DragEndEvent) => {
-    setActiveDragItem(null);
-    const { active, over } = event;
-    if (!over) return;
-    const activeData = active.data.current as ActiveDragData;
-    const overData = over.data.current as ActiveDragData;
-    if (activeData?.type === 'repo' && overData?.type === 'dock' && overData.dockId) {
-      const repoId = activeData.repoId!;
-      const dockId = overData.dockId!;
-      const dockName = docks.find(d => d.id === dockId)?.name ?? dockId;
-      try {
-        const allItems = await api.listSyncItems({ repo_id: repoId });
-        const itemsToMove = allItems.filter(item => item.dock_id !== dockId);
-        // IN-01: dragging a repo onto a dock only migrates the repo's sync
-        // items from other docks (config-only move). When there is nothing to
-        // migrate, report an honest no-op instead of a "moved 0 items"
-        // success toast.
-        if (itemsToMove.length === 0) {
-          window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-            detail: { message: t('dragMovedNoneToast').replace('{dockName}', dockName), type: 'info' },
-          }));
-          return;
-        }
-        await Promise.all(itemsToMove.map(item => api.moveSyncItem(item.id, dockId, false)));
-        await refresh();
-        window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-          detail: { message: t('movedItemsToast').replace('{count}', String(itemsToMove.length)).replace('{dockName}', dockName), type: 'success' },
-        }));
-      } catch (err) {
-        if (err instanceof ApiRequestError && err.errorCategory === 'conflict') {
-          const allItems = await api.listSyncItems({ repo_id: repoId }).catch(() => []);
-          const conflictItems = allItems.filter(item => item.dock_id !== dockId);
-          if (conflictItems.length > 0) {
-            const targetDock = docks.find(d => d.id === dockId);
-            const sourceDock = docks.find(d => d.id === conflictItems[0].dock_id);
-            setConflictMoveData({
-              items: conflictItems.map(item => ({ itemId: item.id, dockId, dockName })),
-              sourceDockName: sourceDock?.name,
-              sourceDockPath: sourceDock?.root_path,
-              targetDockPath: targetDock?.root_path,
-              conflictFiles: conflictItems.map(item => item.source_path).filter(Boolean),
-            });
-            setConflictMoveMode('skip');
-            setConflictApplyAll(false);
-            return;
-          }
-        }
-        logger.error('dnd: failed to move sync items:', err);
-        window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-          detail: toastError(t, err, 'moveFailedToast'),
-        }));
-      }
-    }
-  }, [docks, refresh, t]);
-
-  const handleConfirmConflictMove = useCallback(async () => {
-    if (!conflictMoveData) return;
-    const itemsToProcess = conflictApplyAll
-      ? conflictMoveData.items
-      : [conflictMoveData.items[0]];
-
-    if (conflictMoveMode === 'skip') {
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: {
-          message: t('conflictSkipSuccessToast').replace('{count}', String(itemsToProcess.length)),
-          type: 'info',
-        },
-      }));
-      if (conflictApplyAll || conflictMoveData.items.length <= 1) {
-        setConflictMoveData(null);
-      } else {
-        setConflictMoveData({
-          ...conflictMoveData,
-          items: conflictMoveData.items.slice(1),
-        });
-      }
-      return;
-    }
-
-    const moveFiles = conflictMoveMode === 'overwrite';
-
-    // ER-09: allSettled never rejects — count real outcomes instead of
-    // reporting the request count as success.
-    const results = await Promise.allSettled(
-      itemsToProcess.map(item => api.moveSyncItem(item.itemId, item.dockId, moveFiles)),
-    );
-    const succeeded = results.filter(r => r.status === 'fulfilled').length;
-    const failed = results.length - succeeded;
-    await refresh();
-    if (failed > 0) {
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: {
-          message: t('batchCompletedPartial')
-            .replace('{success}', String(succeeded))
-            .replace('{failed}', String(failed)),
-          type: 'warning',
-        },
-      }));
-    } else {
-      window.dispatchEvent(new CustomEvent('repoharbor-toast', {
-        detail: {
-          message: t('movedItemsToast')
-            .replace('{count}', String(succeeded))
-            .replace('{dockName}', conflictMoveData.items[0].dockName),
-          type: 'success',
-        },
-      }));
-    }
-    const firstFailure = results.find(r => r.status === 'rejected');
-    if (firstFailure && firstFailure.status === 'rejected') {
-      logger.error('dnd: failed to move sync items after conflict:', firstFailure.reason);
-    }
-
-    if (conflictApplyAll || conflictMoveData.items.length <= 1) {
-      setConflictMoveData(null);
-    } else {
-      setConflictMoveData({
-        ...conflictMoveData,
-        items: conflictMoveData.items.slice(1),
-      });
-    }
-  }, [conflictMoveData, conflictMoveMode, conflictApplyAll, refresh, t]);
+  // T18: the drag session (item being dragged, the drop lifecycle with its
+  // migration request, result toasts and conflict follow-up) lives in
+  // useDragSession; `dockDrop` keeps the dock bar on screen until the drop
+  // has landed and its result is visible.
+  const {
+    activeDragItem,
+    dockDrop,
+    handleDragStart,
+    handleDragEnd,
+    handleDragCancel,
+    conflictMoveData,
+    conflictMoveMode,
+    setConflictMoveMode,
+    conflictApplyAll,
+    setConflictApplyAll,
+    handleConfirmConflictMove,
+    handleConflictCancel,
+  } = useDragSession<ActiveDragData>({ docks, refresh, t });
 
   useEffect(() => {
     const toggleHelp = () => setShowShortcutsHelp(prev => !prev);
@@ -302,7 +191,7 @@ function AppInner() {
   }, [shouldShowWizard, showWizard]);
 
   return (
-    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
@@ -333,8 +222,8 @@ function AppInner() {
             </Routes>
           </Box>
           <AnimatePresence>
-            {isDockBarVisible({ useDockBar, activeDragItem }) && (
-              <DockBar docks={docks} t={t} />
+            {isDockBarVisible({ useDockBar, activeDragItem, dockDrop }) && (
+              <DockBar docks={docks} t={t} dockDrop={dockDrop} onPin={useDockBar ? undefined : handlePinDockBar} />
             )}
           </AnimatePresence>
         </Box>
@@ -385,7 +274,7 @@ function AppInner() {
         )}
         <Dialog
           open={Boolean(conflictMoveData)}
-          onClose={() => setConflictMoveData(null)}
+          onClose={handleConflictCancel}
           maxWidth="sm"
           fullWidth
         >
@@ -474,7 +363,7 @@ function AppInner() {
             )}
           </DialogContent>
           <DialogActions>
-            <Button onClick={() => setConflictMoveData(null)}>{t('conflictMoveCancel')}</Button>
+            <Button onClick={handleConflictCancel}>{t('conflictMoveCancel')}</Button>
             <Button variant="contained" onClick={handleConfirmConflictMove}>{t('conflictMoveConfirm')}</Button>
           </DialogActions>
         </Dialog>

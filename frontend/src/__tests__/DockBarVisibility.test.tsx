@@ -1,15 +1,40 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { renderHook, render, screen, fireEvent, act } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import type { ComponentProps, ReactNode } from 'react';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { DndContext } from '@dnd-kit/core';
 import { ThemeProvider } from '@mui/material/styles';
 import { createAppTheme } from '../theme/index';
 import { ConfigProvider, useConfig } from '../context/ConfigContext';
-import { DockBar, isDockBarVisible } from '../components/DockBar';
+import {
+  DockBar,
+  isDockBarVisible,
+  DOCK_DROP_LANDING_MS,
+  DOCK_DROP_RING_OUTSET_PX,
+  DOCK_ICON_GAP_PX,
+  DOCK_ICON_MAX_SCALE,
+  DOCK_ICON_MIN_CLEARANCE_PX,
+  DOCK_ICON_SETTLED_SCALE,
+  DOCK_ICON_SIZE,
+  dockIconHoverClearancePx,
+} from '../components/DockBar';
+import { translations } from '../i18n';
 import type { DockListItem } from '../domain';
 
 const testTheme = createAppTheme('light', 'base');
+
+/**
+ * `useDndContext` reads the real DndContext unless a test sets an override,
+ * which is how the "drag hovers the bar background" state is simulated.
+ */
+let mockDndContextOverride: unknown = null;
+vi.mock('@dnd-kit/core', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@dnd-kit/core')>();
+  return {
+    ...actual,
+    useDndContext: () => mockDndContextOverride ?? actual.useDndContext(),
+  };
+});
 
 vi.mock('../api', () => ({
   api: {
@@ -102,9 +127,32 @@ function renderPersistentDockBar() {
   return { container, getPathname: () => pathname };
 }
 
+/** The parent element of the dock icons is the dock bar itself. */
+function dockBarElement(): HTMLElement {
+  const bar = screen.getByRole('button', { name: 'Alpha' }).parentElement;
+  if (!bar) throw new Error('dock bar not rendered');
+  return bar;
+}
+
+/** Renders the bar with real English strings so interpolated text can be asserted. */
+function renderDockBar(props: Partial<ComponentProps<typeof DockBar>> = {}) {
+  const ui = (current: Partial<ComponentProps<typeof DockBar>>) => (
+    <ThemeProvider theme={testTheme}>
+      <MemoryRouter>
+        <DndContext>
+          <DockBar docks={DOCKS} t={(key) => translations.en[key]} {...current} />
+        </DndContext>
+      </MemoryRouter>
+    </ThemeProvider>
+  );
+  const view = render(ui(props));
+  return { ...view, rerenderBar: (next: Partial<ComponentProps<typeof DockBar>>) => view.rerender(ui(next)) };
+}
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  mockDndContextOverride = null;
 });
 
 beforeEach(() => {
@@ -131,6 +179,38 @@ describe('isDockBarVisible', () => {
 
   it('a dock drag alone does not force the bar when the preference is off', () => {
     expect(isDockBarVisible({ useDockBar: false, activeDragItem: { type: 'dock' } })).toBe(false);
+  });
+
+  it('stays visible while a drop is settling although the drag has ended', () => {
+    expect(isDockBarVisible({
+      useDockBar: false,
+      activeDragItem: null,
+      dockDrop: { status: 'settling', dockId: 'dock-1' },
+    })).toBe(true);
+  });
+
+  it('stays visible during the grace window after a drop that moved nothing', () => {
+    expect(isDockBarVisible({
+      useDockBar: false,
+      activeDragItem: null,
+      dockDrop: { status: 'grace', dockId: null },
+    })).toBe(true);
+  });
+
+  it('stays visible while the landing confirmation outlives its request', () => {
+    expect(isDockBarVisible({
+      useDockBar: false,
+      activeDragItem: null,
+      dockDrop: { status: 'landing', dockId: 'dock-1' },
+    })).toBe(true);
+  });
+
+  it('is hidden again once the drop is idle', () => {
+    expect(isDockBarVisible({
+      useDockBar: false,
+      activeDragItem: null,
+      dockDrop: { status: 'idle', dockId: null },
+    })).toBe(false);
   });
 });
 
@@ -189,5 +269,124 @@ describe('DockBar persistent rendering (no active drag)', () => {
     // The DndContext wrapper itself stays in the DOM; the dock bar must not.
     expect(screen.queryByRole('button', { name: 'Alpha' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Beta' })).not.toBeInTheDocument();
+  });
+});
+
+describe('DockBar drop landing feedback (T18)', () => {
+  it('keeps the drop target marked and shows the in-progress hint while the migration runs', () => {
+    renderDockBar({ dockDrop: { status: 'settling', dockId: 'dock-1' } });
+
+    expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('data-drop-state', 'settling');
+    expect(screen.getByRole('button', { name: 'Beta' })).not.toHaveAttribute('data-drop-state');
+    // The in-progress hint names the dock that received the drop and is
+    // announced to assistive technology. (DndContext renders its own hidden
+    // live region, so the hint is located by its text.)
+    const hint = screen.getByText('Moving sync items to Alpha...');
+    expect(hint).toHaveAttribute('role', 'status');
+    expect(hint).toHaveAttribute('aria-live', 'polite');
+    expect(screen.queryByText('dockBarDragHint')).not.toBeInTheDocument();
+  });
+
+  it('returns the icons to rest once the drop has settled', () => {
+    const { rerenderBar } = renderDockBar({ dockDrop: { status: 'settling', dockId: 'dock-2' } });
+    expect(screen.getByRole('button', { name: 'Beta' })).toHaveAttribute('data-drop-state', 'settling');
+    expect(screen.getByText('Moving sync items to Beta...')).toBeInTheDocument();
+
+    rerenderBar({ dockDrop: { status: 'idle', dockId: null } });
+
+    expect(screen.getByRole('button', { name: 'Beta' })).not.toHaveAttribute('data-drop-state');
+    expect(screen.queryByText(/^Moving sync items to/)).not.toBeInTheDocument();
+  });
+
+  it('keeps the landing highlight but ends the in-progress hint once the request is over', () => {
+    renderDockBar({ dockDrop: { status: 'landing', dockId: 'dock-1' } });
+
+    // The target still shows where the repository landed...
+    expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('data-drop-state', 'settling');
+    expect(screen.getByRole('button', { name: 'Beta' })).not.toHaveAttribute('data-drop-state');
+    // ...but nothing is in flight any more.
+    expect(screen.queryByText(/^Moving sync items to/)).not.toBeInTheDocument();
+  });
+
+  it('drops the landing highlight when the bar enters its grace window', () => {
+    const { rerenderBar } = renderDockBar({ dockDrop: { status: 'landing', dockId: 'dock-1' } });
+    expect(screen.getByRole('button', { name: 'Alpha' })).toHaveAttribute('data-drop-state', 'settling');
+
+    rerenderBar({ dockDrop: { status: 'grace', dockId: null } });
+
+    expect(screen.getByRole('button', { name: 'Alpha' })).not.toHaveAttribute('data-drop-state');
+  });
+
+  it('plays the landing confirmation for about 300 milliseconds', () => {
+    expect(DOCK_DROP_LANDING_MS).toBeGreaterThanOrEqual(250);
+    expect(DOCK_DROP_LANDING_MS).toBeLessThanOrEqual(350);
+  });
+});
+
+describe('DockBar background hover cue (IN-29)', () => {
+  const repoDrag = { active: { id: 'repo-1', data: { current: { type: 'repo' } } } };
+
+  it('marks the bar as "not a target" while the drag hovers the gaps between icons', () => {
+    mockDndContextOverride = {
+      ...repoDrag,
+      over: { id: 'dock-bar-drop-zone', data: { current: { type: 'dock' } } },
+    };
+    renderDockBar();
+    expect(dockBarElement()).toHaveAttribute('data-drop-zone-over', 'true');
+  });
+
+  it('does not mark a miss while the drag hovers a dock icon', () => {
+    mockDndContextOverride = {
+      ...repoDrag,
+      over: { id: 'dock-drop-bar-dock-1', data: { current: { type: 'dock', dockId: 'dock-1' } } },
+    };
+    renderDockBar();
+    expect(dockBarElement()).not.toHaveAttribute('data-drop-zone-over');
+  });
+
+  it('does not mark a miss when no repository drag is in progress', () => {
+    mockDndContextOverride = {
+      active: null,
+      over: { id: 'dock-bar-drop-zone', data: { current: { type: 'dock' } } },
+    };
+    renderDockBar();
+    expect(dockBarElement()).not.toHaveAttribute('data-drop-zone-over');
+  });
+});
+
+describe('DockBar pin action (UF-28)', () => {
+  it('offers the pin only while the bar is not persistent and reports the click', () => {
+    const onPin = vi.fn();
+    const { rerenderBar } = renderDockBar({ onPin });
+
+    fireEvent.click(screen.getByRole('button', { name: translations.en.dockBarPinAction }));
+    expect(onPin).toHaveBeenCalledTimes(1);
+
+    // Persistent bar: nothing left to pin.
+    rerenderBar({});
+    expect(screen.queryByRole('button', { name: translations.en.dockBarPinAction })).not.toBeInTheDocument();
+  });
+});
+
+describe('DockBar icon spacing (VI-33)', () => {
+  it('keeps at least 4px between a magnified icon and its neighbours', () => {
+    expect(DOCK_ICON_MAX_SCALE).toBeGreaterThan(1);
+    // Counting the drop-target outline the magnified icon paints around itself.
+    expect(dockIconHoverClearancePx(DOCK_ICON_MAX_SCALE)).toBeGreaterThanOrEqual(DOCK_ICON_MIN_CLEARANCE_PX);
+    // The layout gap the bar really applies is the one the clearance is based on.
+    renderDockBar();
+    expect(getComputedStyle(dockBarElement()).gap).toBe(`${DOCK_ICON_GAP_PX}px`);
+  });
+
+  it('counts the outline, which a narrower gap would not have covered', () => {
+    expect(dockIconHoverClearancePx(DOCK_ICON_MAX_SCALE, DOCK_ICON_GAP_PX, DOCK_ICON_SIZE, 0))
+      .toBeGreaterThan(dockIconHoverClearancePx(DOCK_ICON_MAX_SCALE));
+    expect(dockIconHoverClearancePx(DOCK_ICON_MAX_SCALE, 12)).toBeLessThan(DOCK_ICON_MIN_CLEARANCE_PX);
+  });
+
+  it('keeps the landing ring of a settling icon clear of its neighbours', () => {
+    expect(
+      dockIconHoverClearancePx(DOCK_ICON_SETTLED_SCALE, DOCK_ICON_GAP_PX, DOCK_ICON_SIZE, DOCK_DROP_RING_OUTSET_PX),
+    ).toBeGreaterThanOrEqual(DOCK_ICON_MIN_CLEARANCE_PX);
   });
 });

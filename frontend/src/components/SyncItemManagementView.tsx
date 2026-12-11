@@ -66,6 +66,13 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
       setFilterRepoId(repoIdFilter);
       setSelectedRepo(repoIdFilter);
     }
+    // T18 (IN-30): a dock deep-link (the "View sync items" action of a
+    // drag-drop result) only narrows this page's dock filter. It never
+    // touches the globally selected repository.
+    const dockIdFilter = searchParams.get('dock_id');
+    if (dockIdFilter) {
+      setFilterDockId(dockIdFilter);
+    }
   }, [searchParams, setSelectedRepo]);
 
   const refreshFn = useCallback(async () => {

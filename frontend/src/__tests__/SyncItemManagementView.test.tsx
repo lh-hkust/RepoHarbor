@@ -3,6 +3,7 @@ import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { renderWithProviders } from '../test-utils';
+import { useConfig } from '../context/ConfigContext';
 import type { DockListItem, RepositoryListItem, SyncItem } from '../domain';
 import { SyncItemManagementView } from '../components/SyncItemManagementView';
 
@@ -92,8 +93,11 @@ vi.mock('../hooks/useSyncItemOperations', () => ({
   }),
 }));
 
+/** Search params are per test: the dock deep-link tests set them before rendering. */
+const mockRouter = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
+
 vi.mock('react-router-dom', () => ({
-  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  useSearchParams: () => [mockRouter.searchParams, vi.fn()],
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   NavLink: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
@@ -167,8 +171,13 @@ const items: SyncItem[] = [
   makeItem({ id: 'item-f1', repo_id: 'repo-fj', dock_id: 'dock-1', item_type: 'source', branch: 'beta', storage_size: 300 }),
 ];
 
-function renderManagementView() {
-  return renderWithProviders(<SyncItemManagementView onToast={vi.fn()} />, {
+function renderManagementView(before?: ReactNode) {
+  return renderWithProviders(
+    <>
+      {before}
+      <SyncItemManagementView onToast={vi.fn()} />
+    </>,
+    {
     config: {
       repositories: mockRepos,
       docks: mockDocks,
@@ -186,6 +195,7 @@ function rowLabels(): string[] {
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  mockRouter.searchParams = new URLSearchParams();
 });
 
 beforeEach(() => {
@@ -287,6 +297,39 @@ describe('SyncItemManagementView sort semantics', () => {
       'octocat/hello-world|alpha',
       'alibaba/fastjson|beta',
       'alibaba/fastjson|release',
+    ]);
+  });
+});
+
+describe('SyncItemManagementView dock_id deep-link (T18 / IN-30)', () => {
+  it('narrows the list to the dock in the URL without changing the global repository selection', () => {
+    mockRouter.searchParams = new URLSearchParams('dock_id=dock-2');
+    let setSelectedRepo: ((id: string | null) => void) | undefined;
+    const SelectionProbe = () => {
+      setSelectedRepo = useConfig().setSelectedRepo;
+      return null;
+    };
+
+    renderManagementView(<SelectionProbe />);
+
+    // Only the Mirror Hub (dock-2) row is listed...
+    expect(rowLabels()).toEqual(['alibaba/fastjson|release']);
+    // ...and the global repository selection was left alone, unlike repo_id.
+    expect(setSelectedRepo).not.toHaveBeenCalled();
+  });
+
+  it('follows a dock_id navigation that happens while the page is open', () => {
+    const { rerender } = renderManagementView();
+    expect(rowLabels()).toHaveLength(4);
+
+    // The "View sync items" toast action navigates to another dock.
+    mockRouter.searchParams = new URLSearchParams('dock_id=dock-1');
+    rerender(<SyncItemManagementView onToast={vi.fn()} />);
+
+    expect(rowLabels()).toEqual([
+      'alibaba/fastjson|beta',
+      'octocat/hello-world|alpha',
+      'octocat/hello-world|zeta',
     ]);
   });
 });

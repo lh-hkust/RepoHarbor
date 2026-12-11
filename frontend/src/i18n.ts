@@ -1353,8 +1353,8 @@ export const translations = {
     // WS-4 §7-§8: DockBar
     useDockBar: 'Show bottom dock bar',
     tryDockBar: 'Try DockBar?',
-    tryDockBarHint: 'Drag repositories directly onto docks',
-    tryDockBarAction: 'Try',
+    tryDockBarHint: 'Drag repositories directly onto dock icons. The dock bar can stay visible all the time: pin it on the bar or turn it on in Settings.',
+    tryDockBarAction: 'Always show',
     later: 'Later',
     dockBarSearch: 'Search docks',
 
@@ -1583,7 +1583,7 @@ export const translations = {
     noDocksForSyncItem: 'No docks available. Create a dock first to add sync items.',
     batchConfirmPauseCount: 'Pause {count} sync item(s)?',
     batchConfirmResumeCount: 'Resume {count} sync item(s)?',
-    dragHandleTooltip: 'Drag to sort',
+    dragHandleTooltip: 'Drag the repository onto a dock icon to move its sync items',
     sortDocksHint: 'Drag to reorder',
     dockNameDuplicate: 'A dock with this name already exists',
     dockBarDragHint: 'Drag a repository onto a dock to move its sync items',
@@ -1670,6 +1670,16 @@ export const translations = {
     // running task is given up and its outcome is only visible in task history.
     pollTrackingStopped: 'Stopped tracking this task. Check Task History for its progress.',
     pollTrackingStoppedAction: 'View Task History',
+
+    // T18: dock drop landing feedback
+    dockBarMigratingHint: 'Moving sync items to {dockName}...',
+    dockBarPinAction: 'Always show this bar',
+    dockBarPinnedToast: 'The dock bar now stays visible. You can turn it off in Settings.',
+    dockDropMissedToast: 'No dock was targeted. Drop the repository on a dock icon.',
+    dockDropBlockedToast: '{dockName} is locked by a failed migration. Recover it before moving sync items there.',
+    dockDropRecoverAction: 'Go to recovery',
+    dockDropGoToDockAction: 'Go to dock',
+    dockDropViewItemsAction: 'View sync items',
   },
 
   zh: {
@@ -3024,8 +3034,8 @@ export const translations = {
     // WS-4 §7-§8: 渡口栏
     useDockBar: '显示底部渡口栏',
     tryDockBar: '试试渡口栏？',
-    tryDockBarHint: '直接拖拽仓库到渡口',
-    tryDockBarAction: '试试',
+    tryDockBarHint: '可直接拖拽仓库到渡口图标。渡口栏可以常驻显示：点击栏上的图钉，或在设置中开启。',
+    tryDockBarAction: '常驻显示',
     later: '以后再说',
     dockBarSearch: '搜索渡口',
 
@@ -3254,7 +3264,7 @@ export const translations = {
     noDocksForSyncItem: '暂无可用渡口，请先创建渡口再添加同步项。',
     batchConfirmPauseCount: '暂停 {count} 个同步项？',
     batchConfirmResumeCount: '恢复 {count} 个同步项？',
-    dragHandleTooltip: '拖拽排序',
+    dragHandleTooltip: '拖拽仓库到渡口图标，迁移其同步项',
     sortDocksHint: '拖拽排序',
     dockNameDuplicate: '已存在同名渡口',
     dockBarDragHint: '拖拽仓库到渡口图标，迁移其同步项',
@@ -3338,6 +3348,16 @@ export const translations = {
     // Polling fallback (T19b / ER-21, ER-22)
     pollTrackingStopped: '已停止跟踪此任务，请到任务历史查看进度',
     pollTrackingStoppedAction: '查看任务历史',
+
+    // T18: 渡口拖放落点反馈
+    dockBarMigratingHint: '正在迁移到 {dockName}...',
+    dockBarPinAction: '常驻显示',
+    dockBarPinnedToast: '渡口栏已常驻显示，可在设置中关闭。',
+    dockDropMissedToast: '没有落在渡口图标上，请对准渡口图标后松开。',
+    dockDropBlockedToast: '{dockName} 因迁移失败被锁定，恢复后才能迁入同步项。',
+    dockDropRecoverAction: '去恢复',
+    dockDropGoToDockAction: '前往渡口',
+    dockDropViewItemsAction: '查看同步项',
   },
 } as const;
 
