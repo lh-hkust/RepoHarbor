@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { useState, useEffect, useMemo, useRef, useCallback, useContext } from 'react';
 import { useParams, Navigate, useNavigate, Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Select, MenuItem, TextField, Button, Switch, Tabs, Tab, Dialog, DialogContent, DialogTitle, DialogActions, Alert, AlertTitle, Link as MuiLink, CircularProgress, Card, CardContent, Divider, useMediaQuery, LinearProgress, Checkbox, Skeleton, ListItemButton, Fade, AppBar, Toolbar, Collapse, Stepper, Step, StepLabel, Chip, Snackbar, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, Paper } from '@mui/material';
 import { useTheme } from '@mui/material/styles';
@@ -24,6 +24,8 @@ import { detectPathOverlaps } from '../utils/pathOverlap';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
 import { useSseReconnect } from '../hooks/useSseReconnect';
+import { GuidedTourContext, useGuidedTours } from '../tours/GuidedTourProvider';
+import { resetTours } from '../tours/tourStorage';
 
 type TabName = 'general' | 'sync' | 'docks' | 'advanced';
 
@@ -33,6 +35,48 @@ function TabPanel({ children, value, index }: { children: ReactNode; value: stri
     <div role="tabpanel" hidden={hidden} id={`tabpanel-${index}`} aria-labelledby={`tab-${index}`}>
       {!hidden && <Fade in={true} timeout={250} mountOnEnter unmountOnExit>{children as ReactElement}</Fade>}
     </div>
+  );
+}
+
+/**
+ * Help & guidance section of the general settings tab (Wave C onboarding):
+ * the switch that turns automatic guided tours on or off, and the button
+ * that replays the baseline tour from its first step. `resetTours` forgets
+ * every seen tour first, so the replayed tour also becomes due again on
+ * its own route.
+ */
+function ToursSettingsSection() {
+  const { t } = useConfig();
+  const { toursEnabled, setToursEnabled, startTour } = useGuidedTours();
+
+  const handleReplayBaselineTour = () => {
+    resetTours();
+    startTour('tour-baseline');
+  };
+
+  return (
+    <>
+      <Divider sx={{ my: 2 }} />
+      <Box id="setting-tours">
+        <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('settingsToursSectionTitle')}</Typography>
+        <FormField label={t('settingsToursAutoShowLabel')} helpText={t('settingsToursAutoShowHint')}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Switch
+              checked={toursEnabled}
+              onChange={(_, checked) => setToursEnabled(checked)}
+              size="small"
+            />
+          </Box>
+        </FormField>
+        <FormField label={t('settingsToursReplayLabel')}>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Button variant="outlined" size="small" onClick={handleReplayBaselineTour}>
+              {t('settingsToursReplayButton')}
+            </Button>
+          </Box>
+        </FormField>
+      </Box>
+    </>
   );
 }
 
@@ -84,6 +128,10 @@ const SETTING_SYNONYMS: Record<string, string[]> = {
 export function SettingsView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, refresh, docks, setLang, schedulerStatus, refreshScheduler, useDockBar, setUseDockBar } = useConfig();
   const { fontSize, setFontSize, setColorMode: setCtxColorMode, setCustomColors: setCtxCustomColors, clearCustomColors: clearCtxCustomColors } = useColorMode();
+  // Read directly instead of through `useGuidedTours()` to detect the missing
+  // provider: the tours section is simply omitted when the view is rendered
+  // outside it (the application always mounts the provider).
+  const guidedTours = useContext(GuidedTourContext);
   const theme = useTheme();
   const isWide = useMediaQuery(theme.breakpoints.up('md'));
   const navigate = useNavigate();
@@ -1430,6 +1478,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </Box>
           </Box>
           </Box>
+          {guidedTours && <ToursSettingsSection />}
             </CardContent>
           </Card>
         </TabPanel>

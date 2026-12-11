@@ -115,6 +115,31 @@ describe('Sidebar is pure navigation (T15.3)', () => {
   });
 });
 
+describe('sidebar tour anchors (Wave C onboarding)', () => {
+  /** Returns the data-tour anchor of the navigation item whose link name is `label`. */
+  function tourAnchor(label: string): string | null {
+    const link = screen.getByRole('link', { name: label });
+    return link.getAttribute('data-tour');
+  }
+
+  it('anchors the four guided-tour navigation entries with data-tour', () => {
+    renderSidebar();
+
+    expect(tourAnchor('navDocks')).toBe('nav-docks');
+    expect(tourAnchor('navRepositories')).toBe('nav-repositories');
+    expect(tourAnchor('navSyncConfigurations')).toBe('nav-sync-items');
+    expect(tourAnchor('navTaskHistory')).toBe('nav-tasks');
+  });
+
+  it('does not anchor the entries the baseline tour never points at', () => {
+    renderSidebar();
+
+    expect(tourAnchor('navDashboard')).toBeNull();
+    expect(tourAnchor('navStorageStats')).toBeNull();
+    expect(tourAnchor('navSettings')).toBeNull();
+  });
+});
+
 describe('dock bar setting copy (T15.6)', () => {
   it('rewords the useDockBar label for the new always-on-bottom behavior', () => {
     expect(translations.en.useDockBar).toBe('Show bottom dock bar');

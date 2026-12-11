@@ -44,6 +44,7 @@ GitHub is the ocean of repositories. RepoHarbor is your local harbor where they 
 - **Exception detection** — mass deletion, license change, source unavailable
 - **Config import/export** — v3 auto-migration, secure key exclusion
 - **Multi-language UI** — English and Chinese
+- **First-use guided tour** — a 6-step onboarding tour on the dashboard walks new users through docks, repositories, sync items and task history; it appears automatically only once (when a new feature or an important update lands) and can be replayed or turned off in Settings → General
 - **Low memory** — target 15-25MB RSS
 - **Storage statistics dashboard** — view storage usage across all docks, including file counts, total sizes, and cache usage
 - **Disk space protection** — checks available disk space before sync operations

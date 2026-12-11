@@ -1680,6 +1680,35 @@ export const translations = {
     dockDropRecoverAction: 'Go to recovery',
     dockDropGoToDockAction: 'Go to dock',
     dockDropViewItemsAction: 'View sync items',
+
+    // Guided tours
+    tourPrevious: 'Previous',
+    tourNext: 'Next',
+    tourDone: 'Done',
+    tourClose: 'Close',
+    tourProgress: 'Step {current} of {total}',
+
+    // Baseline onboarding tour (Wave C): one welcome stop that ties the four
+    // concepts together, one stop per sidebar entry, then where to replay it.
+    tourBaselineStep1Title: 'Welcome to RepoHarbor',
+    tourBaselineStep1Description: 'Here is the whole app in one breath: a dock is where synced files are stored on this machine; a repository is the Git repository you want to mirror; a sync item decides what is synced and how often; and the task history records the result of every sync.',
+    tourBaselineStep2Title: 'Docks',
+    tourBaselineStep2Description: 'Start by creating a dock — the place where synced files live on this machine.',
+    tourBaselineStep3Title: 'Repositories',
+    tourBaselineStep3Description: 'After you add a repository address, a sync item is created for it automatically.',
+    tourBaselineStep4Title: 'Sync items',
+    tourBaselineStep4Description: 'Here you decide what is synced and how often, and you can pause a sync item or sync right away at any time.',
+    tourBaselineStep5Title: 'Task history',
+    tourBaselineStep5Description: 'The result of every sync is recorded here, and when one fails you can see why.',
+    tourBaselineStep6Title: 'Replay it any time',
+    tourBaselineStep6Description: 'From now on you can revisit this tour under Settings → Help & guidance, or turn automatic tours off there.',
+
+    // Help & guidance section of the general settings tab
+    settingsToursSectionTitle: 'Help & guidance',
+    settingsToursAutoShowLabel: 'Show guided tours automatically',
+    settingsToursAutoShowHint: 'A tour appears automatically only once, when a new feature or an important update lands.',
+    settingsToursReplayLabel: 'Beginner tour',
+    settingsToursReplayButton: 'Replay the beginner tour',
   },
 
   zh: {
@@ -3358,6 +3387,35 @@ export const translations = {
     dockDropRecoverAction: '去恢复',
     dockDropGoToDockAction: '前往渡口',
     dockDropViewItemsAction: '查看同步项',
+
+    // 引导
+    tourPrevious: '上一步',
+    tourNext: '下一步',
+    tourDone: '完成',
+    tourClose: '关闭',
+    tourProgress: '第 {current} 步，共 {total} 步',
+
+    // 基线新手引导（Wave C）：欢迎页串起四个概念，随后逐一指向侧边栏
+    // 入口，最后说明在哪里可以重看引导。
+    tourBaselineStep1Title: '欢迎使用 RepoHarbor',
+    tourBaselineStep1Description: '渡口是同步文件在本机的存放位置；仓库是要镜像的 Git 仓库；同步项决定同步什么、多久同步一次；任务历史记录每一次同步的结果。',
+    tourBaselineStep2Title: '渡口',
+    tourBaselineStep2Description: '先创建一个渡口——同步文件在本机的存放位置。',
+    tourBaselineStep3Title: '仓库',
+    tourBaselineStep3Description: '添加仓库地址后，应用会自动为它创建一个同步项。',
+    tourBaselineStep4Title: '同步项',
+    tourBaselineStep4Description: '在这里决定同步的内容与频率，也可以随时暂停或立即同步。',
+    tourBaselineStep5Title: '任务历史',
+    tourBaselineStep5Description: '每次同步的结果都记录在这里，失败时可以查看原因。',
+    tourBaselineStep6Title: '随时可以重看',
+    tourBaselineStep6Description: '以后可以在「设置 → 帮助与引导」中重新查看本引导，或关闭自动引导。',
+
+    // 设置页常规标签页的「帮助与引导」分区
+    settingsToursSectionTitle: '帮助与引导',
+    settingsToursAutoShowLabel: '自动显示引导',
+    settingsToursAutoShowHint: '引导只在新功能或重要更新上线时自动出现一次。',
+    settingsToursReplayLabel: '新手引导',
+    settingsToursReplayButton: '重新查看新手引导',
   },
 } as const;
 

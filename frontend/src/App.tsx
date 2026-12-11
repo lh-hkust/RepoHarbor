@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
+import type { ReactNode } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { DndContext, DragOverlay, pointerWithin } from '@dnd-kit/core';
 import { snapCenterToCursor } from '@dnd-kit/modifiers';
@@ -10,6 +11,7 @@ import { useDragSensors } from './hooks/useDragSensors';
 import { useDragSession } from './hooks/useDockDrop';
 import { NotificationProvider } from './context/NotificationContext';
 import { ProgressProvider, useProgress } from './context/ProgressContext';
+import { GuidedTourProvider } from './tours/GuidedTourProvider';
 import { Sidebar } from './components/Sidebar';
 import { DockBar, isDockBarVisible } from './components/DockBar';
 import { RepositoryView } from './components/RepositoryView';
@@ -384,6 +386,17 @@ function RootRedirect() {
   return <Navigate to={`/${target}`} replace />;
 }
 
+/**
+ * Mounts the guided tours. They wait as long as the setup wizard is due
+ * (the condition of `shouldShowWizard` in AppInner): the wizard is a dialog
+ * that a tour would float above.
+ */
+function GuidedTours({ children }: { children: ReactNode }) {
+  const { settings, docks } = useConfig();
+  const suspend = !settings?.wizard_completed && docks.length === 0;
+  return <GuidedTourProvider suspend={suspend}>{children}</GuidedTourProvider>;
+}
+
 export default function App() {
-  return <ProgressProvider><NotificationProvider><AppInner /></NotificationProvider></ProgressProvider>;
+  return <ProgressProvider><NotificationProvider><GuidedTours><AppInner /></GuidedTours></NotificationProvider></ProgressProvider>;
 }

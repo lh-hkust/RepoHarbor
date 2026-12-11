@@ -1,0 +1,132 @@
+/**
+ * Definitions and selection rules for versioned feature tours.
+ *
+ * A tour is offered automatically at most once per version: it is due when
+ * tours are enabled, the user is on its `route`, its `version` is strictly
+ * higher than the one already seen (see `tourStorage`) and its optional
+ * `when()` allows it. Everything here is pure; the UI layer owns rendering
+ * and marking tours as seen.
+ */
+
+/** One highlighted stop of a tour. */
+export interface TourStep {
+  /**
+   * CSS selector of the element to highlight, e.g. `[data-tour="nav-docks"]`.
+   * Omit for a centered overlay.
+   */
+  target?: string;
+  /** i18n key of the step title. */
+  titleKey: string;
+  /** i18n key of the step description. */
+  descriptionKey: string;
+}
+
+/** Facts about the current application state that a tour's `when()` can test. */
+export interface TourContext {
+  /** True when at least one dock exists. */
+  hasDocks: boolean;
+  [key: string]: unknown;
+}
+
+/** A versioned, self-contained guided tour. */
+export interface TourDefinition {
+  /** Stable identifier that also names the stored "seen" record. */
+  id: string;
+  /** Bump to offer the tour again to users who already saw it. */
+  version: number;
+  /** Exact pathname the user must be on for the tour to start. */
+  route: string;
+  /** Additional eligibility check, evaluated with the current context. */
+  when?: (ctx: TourContext) => boolean;
+  /** Stops of the tour in presentation order. */
+  steps: TourStep[];
+}
+
+/**
+ * Every tour the application knows. The baseline tour is the first-use
+ * onboarding: one centered welcome that ties the four core concepts
+ * together, then one stop per sidebar entry, then a pointer to where the
+ * tour can be replayed.
+ */
+export const tourList: TourDefinition[] = [
+  {
+    id: 'tour-baseline',
+    version: 1,
+    route: '/dashboard',
+    steps: [
+      {
+        titleKey: 'tourBaselineStep1Title',
+        descriptionKey: 'tourBaselineStep1Description',
+      },
+      {
+        target: '[data-tour="nav-docks"]',
+        titleKey: 'tourBaselineStep2Title',
+        descriptionKey: 'tourBaselineStep2Description',
+      },
+      {
+        target: '[data-tour="nav-repositories"]',
+        titleKey: 'tourBaselineStep3Title',
+        descriptionKey: 'tourBaselineStep3Description',
+      },
+      {
+        target: '[data-tour="nav-sync-items"]',
+        titleKey: 'tourBaselineStep4Title',
+        descriptionKey: 'tourBaselineStep4Description',
+      },
+      {
+        target: '[data-tour="nav-tasks"]',
+        titleKey: 'tourBaselineStep5Title',
+        descriptionKey: 'tourBaselineStep5Description',
+      },
+      {
+        titleKey: 'tourBaselineStep6Title',
+        descriptionKey: 'tourBaselineStep6Description',
+      },
+    ],
+  },
+];
+
+/**
+ * Returns the first tour of `list` that should start now, or null when none
+ * is due.
+ *
+ * A tour is due when tours are enabled, the user is on its route, its version
+ * is strictly higher than the one already seen and its `when()` (if any)
+ * allows it. The order of `list` decides between several due tours.
+ */
+export function selectDueTour(
+  list: TourDefinition[],
+  pathname: string,
+  seen: (id: string) => number,
+  enabled: boolean,
+  ctx: TourContext,
+): TourDefinition | null {
+  if (!enabled) return null;
+  return (
+    list.find(
+      (tour) =>
+        tour.route === pathname && tour.version > seen(tour.id) && (tour.when?.(ctx) ?? true),
+    ) ?? null
+  );
+}
+
+/**
+ * Returns the steps of a tour that can be shown inside `root`: steps without
+ * a `target` (centered overlays) and steps whose selector matches at least one
+ * element. An invalid or missing selector counts as "no element" instead of
+ * throwing, so a renamed element never breaks the page.
+ */
+export function stepsWithExistingTargets(
+  steps: TourStep[],
+  root: ParentNode = document,
+): TourStep[] {
+  return steps.filter((step) => !step.target || targetExists(step.target, root));
+}
+
+function targetExists(selector: string, root: ParentNode): boolean {
+  try {
+    return root.querySelector(selector) !== null;
+  } catch {
+    return false;
+  }
+}
