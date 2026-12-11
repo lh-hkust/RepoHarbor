@@ -1,8 +1,11 @@
 use crate::event_broadcaster::EventBroadcaster;
 use repoharbor_core::models::Settings;
 use repoharbor_core::repository::{GitRepoRepository, SyncItemRepository};
-use repoharbor_core::task_manager::{TaskEvent, TaskManager};
-use std::collections::HashMap;
+use repoharbor_core::task_manager::{
+    TaskEvent, TaskManager, TASK_STATUS_AWAITING_CONFIRMATION, TASK_STATUS_CANCELLED,
+    TASK_STATUS_INTERRUPTED, TASK_STATUS_PARTIAL,
+};
+use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
 
 /// Resolves a sync item id into a human-readable name for notifications
@@ -69,6 +72,217 @@ impl ItemNamer for DbItemNamer {
     }
 }
 
+/// How a settled task counts towards its dock batch (T5/T19). Cancelled,
+/// interrupted, awaiting and partial tasks are settled, but they are
+/// neither a success nor a failure, so they never inflate the failure count
+/// of a batch summary.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Outcome {
+    Succeeded,
+    Failed,
+    /// A checksum conflict is parked on a user decision.
+    Awaiting,
+    /// Finished with intentionally preserved local files.
+    Partial,
+    /// Stopped before producing a result: a user cancel, or an
+    /// interruption such as a service restart.
+    Cancelled,
+    Unknown,
+}
+
+fn classify(status: &str) -> Outcome {
+    match status {
+        "success" => Outcome::Succeeded,
+        "failed" => Outcome::Failed,
+        TASK_STATUS_AWAITING_CONFIRMATION => Outcome::Awaiting,
+        TASK_STATUS_PARTIAL => Outcome::Partial,
+        TASK_STATUS_CANCELLED | TASK_STATUS_INTERRUPTED => Outcome::Cancelled,
+        _ => Outcome::Unknown,
+    }
+}
+
+/// The tasks of one dock that started together, counted by real outcome.
+#[derive(Debug, Default)]
+struct DockBatch {
+    /// Tasks of the batch that have not settled yet.
+    pending: HashSet<String>,
+    succeeded: usize,
+    failed: usize,
+    /// The success and the failure that settled last, so the batch-level
+    /// notification names the right item even when a cancelled or awaiting
+    /// task is the one that completes the batch.
+    last_success: Option<BatchSuccess>,
+    last_failure: Option<BatchFailure>,
+}
+
+#[derive(Debug, Clone)]
+struct BatchSuccess {
+    item_id: String,
+    duration_secs: u64,
+}
+
+#[derive(Debug, Clone)]
+struct BatchFailure {
+    item_id: String,
+    error: String,
+}
+
+impl DockBatch {
+    fn record(&mut self, outcome: Outcome, item_id: &str, duration_secs: u64, error: Option<&str>) {
+        match outcome {
+            Outcome::Succeeded => {
+                self.succeeded += 1;
+                self.last_success = Some(BatchSuccess {
+                    item_id: item_id.to_string(),
+                    duration_secs,
+                });
+            }
+            Outcome::Failed => {
+                self.failed += 1;
+                self.last_failure = Some(BatchFailure {
+                    item_id: item_id.to_string(),
+                    error: error.unwrap_or_default().to_string(),
+                });
+            }
+            Outcome::Awaiting | Outcome::Partial | Outcome::Cancelled | Outcome::Unknown => {}
+        }
+    }
+}
+
+/// The facts about one settled task that its notifications are built from.
+struct SettledTask<'a> {
+    task_id: &'a str,
+    dock_id: &'a str,
+    item_id: &'a str,
+    status: &'a str,
+    duration_secs: u64,
+    error: Option<&'a str>,
+    category: Option<&'a str>,
+    mismatch_count: usize,
+}
+
+/// Events for one settled task, sent the moment it settles. The success or
+/// failure of a task tracked by a dock batch is reported by the batch
+/// summary instead; a `standalone` task has no batch, so it is reported
+/// here. Cancellations, awaiting confirmations and partial results are
+/// always reported here, one event per task.
+async fn report_settled_task(
+    task: &SettledTask<'_>,
+    standalone: bool,
+    event_broadcaster: &EventBroadcaster,
+    item_namer: &dyn ItemNamer,
+    notif_auth_events: Option<bool>,
+) {
+    match classify(task.status) {
+        Outcome::Succeeded => {
+            if standalone {
+                let item_name = item_namer.item_name(task.item_id).await;
+                event_broadcaster.broadcast_sync_completed(
+                    task.dock_id,
+                    task.item_id,
+                    &item_name,
+                    task.duration_secs as f64,
+                );
+            }
+        }
+        Outcome::Failed => {
+            let category = task.category.unwrap_or("unknown");
+            let error = task.error.unwrap_or("");
+            match category {
+                "auth" => {
+                    if notif_auth_events != Some(false) {
+                        event_broadcaster.broadcast_auth_failed(task.item_id, error);
+                    }
+                }
+                "api_rate_limit" => {
+                    if notif_auth_events != Some(false) {
+                        event_broadcaster.broadcast_quota_exceeded("github", 0);
+                    }
+                }
+                _ => {}
+            }
+            if standalone {
+                let item_name = item_namer.item_name(task.item_id).await;
+                event_broadcaster.broadcast_sync_failed(
+                    task.dock_id,
+                    task.item_id,
+                    &item_name,
+                    error,
+                );
+            }
+        }
+        Outcome::Awaiting => {
+            let item_name = item_namer.item_name(task.item_id).await;
+            event_broadcaster.broadcast_sync_awaiting(
+                task.dock_id,
+                task.task_id,
+                task.item_id,
+                &item_name,
+                task.mismatch_count,
+            );
+        }
+        Outcome::Partial => {
+            let item_name = item_namer.item_name(task.item_id).await;
+            event_broadcaster.broadcast_sync_partial_item(
+                task.dock_id,
+                task.task_id,
+                task.item_id,
+                &item_name,
+                task.error.unwrap_or("local files were kept"),
+            );
+        }
+        Outcome::Cancelled => {
+            let item_name = item_namer.item_name(task.item_id).await;
+            event_broadcaster.broadcast_sync_cancelled(
+                task.dock_id,
+                task.task_id,
+                task.item_id,
+                &item_name,
+                task.status == TASK_STATUS_INTERRUPTED,
+            );
+        }
+        Outcome::Unknown => {
+            tracing::warn!(
+                task_id = %task.task_id,
+                item_id = %task.item_id,
+                status = %task.status,
+                "event_bridge: ignored task completion with unknown status"
+            );
+        }
+    }
+}
+
+/// Batch-level notification once every task of a dock batch settled. A
+/// batch with both successes and failures reports both counts; a batch of
+/// only successes or only failures names the item that settled last. A
+/// batch without any success or failure was already reported task by task.
+async fn report_batch(
+    batch: &DockBatch,
+    dock_id: &str,
+    event_broadcaster: &EventBroadcaster,
+    item_namer: &dyn ItemNamer,
+) {
+    if batch.succeeded > 0 && batch.failed > 0 {
+        event_broadcaster.broadcast_sync_partial(dock_id, batch.succeeded, batch.failed);
+    } else if let Some(failure) = &batch.last_failure {
+        let item_name = item_namer.item_name(&failure.item_id).await;
+        event_broadcaster.broadcast_sync_failed(
+            dock_id,
+            &failure.item_id,
+            &item_name,
+            &failure.error,
+        );
+    } else if let Some(success) = &batch.last_success {
+        let item_name = item_namer.item_name(&success.item_id).await;
+        event_broadcaster.broadcast_sync_completed(
+            dock_id,
+            &success.item_id,
+            &item_name,
+            success.duration_secs as f64,
+        );
+    }
+}
+
 pub async fn run_event_bridge(
     task_manager: Arc<dyn TaskManager>,
     event_broadcaster: EventBroadcaster,
@@ -76,14 +290,19 @@ pub async fn run_event_bridge(
     item_namer: Arc<dyn ItemNamer>,
 ) {
     let mut rx = task_manager.subscribe();
-    let mut dock_counters: HashMap<String, (usize, usize, usize)> = HashMap::new();
+    let mut dock_batches: HashMap<String, DockBatch> = HashMap::new();
     loop {
         let task_event = match rx.recv().await {
             Ok(event) => event,
             Err(tokio::sync::broadcast::error::RecvError::Lagged(n)) => {
+                // The skipped events may be task starts or completions, so
+                // the per-dock accounting can no longer be trusted. Drop it:
+                // later completions are then reported on their own instead
+                // of feeding a batch that would never complete.
+                dock_batches.clear();
                 tracing::warn!(
                     skipped = n,
-                    "event_bridge: broadcast lagged, skipping missed events"
+                    "event_bridge: broadcast lagged, dropped dock batch state"
                 );
                 continue;
             }
@@ -92,14 +311,14 @@ pub async fn run_event_bridge(
                 break;
             }
         };
-        let notif_sync_events;
-        let notif_auth_events;
-
-        {
+        let (notif_sync_events, notif_auth_events) = {
             let settings_guard = settings.read().unwrap_or_else(|e| e.into_inner());
-            notif_sync_events = settings_guard.notif_sync_events;
-            notif_auth_events = settings_guard.notif_auth_events;
-        }
+            (
+                settings_guard.notif_sync_events,
+                settings_guard.notif_auth_events,
+            )
+        };
+        let sync_notifications = notif_sync_events != Some(false);
 
         match &task_event {
             TaskEvent::PhaseChange {
@@ -110,7 +329,7 @@ pub async fn run_event_bridge(
                 current,
                 total,
             } => {
-                if notif_sync_events != Some(false) {
+                if sync_notifications {
                     event_broadcaster
                         .broadcast_sync_progress(dock_id, item_id, phase, *current, *total);
                 }
@@ -123,156 +342,81 @@ pub async fn run_event_bridge(
                 current,
                 total,
             } => {
-                if notif_sync_events != Some(false) {
+                if sync_notifications {
                     event_broadcaster
                         .broadcast_sync_progress(dock_id, item_id, "clone", *current, *total);
                 }
             }
             TaskEvent::TaskCompleted {
-                task_id: _,
+                task_id,
                 dock_id,
                 item_id,
                 status,
                 duration_secs,
                 error,
                 category,
-                files_added: _,
-                files_modified: _,
-                files_deleted: _,
-                preview_id: _,
-                preview: _,
-                checksum_mismatches: _,
+                checksum_mismatches,
+                ..
             } => {
-                let (started, succeeded, failed) = {
-                    let entry = dock_counters.entry(dock_id.clone()).or_insert((0, 0, 0));
-                    match status.as_str() {
-                        "success" => {
-                            entry.1 += 1;
-                        }
-                        "failed" => {
-                            entry.2 += 1;
-                        }
-                        "cancelled" | "interrupted" => {
-                            entry.2 += 1;
-                        }
-                        _ => {}
-                    }
-                    *entry
+                // A task belongs to a dock batch only while that batch still
+                // waits for it. A completion no batch expects — the bridge
+                // restarted or lagged since the task started, or a parked
+                // conflict task reporting later how a decision settled it
+                // (T19a) — is reported on its own and leaves the batches
+                // untouched: it is counted by none of them.
+                let standalone = match dock_batches.get_mut(dock_id) {
+                    Some(batch) => !batch.pending.remove(task_id),
+                    None => true,
                 };
-
-                let all_done = started > 0 && succeeded + failed == started;
-
-                match status.as_str() {
-                    "success" => {
-                        if all_done {
-                            if notif_sync_events != Some(false) {
-                                if failed == 0 {
-                                    let item_name = item_namer.item_name(item_id).await;
-                                    event_broadcaster.broadcast_sync_completed(
-                                        dock_id,
-                                        item_id,
-                                        &item_name,
-                                        *duration_secs as f64,
-                                    );
-                                } else if succeeded > 0 {
-                                    event_broadcaster
-                                        .broadcast_sync_partial(dock_id, succeeded, failed);
-                                }
-                            }
-                            dock_counters.remove(dock_id);
+                if !standalone {
+                    if let Some(batch) = dock_batches.get_mut(dock_id) {
+                        batch.record(classify(status), item_id, *duration_secs, error.as_deref());
+                    }
+                }
+                if sync_notifications {
+                    let settled = SettledTask {
+                        task_id,
+                        dock_id,
+                        item_id,
+                        status,
+                        duration_secs: *duration_secs,
+                        error: error.as_deref(),
+                        category: category.as_deref(),
+                        mismatch_count: checksum_mismatches.as_ref().map_or(0, Vec::len),
+                    };
+                    report_settled_task(
+                        &settled,
+                        standalone,
+                        &event_broadcaster,
+                        item_namer.as_ref(),
+                        notif_auth_events,
+                    )
+                    .await;
+                }
+                let batch_done = !standalone
+                    && dock_batches
+                        .get(dock_id)
+                        .is_some_and(|b| b.pending.is_empty());
+                if batch_done {
+                    if let Some(batch) = dock_batches.remove(dock_id) {
+                        if sync_notifications {
+                            report_batch(&batch, dock_id, &event_broadcaster, item_namer.as_ref())
+                                .await;
                         }
                     }
-                    "failed" => {
-                        let cat = category.as_deref().unwrap_or("unknown");
-                        let err_msg = error.as_deref().unwrap_or("");
-                        match cat {
-                            "auth" => {
-                                if notif_auth_events != Some(false) {
-                                    event_broadcaster.broadcast_auth_failed(item_id, err_msg);
-                                }
-                                if all_done {
-                                    if notif_sync_events != Some(false) {
-                                        if succeeded > 0 {
-                                            event_broadcaster
-                                                .broadcast_sync_partial(dock_id, succeeded, failed);
-                                        } else {
-                                            let item_name = item_namer.item_name(item_id).await;
-                                            event_broadcaster.broadcast_sync_failed(
-                                                dock_id, item_id, &item_name, err_msg,
-                                            );
-                                        }
-                                    }
-                                    dock_counters.remove(dock_id);
-                                }
-                            }
-                            "api_rate_limit" => {
-                                if notif_auth_events != Some(false) {
-                                    event_broadcaster.broadcast_quota_exceeded("github", 0);
-                                }
-                                if all_done {
-                                    if notif_sync_events != Some(false) {
-                                        if succeeded > 0 {
-                                            event_broadcaster
-                                                .broadcast_sync_partial(dock_id, succeeded, failed);
-                                        } else {
-                                            let item_name = item_namer.item_name(item_id).await;
-                                            event_broadcaster.broadcast_sync_failed(
-                                                dock_id, item_id, &item_name, err_msg,
-                                            );
-                                        }
-                                    }
-                                    dock_counters.remove(dock_id);
-                                }
-                            }
-                            _ => {
-                                if all_done {
-                                    if notif_sync_events != Some(false) {
-                                        if succeeded > 0 {
-                                            event_broadcaster
-                                                .broadcast_sync_partial(dock_id, succeeded, failed);
-                                        } else {
-                                            let item_name = item_namer.item_name(item_id).await;
-                                            event_broadcaster.broadcast_sync_failed(
-                                                dock_id, item_id, &item_name, err_msg,
-                                            );
-                                        }
-                                    }
-                                    dock_counters.remove(dock_id);
-                                }
-                            }
-                        }
-                    }
-                    "cancelled" | "interrupted" => {
-                        if all_done {
-                            if notif_sync_events != Some(false) {
-                                if succeeded > 0 {
-                                    event_broadcaster
-                                        .broadcast_sync_partial(dock_id, succeeded, failed);
-                                } else {
-                                    let item_name = item_namer.item_name(item_id).await;
-                                    event_broadcaster.broadcast_sync_failed(
-                                        dock_id, item_id, &item_name, status,
-                                    );
-                                }
-                            }
-                            dock_counters.remove(dock_id);
-                        }
-                    }
-                    _ => {}
                 }
             }
             TaskEvent::TaskStarted {
-                task_id: _,
+                task_id,
                 dock_id,
                 item_id,
             } => {
-                let entry = dock_counters.entry(dock_id.clone()).or_insert((0, 0, 0));
-                if entry.0 == entry.1 + entry.2 {
-                    *entry = (1, 0, 0);
-                } else {
-                    entry.0 += 1;
-                }
-                if notif_sync_events != Some(false) {
+                dock_batches
+                    .entry(dock_id.clone())
+                    .or_default()
+                    .pending
+                    .insert(task_id.clone());
+                if sync_notifications {
                     let item_name = item_namer.item_name(item_id).await;
                     event_broadcaster.broadcast_sync_started(dock_id, item_id, &item_name);
                 }
@@ -284,8 +428,9 @@ pub async fn run_event_bridge(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::event_broadcaster::SystemEvent;
     use async_trait::async_trait;
-    use repoharbor_core::models::ChecksumAction;
+    use repoharbor_core::models::{ChecksumAction, ChecksumMismatch};
     use repoharbor_core::task_manager::{RunningTaskInfo, TaskError, TaskSource};
     use std::path::PathBuf;
     use std::sync::Mutex;
@@ -758,5 +903,529 @@ mod tests {
         tokio::time::sleep(tokio::time::Duration::from_millis(200)).await;
         assert!(bridge_handle.is_finished());
         let _ = bridge_handle.await;
+    }
+
+    // --- outcome accounting (T19, FB-23 / FB-28) --------------------------
+
+    const DOCK: &str = "dock-1";
+
+    fn started_event(task_id: &str, item_id: &str) -> TaskEvent {
+        TaskEvent::TaskStarted {
+            task_id: task_id.to_string(),
+            dock_id: DOCK.to_string(),
+            item_id: item_id.to_string(),
+        }
+    }
+
+    fn completed_event(task_id: &str, item_id: &str, status: &str) -> TaskEvent {
+        TaskEvent::TaskCompleted {
+            task_id: task_id.to_string(),
+            dock_id: DOCK.to_string(),
+            item_id: item_id.to_string(),
+            status: status.to_string(),
+            duration_secs: 7,
+            files_added: None,
+            files_modified: None,
+            files_deleted: None,
+            error: None,
+            category: None,
+            preview_id: None,
+            preview: None,
+            checksum_mismatches: None,
+        }
+    }
+
+    fn with_error(mut event: TaskEvent, error: &str) -> TaskEvent {
+        if let TaskEvent::TaskCompleted { error: slot, .. } = &mut event {
+            *slot = Some(error.to_string());
+        }
+        event
+    }
+
+    fn with_category(mut event: TaskEvent, category: &str) -> TaskEvent {
+        if let TaskEvent::TaskCompleted { category: slot, .. } = &mut event {
+            *slot = Some(category.to_string());
+        }
+        event
+    }
+
+    fn with_mismatches(mut event: TaskEvent, count: usize) -> TaskEvent {
+        if let TaskEvent::TaskCompleted {
+            checksum_mismatches: slot,
+            ..
+        } = &mut event
+        {
+            *slot = Some(
+                (0..count)
+                    .map(|i| ChecksumMismatch {
+                        path: format!("v1.0/asset-{i}.zip"),
+                        old_checksum: "old".to_string(),
+                        new_checksum: "new".to_string(),
+                    })
+                    .collect(),
+            );
+        }
+        event
+    }
+
+    /// Runs the bridge on an in-memory task channel. `push` feeds task
+    /// events, `drain` reads the system events they produced.
+    struct BridgeHarness {
+        sender: Arc<Mutex<Option<tokio::sync::broadcast::Sender<TaskEvent>>>>,
+        events: tokio::sync::broadcast::Receiver<SystemEvent>,
+        handle: tokio::task::JoinHandle<()>,
+    }
+
+    impl BridgeHarness {
+        async fn start() -> Self {
+            let (mock, sender) = MockTaskManager::new(64);
+            let broadcaster = EventBroadcaster::new(64);
+            let events = broadcaster.subscribe();
+            let settings = Arc::new(RwLock::new(Settings::default()));
+            let task_manager: Arc<dyn TaskManager> = Arc::new(mock);
+            let handle = tokio::spawn(async move {
+                run_event_bridge(
+                    task_manager,
+                    broadcaster,
+                    settings,
+                    Arc::new(FixedItemNamer),
+                )
+                .await;
+            });
+            // Give the bridge time to subscribe before anything is sent.
+            tokio::time::sleep(tokio::time::Duration::from_millis(30)).await;
+            Self {
+                sender,
+                events,
+                handle,
+            }
+        }
+
+        fn push(&self, events: &[TaskEvent]) {
+            let guard = self.sender.lock().unwrap();
+            for event in events {
+                let _ = guard.as_ref().unwrap().send(event.clone());
+            }
+        }
+
+        /// Reads system events until the bridge has been quiet for a moment.
+        async fn drain(&mut self) -> Vec<SystemEvent> {
+            let mut collected = Vec::new();
+            loop {
+                match tokio::time::timeout(
+                    tokio::time::Duration::from_millis(150),
+                    self.events.recv(),
+                )
+                .await
+                {
+                    Ok(Ok(event)) => collected.push(event),
+                    Ok(Err(tokio::sync::broadcast::error::RecvError::Lagged(_))) => continue,
+                    _ => return collected,
+                }
+            }
+        }
+
+        fn types(events: &[SystemEvent]) -> Vec<&str> {
+            events.iter().map(|e| e.event_type.as_str()).collect()
+        }
+
+        async fn stop(self) {
+            *self.sender.lock().unwrap() = None;
+            tokio::time::sleep(tokio::time::Duration::from_millis(100)).await;
+            let _ = self.handle.await;
+        }
+    }
+
+    #[test]
+    fn test_classify_maps_every_task_status_to_an_outcome() {
+        assert_eq!(classify("success"), Outcome::Succeeded);
+        assert_eq!(classify("failed"), Outcome::Failed);
+        assert_eq!(
+            classify(TASK_STATUS_AWAITING_CONFIRMATION),
+            Outcome::Awaiting
+        );
+        assert_eq!(classify(TASK_STATUS_PARTIAL), Outcome::Partial);
+        assert_eq!(classify(TASK_STATUS_CANCELLED), Outcome::Cancelled);
+        assert_eq!(classify(TASK_STATUS_INTERRUPTED), Outcome::Cancelled);
+        assert_eq!(classify("something-new"), Outcome::Unknown);
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_cancelled_sync_is_not_reported_as_failure() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            completed_event("task-1", "item-1", TASK_STATUS_CANCELLED),
+        ]);
+        let events = bridge.drain().await;
+
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_cancelled"],
+            "a user cancel must raise its own event, never a failure"
+        );
+        let cancelled = &events[1];
+        assert_eq!(cancelled.data["dock_id"], DOCK);
+        assert_eq!(cancelled.data["item_id"], "item-1");
+        assert_eq!(cancelled.data["task_id"], "task-1");
+        assert_eq!(cancelled.data["reason"], "cancelled");
+        assert_eq!(
+            cancelled.data["message"],
+            "Sync cancelled for octocat/hello-world (main)"
+        );
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_interrupted_sync_is_reported_as_cancelled() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            completed_event("task-1", "item-1", TASK_STATUS_INTERRUPTED),
+        ]);
+        let events = bridge.drain().await;
+
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_cancelled"],
+            "an interruption is an aborted sync, not a failure of the item"
+        );
+        assert_eq!(events[1].data["reason"], "interrupted");
+        assert_eq!(
+            events[1].data["message"],
+            "Sync interrupted for octocat/hello-world (main)"
+        );
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_awaiting_confirmation_is_reported_as_sync_awaiting() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            with_mismatches(
+                completed_event("task-1", "item-1", TASK_STATUS_AWAITING_CONFIRMATION),
+                2,
+            ),
+        ]);
+        let events = bridge.drain().await;
+
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_awaiting"],
+            "a parked conflict needs a decision; it is neither completed nor failed"
+        );
+        let awaiting = &events[1];
+        assert_eq!(awaiting.data["item_id"], "item-1");
+        assert_eq!(awaiting.data["task_id"], "task-1");
+        assert_eq!(awaiting.data["mismatch_count"], 2);
+        let message = awaiting.data["message"].as_str().unwrap();
+        assert!(message.starts_with("Sync needs confirmation for octocat/hello-world (main)"));
+        assert!(message.contains("2 file(s)"), "message: {message}");
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_mixed_batch_reports_the_real_counts() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            started_event("task-2", "item-2"),
+            started_event("task-3", "item-3"),
+            started_event("task-4", "item-4"),
+        ]);
+        bridge.push(&[
+            completed_event("task-1", "item-1", "success"),
+            with_error(
+                completed_event("task-2", "item-2", "failed"),
+                "network unreachable",
+            ),
+            with_mismatches(
+                completed_event("task-3", "item-3", TASK_STATUS_AWAITING_CONFIRMATION),
+                1,
+            ),
+            completed_event("task-4", "item-4", TASK_STATUS_CANCELLED),
+        ]);
+        let events = bridge.drain().await;
+
+        assert_eq!(
+            BridgeHarness::types(&events),
+            [
+                "sync_started",
+                "sync_started",
+                "sync_started",
+                "sync_started",
+                "sync_awaiting",
+                "sync_cancelled",
+                "sync_partial",
+            ],
+            "each non-success outcome is reported once, then the batch summary"
+        );
+        assert_eq!(events[4].data["item_id"], "item-3");
+        assert_eq!(events[5].data["item_id"], "item-4");
+        let summary = events.last().unwrap();
+        assert_eq!(summary.data["dock_id"], DOCK);
+        assert_eq!(
+            summary.data["succeeded"], 1,
+            "the awaiting and the cancelled task are not successes"
+        );
+        assert_eq!(
+            summary.data["failed"], 1,
+            "only the real failure counts as failed"
+        );
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_batch_with_success_and_cancel_completes_as_success() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            started_event("task-2", "item-2"),
+            completed_event("task-1", "item-1", "success"),
+            completed_event("task-2", "item-2", TASK_STATUS_CANCELLED),
+        ]);
+        let events = bridge.drain().await;
+
+        assert_eq!(
+            BridgeHarness::types(&events),
+            [
+                "sync_started",
+                "sync_started",
+                "sync_cancelled",
+                "sync_completed"
+            ],
+            "a cancellation must not swallow the success of its batch"
+        );
+        assert_eq!(events[3].data["item_id"], "item-1");
+        assert!(!events.iter().any(|e| e.event_type == "sync_partial"));
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_all_cancelled_batch_does_not_block_the_next_batch() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            started_event("task-2", "item-2"),
+            completed_event("task-1", "item-1", TASK_STATUS_CANCELLED),
+            completed_event("task-2", "item-2", TASK_STATUS_CANCELLED),
+        ]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            [
+                "sync_started",
+                "sync_started",
+                "sync_cancelled",
+                "sync_cancelled"
+            ],
+            "a batch without success or failure has no batch-level summary"
+        );
+
+        // The dock must not keep a stale batch: the next task forms a new
+        // one that completes on its own.
+        bridge.push(&[
+            started_event("task-3", "item-3"),
+            completed_event("task-3", "item-3", "success"),
+        ]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_completed"],
+            "a stale dock entry must not silence later batches"
+        );
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_failed_batch_reports_the_last_failure() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            started_event("task-2", "item-2"),
+            with_error(
+                completed_event("task-1", "item-1", "failed"),
+                "first failure",
+            ),
+            with_error(
+                completed_event("task-2", "item-2", "failed"),
+                "second failure",
+            ),
+        ]);
+        let events = bridge.drain().await;
+
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_started", "sync_failed"]
+        );
+        let failure = &events[2];
+        assert_eq!(failure.data["item_id"], "item-2");
+        assert_eq!(failure.data["error"], "second failure");
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_auth_failure_is_reported_at_once() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            started_event("task-2", "item-2"),
+            with_category(
+                with_error(completed_event("task-1", "item-1", "failed"), "bad token"),
+                "auth",
+            ),
+        ]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_started", "auth_failed"]
+        );
+
+        bridge.push(&[completed_event("task-2", "item-2", "success")]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_partial"],
+            "an auth failure still counts as the batch's single failure"
+        );
+        assert_eq!(events[0].data["succeeded"], 1);
+        assert_eq!(events[0].data["failed"], 1);
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_partial_completion_is_reported_per_item() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            with_error(
+                completed_event("task-1", "item-1", TASK_STATUS_PARTIAL),
+                "kept local version for 2 mismatched file(s)",
+            ),
+        ]);
+        let events = bridge.drain().await;
+
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_partial"]
+        );
+        let partial = &events[1];
+        assert_eq!(partial.data["item_id"], "item-1");
+        assert_eq!(partial.data["task_id"], "task-1");
+        assert!(
+            partial.data["message"]
+                .as_str()
+                .unwrap()
+                .contains("kept local files"),
+            "message: {}",
+            partial.data["message"]
+        );
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_completion_without_a_batch_is_reported_on_its_own() {
+        let mut bridge = BridgeHarness::start().await;
+        // No TaskStarted preceded these: the bridge restarted or lagged
+        // since the tasks began.
+        bridge.push(&[
+            completed_event("task-1", "item-1", "success"),
+            with_error(completed_event("task-2", "item-2", "failed"), "boom"),
+        ]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_completed", "sync_failed"],
+            "untracked tasks are reported directly instead of poisoning a batch"
+        );
+        assert_eq!(events[0].data["item_id"], "item-1");
+        assert_eq!(events[1].data["error"], "boom");
+
+        // A batch that starts afterwards on the same dock still completes.
+        bridge.push(&[
+            started_event("task-3", "item-3"),
+            completed_event("task-3", "item-3", "success"),
+        ]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_completed"]
+        );
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_late_partial_of_a_parked_task_leaves_the_batch_untouched() {
+        let mut bridge = BridgeHarness::start().await;
+        // A checksum conflict parks task-1, which leaves its batch when it
+        // settles as awaiting.
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            with_mismatches(
+                completed_event("task-1", "item-1", TASK_STATUS_AWAITING_CONFIRMATION),
+                1,
+            ),
+        ]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_awaiting"]
+        );
+
+        // The user's keep-existing decision runs as a new task of the dock.
+        bridge.push(&[started_event("task-2", "item-1")]);
+        let events = bridge.drain().await;
+        assert_eq!(BridgeHarness::types(&events), ["sync_started"]);
+
+        // Only then does the parked task report how the decision settled it.
+        // No batch waits for it any more, so it is reported on its own.
+        bridge.push(&[with_error(
+            completed_event("task-1", "item-1", TASK_STATUS_PARTIAL),
+            "conflict resolved: kept local version for 1 mismatched file(s)",
+        )]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_partial"],
+            "a parked task that ended as partial is reported once, without a failure"
+        );
+        let partial = &events[0];
+        assert_eq!(partial.data["task_id"], "task-1");
+        assert_eq!(partial.data["item_id"], "item-1");
+        assert!(
+            partial.data.get("succeeded").is_none(),
+            "an item-level partial, not a batch summary"
+        );
+
+        // The late event must not be counted as a success or a failure of
+        // the decision run: that batch still reports its own single success.
+        bridge.push(&[completed_event("task-2", "item-1", "success")]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_completed"],
+            "the late partial must not be counted by the batch of the decision run"
+        );
+        assert_eq!(events[0].data["item_id"], "item-1");
+        bridge.stop().await;
+    }
+
+    #[tokio::test]
+    async fn test_event_bridge_dismissed_awaiting_task_is_reported_as_cancelled() {
+        let mut bridge = BridgeHarness::start().await;
+        // Dismissing a parked conflict settles a task no batch waits for:
+        // its batch ended when the conflict parked.
+        bridge.push(&[completed_event("task-1", "item-1", TASK_STATUS_CANCELLED)]);
+        let events = bridge.drain().await;
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_cancelled"],
+            "a dismissed conflict is a cancellation, never a failure"
+        );
+        assert_eq!(events[0].data["task_id"], "task-1");
+        assert_eq!(events[0].data["item_id"], "item-1");
+        assert_eq!(events[0].data["reason"], "cancelled");
+        bridge.stop().await;
     }
 }

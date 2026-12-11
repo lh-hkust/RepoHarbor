@@ -49,6 +49,20 @@ pub const TASK_STATUS_PARTIAL: &str = "partial";
 /// conflict reason is visible and filterable in task history.
 pub const ERROR_CATEGORY_CHECKSUM_MISMATCH: &str = "checksum_mismatch";
 
+/// Error category recorded on a task whose worker panicked (ER-23).
+pub const ERROR_CATEGORY_PANIC: &str = "panic";
+
+/// Error message stored on a task whose worker panicked. Deliberately
+/// generic: the real panic payload stays in the log.
+pub const PANIC_ERROR_MESSAGE: &str = "An unexpected internal error occurred";
+
+/// Task status of a sync the user asked to stop.
+pub const TASK_STATUS_CANCELLED: &str = "cancelled";
+
+/// Task status of a sync the service interrupted, for example by
+/// restarting while it was running.
+pub const TASK_STATUS_INTERRUPTED: &str = "interrupted";
+
 /// Terminal outcome applied to an `awaiting_confirmation` task when the
 /// conflict is resolved.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -101,12 +115,28 @@ pub fn is_unresolved_checksum_conflict(
     mismatch_count > 0 && checksum_action.is_none()
 }
 
+/// Terminal status of a finished release sync's own task row: an unresolved
+/// checksum conflict parks the task, anything else succeeds. Shared by the
+/// persistence step and the terminal event so the two cannot disagree.
+pub fn release_task_status(
+    result: &SyncResult,
+    checksum_action: Option<&ChecksumAction>,
+) -> &'static str {
+    if is_unresolved_checksum_conflict(result.checksum_mismatches.len(), checksum_action) {
+        TASK_STATUS_AWAITING_CONFIRMATION
+    } else {
+        "success"
+    }
+}
+
 /// Persist the terminal state of a finished release sync (T9, ER-06 deep
 /// fix). An unresolved checksum conflict parks the task in
 /// `awaiting_confirmation` — with the conflict reason recorded on the task —
 /// instead of `success`. A run that applied an explicit action (or finished
 /// clean) resolves every outstanding `awaiting_confirmation` task of the item
-/// according to the real outcome.
+/// according to the real outcome. Returns the parked tasks that were
+/// resolved, in the terminal state each was given, so the caller can announce
+/// them (T19a); a run that parks its own conflict resolves none.
 pub async fn record_release_outcome(
     task_repo: &dyn SyncTaskRepository,
     task_id: &str,
@@ -114,12 +144,12 @@ pub async fn record_release_outcome(
     result: &SyncResult,
     checksum_action: Option<&ChecksumAction>,
     finished_at: DateTime<Utc>,
-) -> Result<(), DbError> {
+) -> Result<Vec<SyncTask>, DbError> {
     let mismatch_count = result.checksum_mismatches.len();
-    let unresolved = is_unresolved_checksum_conflict(mismatch_count, checksum_action);
-    let (status, error_message, error_category) = if unresolved {
+    let status = release_task_status(result, checksum_action);
+    let unresolved = status == TASK_STATUS_AWAITING_CONFIRMATION;
+    let (error_message, error_category) = if unresolved {
         (
-            TASK_STATUS_AWAITING_CONFIRMATION,
             Some(format!(
                 "checksum conflict: {} file(s) differ from the manifest; waiting for user decision",
                 mismatch_count
@@ -127,7 +157,7 @@ pub async fn record_release_outcome(
             Some(ERROR_CATEGORY_CHECKSUM_MISMATCH),
         )
     } else {
-        ("success", None, None)
+        (None, None)
     };
     task_repo
         .update_task_status(
@@ -145,7 +175,7 @@ pub async fn record_release_outcome(
     if unresolved {
         // The decision point is parked on this task; conflicts parked on
         // other awaiting tasks of the item stay open.
-        return Ok(());
+        return Ok(Vec::new());
     }
     let resolution = conflict_resolution(checksum_action, mismatch_count);
     resolve_awaiting_tasks(task_repo, item_id, &resolution).await
@@ -153,14 +183,16 @@ pub async fn record_release_outcome(
 
 /// Move every outstanding `awaiting_confirmation` task of the item to its
 /// resolved terminal status. Per-task update failures are logged and skipped
-/// so one bad row cannot block the others.
+/// so one bad row cannot block the others. Returns the tasks that were
+/// resolved, each carrying the status and the conflict detail written to it.
 pub async fn resolve_awaiting_tasks(
     task_repo: &dyn SyncTaskRepository,
     item_id: &str,
     resolution: &ConflictResolution,
-) -> Result<(), DbError> {
+) -> Result<Vec<SyncTask>, DbError> {
     let awaiting = task_repo.find_awaiting_by_item(item_id).await?;
-    for task in awaiting {
+    let mut resolved = Vec::with_capacity(awaiting.len());
+    for mut task in awaiting {
         let finished_at = task.finished_at.map(|dt| dt.to_rfc3339());
         if let Err(e) = task_repo
             .update_task_status(
@@ -190,8 +222,52 @@ pub async fn resolve_awaiting_tasks(
             status = resolution.status,
             "task_manager: resolved checksum conflict task"
         );
+        // Report the row as it is stored now, so an event built from it
+        // cannot disagree with the task history.
+        task.status = resolution.status.to_string();
+        task.error_message = resolution.error_message.clone();
+        task.error_category = resolution.error_category.map(str::to_string);
+        resolved.push(task);
     }
-    Ok(())
+    Ok(resolved)
+}
+
+/// Runtime of a persisted task row: from its start to its stored finish.
+fn persisted_task_duration_secs(task: &SyncTask) -> u64 {
+    task.finished_at
+        .unwrap_or_else(chrono::Utc::now)
+        .signed_duration_since(task.started_at)
+        .num_seconds()
+        .max(0) as u64
+}
+
+/// Terminal event for a task that is not running. It identifies the task the
+/// way its row is stored (ids, dock, file counts, runtime). `error` and
+/// `category` are passed in because they depend on how the task settled: a
+/// kept-files outcome carries the persisted conflict detail, a cancellation
+/// carries none — it is not a failure.
+fn parked_task_event(
+    task: &SyncTask,
+    dock_id: &str,
+    status: &str,
+    error: Option<String>,
+    category: Option<String>,
+) -> TaskEvent {
+    TaskEvent::TaskCompleted {
+        task_id: task.id.clone(),
+        dock_id: task.dock_id.clone().unwrap_or_else(|| dock_id.to_string()),
+        item_id: task.sync_item_id.clone(),
+        status: status.to_string(),
+        duration_secs: persisted_task_duration_secs(task),
+        files_added: Some(task.files_added.max(0) as u64),
+        files_modified: Some(task.files_modified.max(0) as u64),
+        files_deleted: Some(task.files_deleted.max(0) as u64),
+        error,
+        category,
+        preview_id: None,
+        preview: None,
+        checksum_mismatches: None,
+    }
 }
 
 /// Resolve disk space threshold in GB from settings, defaulting to 1.
@@ -565,7 +641,8 @@ impl InMemoryTaskManager {
     /// Cancel a task that is not running: only a persisted
     /// `awaiting_confirmation` task (a checksum conflict decision point) is
     /// cancellable — it moves to `cancelled` instead of lingering as a fake
-    /// success record. Any other task keeps the "not found" semantics.
+    /// success record, and settles with its own terminal event like any
+    /// other cancelled sync. Any other task keeps the "not found" semantics.
     async fn cancel_awaiting_task(&self, task_id: &str) -> Result<(), TaskError> {
         let task_db: &dyn SyncTaskRepository = &*self.task_repo;
         let task = task_db
@@ -594,7 +671,40 @@ impl InMemoryTaskManager {
             item_id = %task.sync_item_id,
             "task_manager: cancelled awaiting confirmation task"
         );
+        // Sent after the row is updated, so a refresh triggered by the event
+        // finds the task already cancelled.
+        let _ = self.progress_tx.send(parked_task_event(
+            &task,
+            "",
+            TASK_STATUS_CANCELLED,
+            None,
+            None,
+        ));
         Ok(())
+    }
+
+    /// Settle a release sync that finished successfully, the way the release
+    /// worker does once its network phases are done. Exposed on the manager
+    /// so the settle step can be driven on its own (integration tests).
+    pub async fn settle_release_outcome(
+        &self,
+        task_id: &str,
+        item_id: &str,
+        dock_id: &str,
+        result: &SyncResult,
+        checksum_action: Option<&ChecksumAction>,
+        finished_at: DateTime<Utc>,
+    ) -> &'static str {
+        self.clone_for_spawn()
+            .settle_release_outcome(
+                task_id,
+                item_id,
+                dock_id,
+                result,
+                checksum_action,
+                finished_at,
+            )
+            .await
     }
 
     #[tracing::instrument(skip(self, worker_kind), fields(item_id = %item_id))]
@@ -622,6 +732,7 @@ impl InMemoryTaskManager {
 
         let source_str = source.to_string();
         let cancel_token = CancellationToken::new();
+        let started_at = chrono::Utc::now();
         let task = {
             let mut running = self.running.lock().await;
             if running.values().any(|t| t.item_id == item_id) {
@@ -648,7 +759,7 @@ impl InMemoryTaskManager {
                     item_id: item_id.clone(),
                     dock_id: item.dock_id.clone(),
                     cancel_token: cancel_token.clone(),
-                    started_at: chrono::Utc::now(),
+                    started_at,
                     task_id: task.id.clone(),
                     task_source: source,
                     phase: TaskPhase::Executing,
@@ -662,10 +773,10 @@ impl InMemoryTaskManager {
 
         let tm_ref = self.clone_for_spawn();
         let tid = task.id.clone();
+        let tm_ref_for_panic = self.clone_for_spawn();
         let tid_for_panic = task.id.clone();
         let iid_for_panic = item_id.clone();
-        let task_repo_for_panic = self.task_repo.clone();
-        let running_for_panic = self.running.clone();
+        let dock_id_for_panic = item.dock_id.clone();
         let join_handle = tokio::spawn(async move {
             struct CleanupGuard {
                 tm_ref: InMemoryTaskManagerRef,
@@ -722,27 +833,15 @@ impl InMemoryTaskManager {
         });
         tokio::spawn(async move {
             if let Err(panic) = join_handle.await {
-                tracing::error!(
-                    task_id = %tid_for_panic,
-                    item_id = %iid_for_panic,
-                    panic = %panic,
-                    "task_manager: worker task panicked"
-                );
-                let task_db: &dyn SyncTaskRepository = &*task_repo_for_panic;
-                let _ = task_db
-                    .update_task_status(
+                tm_ref_for_panic
+                    .handle_worker_panic(
                         &tid_for_panic,
-                        "failed",
-                        Some(&chrono::Utc::now().to_rfc3339()),
-                        None,
-                        None,
-                        None,
-                        Some("An unexpected internal error occurred"),
-                        Some("panic"),
-                        None,
+                        &iid_for_panic,
+                        &dock_id_for_panic,
+                        started_at,
+                        &panic,
                     )
                     .await;
-                running_for_panic.lock().await.remove(&tid_for_panic);
             }
         });
 
@@ -1158,6 +1257,86 @@ impl InMemoryTaskManagerRef {
             files_deleted: None,
             error: Some(err_msg),
             category: Some(category),
+            preview_id: None,
+            preview: None,
+            checksum_mismatches: None,
+        });
+    }
+
+    /// A worker task panicked (ER-23). The recovery mirrors
+    /// `handle_failed_result`: the task row is marked `failed`, the item
+    /// leaves the `queued`/`syncing` state so the next manual sync is not
+    /// rejected with 409 `sync_in_progress`, and a terminal `TaskCompleted`
+    /// event settles the task for SSE subscribers and for the dock batch
+    /// accounting of the event bridge.
+    #[tracing::instrument(skip(self, panic), fields(task_id = %task_id, item_id = %item_id))]
+    async fn handle_worker_panic(
+        &self,
+        task_id: &str,
+        item_id: &str,
+        dock_id: &str,
+        started_at: DateTime<Utc>,
+        panic: &tokio::task::JoinError,
+    ) {
+        let panic_text = crate::utils::redact_credentials(&panic.to_string());
+        tracing::error!(
+            task_id = %task_id,
+            item_id = %item_id,
+            panic = %panic_text,
+            "task_manager: worker task panicked"
+        );
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
+        let finished_at = chrono::Utc::now().to_rfc3339();
+        if let Err(e) = task_db
+            .update_task_status(
+                task_id,
+                "failed",
+                Some(&finished_at),
+                None,
+                None,
+                None,
+                Some(PANIC_ERROR_MESSAGE),
+                Some(ERROR_CATEGORY_PANIC),
+                None,
+            )
+            .await
+        {
+            tracing::warn!(
+                error = %e,
+                task_id = %task_id,
+                "task_manager: failed to update task status to failed after worker panic"
+            );
+        }
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
+        if let Err(e) = item_db.update_status(item_id, "failed", None, None).await {
+            tracing::warn!(
+                error = %e,
+                item_id = %item_id,
+                "task_manager: failed to update item status to failed after worker panic"
+            );
+        }
+        if let Err(e) = item_db.update_current_state(item_id, "error").await {
+            tracing::warn!(
+                error = %e,
+                item_id = %item_id,
+                "task_manager: failed to set item state to error after worker panic"
+            );
+        }
+        let duration_secs = chrono::Utc::now()
+            .signed_duration_since(started_at)
+            .num_seconds()
+            .max(0) as u64;
+        let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
+            task_id: task_id.to_string(),
+            dock_id: dock_id.to_string(),
+            item_id: item_id.to_string(),
+            status: "failed".to_string(),
+            duration_secs,
+            files_added: None,
+            files_modified: None,
+            files_deleted: None,
+            error: Some(PANIC_ERROR_MESSAGE.to_string()),
+            category: Some(ERROR_CATEGORY_PANIC.to_string()),
             preview_id: None,
             preview: None,
             checksum_mismatches: None,
@@ -2380,6 +2559,73 @@ impl InMemoryTaskManagerRef {
         Ok((preview_id, release_preview))
     }
 
+    /// Settle a release sync that finished successfully (T9, ER-06): persist
+    /// its outcome, release its item and announce the parked
+    /// `awaiting_confirmation` tasks the run resolved (T19a). Returns the
+    /// status the run's own task row received; the caller reports it with
+    /// the run's own terminal event, so the two cannot disagree even when
+    /// that write fails.
+    async fn settle_release_outcome(
+        &self,
+        task_id: &str,
+        item_id: &str,
+        dock_id: &str,
+        result: &SyncResult,
+        checksum_action: Option<&ChecksumAction>,
+        finished_at: DateTime<Utc>,
+    ) -> &'static str {
+        let status = release_task_status(result, checksum_action);
+        let settled = match record_release_outcome(
+            &*self.task_repo,
+            task_id,
+            item_id,
+            result,
+            checksum_action,
+            finished_at,
+        )
+        .await
+        {
+            Ok(settled) => settled,
+            Err(e) => {
+                tracing::warn!(
+                    error = %e,
+                    task_id = %task_id,
+                    item_id = %item_id,
+                    "task_manager: failed to update task status after release sync"
+                );
+                Vec::new()
+            }
+        };
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
+        if let Err(e) = item_db.update_current_state(item_id, "idle").await {
+            tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after release sync");
+        }
+        // Announced last: by the time the first terminal event reaches a
+        // subscriber, the task rows and the item are in their final state.
+        self.announce_settled_awaiting_tasks(&settled, dock_id);
+        status
+    }
+
+    /// Report the parked tasks a release sync settled. A parked task that
+    /// ended as `partial` (the user kept the local files) sends its own
+    /// terminal event, which the event bridge turns into an item-level
+    /// `sync_partial` (T19a). One that ended as `success` stays silent: the
+    /// decision run's own event already reports what the user asked for.
+    fn announce_settled_awaiting_tasks(&self, settled: &[SyncTask], dock_id: &str) {
+        for task in settled
+            .iter()
+            .filter(|task| task.status == TASK_STATUS_PARTIAL)
+        {
+            let _ = self.progress_tx.send(parked_task_event(
+                task,
+                dock_id,
+                TASK_STATUS_PARTIAL,
+                task.error_message.clone(),
+                task.error_category.clone(),
+            ));
+        }
+    }
+
     #[tracing::instrument(skip(self, cancel_token), fields(task_id = %task_id, item_id = %item_id))]
     async fn run_release_worker(
         &self,
@@ -2451,31 +2697,27 @@ impl InMemoryTaskManagerRef {
         match &result {
             Ok(sync_result) => {
                 tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: release completed");
-                if let Err(e) = record_release_outcome(
-                    &*self.task_repo,
-                    &task_id,
-                    &item_id,
-                    sync_result,
-                    checksum_action.as_ref(),
-                    finished_at,
-                )
-                .await
-                {
-                    tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status after release sync");
-                }
-                let item_db: &dyn SyncItemRepository = &*self.item_repo;
-                if let Err(e) = item_db.update_current_state(&item_id, "idle").await {
-                    tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after release sync");
-                }
+                let status = self
+                    .settle_release_outcome(
+                        &task_id,
+                        &item_id,
+                        &dock_id,
+                        sync_result,
+                        checksum_action.as_ref(),
+                        finished_at,
+                    )
+                    .await;
                 let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
                     task_id: task_id.clone(),
                     dock_id: dock_id.clone(),
                     item_id: item_id.clone(),
-                    // The SSE/notification layer keeps the legacy completion
-                    // status (success + checksum_mismatches payload drives the
-                    // conflict dialog); the persisted task status is the
-                    // honest source of truth (possibly awaiting_confirmation).
-                    status: "success".to_string(),
+                    // The event reports the persisted status: an unresolved
+                    // checksum conflict settles as `awaiting_confirmation`
+                    // instead of a legacy `success`. The `checksum_mismatches`
+                    // payload is unchanged and still drives the conflict
+                    // dialog (T9); `error`/`category` stay empty for the same
+                    // reason.
+                    status: status.to_string(),
                     duration_secs: duration,
                     files_added: Some(sync_result.files_added as u64),
                     files_modified: Some(sync_result.files_modified as u64),

@@ -170,7 +170,9 @@ async fn enforce_retention(
 fn event_severity(event_type: &str) -> &'static str {
     match event_type {
         "sync_failed" | "auth_failed" | "disk_warning" | "quota_exceeded" => "error",
-        "sync_partial" => "warning",
+        "sync_partial" | "sync_awaiting" => "warning",
+        // A cancellation is the outcome the user asked for.
+        "sync_cancelled" => "info",
         _ => "info",
     }
 }
@@ -181,6 +183,8 @@ fn event_title(event_type: &str) -> &'static str {
         "sync_completed" => "Sync Completed",
         "sync_failed" => "Sync Failed",
         "sync_partial" => "Sync Partial",
+        "sync_awaiting" => "Sync Awaiting Confirmation",
+        "sync_cancelled" => "Sync Cancelled",
         "disk_warning" => "Disk Warning",
         "dock_created" => "Dock Created",
         "dock_deleted" => "Dock Deleted",
@@ -205,8 +209,14 @@ mod tests {
         assert_eq!(event_severity("disk_warning"), "error");
         assert_eq!(event_severity("quota_exceeded"), "error");
         assert_eq!(event_severity("sync_partial"), "warning");
+        assert_eq!(event_severity("sync_awaiting"), "warning");
         assert_eq!(event_severity("sync_started"), "info");
         assert_eq!(event_severity("sync_completed"), "info");
+        assert_eq!(
+            event_severity("sync_cancelled"),
+            "info",
+            "a user cancel must never be persisted as an error (FB-28)"
+        );
         assert_eq!(event_severity("unknown_event"), "info");
     }
 
@@ -215,7 +225,17 @@ mod tests {
         assert_eq!(event_title("sync_started"), "Sync Started");
         assert_eq!(event_title("sync_completed"), "Sync Completed");
         assert_eq!(event_title("sync_failed"), "Sync Failed");
+        assert_eq!(event_title("sync_awaiting"), "Sync Awaiting Confirmation");
+        assert_eq!(event_title("sync_cancelled"), "Sync Cancelled");
         assert_eq!(event_title("unknown_event"), "Notification");
+    }
+
+    #[test]
+    fn test_persistence_keeps_terminal_sync_events() {
+        assert!(is_persistable("sync_completed"));
+        assert!(is_persistable("sync_failed"));
+        assert!(is_persistable("sync_awaiting"));
+        assert!(is_persistable("sync_cancelled"));
     }
 
     #[test]

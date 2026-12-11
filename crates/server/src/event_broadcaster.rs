@@ -109,6 +109,94 @@ impl EventBroadcaster {
         let _ = self.sender.send(event);
     }
 
+    /// A sync stopped without a result because the user cancelled it, or
+    /// because the service interrupted it (T19, FB-28). Its own event name
+    /// instead of `sync_failed`: a cancellation is not an error, so it must
+    /// not raise the failure count or the error badge.
+    pub fn broadcast_sync_cancelled(
+        &self,
+        dock_id: &str,
+        task_id: &str,
+        item_id: &str,
+        item_name: &str,
+        interrupted: bool,
+    ) {
+        let (reason, message) = if interrupted {
+            ("interrupted", format!("Sync interrupted for {item_name}"))
+        } else {
+            ("cancelled", format!("Sync cancelled for {item_name}"))
+        };
+        let event = SystemEvent::new(
+            "sync_cancelled",
+            json!({
+                "dock_id": dock_id,
+                "task_id": task_id,
+                "item_id": item_id,
+                "item_name": item_name,
+                "reason": reason,
+                "message": message,
+            }),
+        );
+        let _ = self.sender.send(event);
+    }
+
+    /// A release sync finished with a checksum conflict that needs the
+    /// user's decision (T19, FB-23). The task is parked in
+    /// `awaiting_confirmation` until then.
+    pub fn broadcast_sync_awaiting(
+        &self,
+        dock_id: &str,
+        task_id: &str,
+        item_id: &str,
+        item_name: &str,
+        mismatch_count: usize,
+    ) {
+        let detail = if mismatch_count == 0 {
+            "a checksum conflict is waiting for a decision".to_string()
+        } else {
+            format!("{mismatch_count} file(s) differ from the checksum manifest")
+        };
+        let event = SystemEvent::new(
+            "sync_awaiting",
+            json!({
+                "dock_id": dock_id,
+                "task_id": task_id,
+                "item_id": item_id,
+                "item_name": item_name,
+                "mismatch_count": mismatch_count,
+                "message": format!("Sync needs confirmation for {item_name}: {detail}"),
+            }),
+        );
+        let _ = self.sender.send(event);
+    }
+
+    /// Item-level `sync_partial`: one sync finished with intentionally kept
+    /// local files. It is the late terminal event of the task that parked a
+    /// checksum conflict, sent once the user's keep-existing (or
+    /// skip-mismatched) decision settled it. It shares the event name with
+    /// the dock-level batch summary but carries `item_id`/`task_id` and a
+    /// message instead of counts.
+    pub fn broadcast_sync_partial_item(
+        &self,
+        dock_id: &str,
+        task_id: &str,
+        item_id: &str,
+        item_name: &str,
+        detail: &str,
+    ) {
+        let event = SystemEvent::new(
+            "sync_partial",
+            json!({
+                "dock_id": dock_id,
+                "task_id": task_id,
+                "item_id": item_id,
+                "item_name": item_name,
+                "message": format!("Sync completed with kept local files for {item_name}: {detail}"),
+            }),
+        );
+        let _ = self.sender.send(event);
+    }
+
     pub fn broadcast_disk_warning(&self, path: &str, free_mb: u64, threshold_mb: u64) {
         let event = SystemEvent::new(
             "disk_warning",

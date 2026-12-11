@@ -113,6 +113,7 @@ fn build_state_from_conn(
     settings_repo: Option<Arc<dyn SettingsRepository>>,
     autostart_manager: Arc<dyn AutostartManager>,
     max_concurrent: usize,
+    token_repo: Option<Arc<dyn PlatformTokenRepository>>,
 ) -> Arc<AppState> {
     let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db.clone()));
     let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db.clone()));
@@ -124,7 +125,7 @@ fn build_state_from_conn(
     let settings_repo: Arc<dyn SettingsRepository> =
         settings_repo.unwrap_or_else(|| Arc::new(SettingsRepo::new(db.clone())));
     let platform_token_repo: Arc<dyn PlatformTokenRepository> =
-        Arc::new(PlatformTokenRepo::new(db.clone()));
+        token_repo.unwrap_or_else(|| Arc::new(PlatformTokenRepo::new(db.clone())));
     let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
         Arc::new(StorageSnapshotRepo::new(db.clone()));
     let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
@@ -216,6 +217,7 @@ async fn setup_with_params(
         settings_repo,
         autostart_manager,
         max_concurrent,
+        None,
     )
 }
 
@@ -225,6 +227,26 @@ pub async fn setup_test_state() -> Arc<AppState> {
 
 pub async fn setup_test_state_with_concurrency(max_concurrent: usize) -> Arc<AppState> {
     setup_with_params(None, default_autostart_manager(), max_concurrent).await
+}
+
+/// Test state whose task manager resolves platform tokens through
+/// `token_repo` — the injection point tests use to make a worker panic
+/// before it reaches the network or git.
+pub async fn setup_test_state_with_token_repo(
+    token_repo: Arc<dyn PlatformTokenRepository>,
+) -> Arc<AppState> {
+    let db = create_db_connection().await;
+    let db_conn = db.clone();
+    let state = build_state_from_conn(
+        db,
+        db_conn,
+        None,
+        default_autostart_manager(),
+        4,
+        Some(token_repo),
+    );
+    create_standard_test_data(&state).await;
+    state
 }
 
 pub async fn create_standard_test_data(state: &Arc<AppState>) {
