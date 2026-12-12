@@ -26,9 +26,13 @@ import type { TourPopoverStyles } from './tourTheme';
  *
  * The provider watches the route. When a tour is due there (see
  * `selectDueTour`) it starts that tour automatically: at most once per
- * session, and never while `suspend` is set. `startTour` starts a tour on
- * request. Either way the tour is recorded as seen the moment it is on
- * screen, so one that is closed early is not offered again.
+ * session, and never while `suspend` is set. A page whose tour anchors
+ * appear only after its data has landed dispatches the
+ * `repoharbor-tour-anchors-ready` window event, which re-runs the same
+ * due-tour check for the current route instead of waiting for the next
+ * route change. `startTour` starts a tour on request. Either way the tour
+ * is recorded as seen the moment it is on screen, so one that is closed
+ * early is not offered again.
  */
 
 export interface GuidedTourContextValue {
@@ -256,17 +260,36 @@ export function GuidedTourProvider({ suspend = false, children }: GuidedTourProv
     [startTour, toursEnabled, setToursEnabled],
   );
 
-  useEffect(() => {
+  /**
+   * Runs the due-tour check for the current route and starts the tour it
+   * finds, if any. Every automatic start goes through here: the route change
+   * effect below, and the anchors-ready event listener after it.
+   */
+  const startDueTour = useCallback(() => {
     if (suspend || !toursEnabled || startedAutomatically.current) return;
+    const tour = selectDueTour(tourList, pathname, getSeenTourVersion, toursEnabled, { hasDocks });
+    if (tour && startTour(tour.id)) startedAutomatically.current = true;
+  }, [pathname, suspend, hasDocks, toursEnabled, startTour]);
+
+  useEffect(() => {
     // Started a moment later, when the page has settled: the elements of the
     // tour are looked up then, and the development-only double run of this
     // effect cancels its first request before anything is shown.
-    const timer = window.setTimeout(() => {
-      const tour = selectDueTour(tourList, pathname, getSeenTourVersion, toursEnabled, { hasDocks });
-      if (tour && startTour(tour.id)) startedAutomatically.current = true;
-    }, 0);
+    const timer = window.setTimeout(startDueTour, 0);
     return () => window.clearTimeout(timer);
-  }, [pathname, suspend, hasDocks, toursEnabled, startTour]);
+  }, [startDueTour]);
+
+  // A page whose tour anchors appear only after its data has landed — the
+  // storage statistics page spends its first moments on a loading spinner —
+  // or an element that comes up on its own, like the dock bar, dispatches
+  // this event: the due-tour check is re-run for the current route at once,
+  // instead of waiting for the next route change. The event is idempotent:
+  // nothing starts unless a tour is due and its elements are on screen, and
+  // one already seen, or tours turned off, stay exactly that way.
+  useEffect(() => {
+    window.addEventListener('repoharbor-tour-anchors-ready', startDueTour);
+    return () => window.removeEventListener('repoharbor-tour-anchors-ready', startDueTour);
+  }, [startDueTour]);
 
   // A tour highlights elements of the page it was started on: it is closed
   // when the user navigates away, and when the application unmounts.

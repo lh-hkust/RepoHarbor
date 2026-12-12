@@ -85,6 +85,42 @@ export const tourList: TourDefinition[] = [
     ],
   },
   {
+    // Feature tour of the storage statistics page: what the numbers cover,
+    // where the platform split and the top repositories live, and how the
+    // trend view is narrowed with the range buttons of its tab. Every step
+    // carries a target, so the tour stays pending — and unrecorded — through
+    // the page's initial data load, while its anchors are not mounted yet;
+    // the page announces its readiness once its data has landed and the tour
+    // starts complete then. The first and the last stop share the tabs
+    // anchor: the tabs sit at the top of the page content, so they stand in
+    // for the page itself.
+    id: 'tour-storage-stats',
+    version: 1,
+    route: '/storage-stats',
+    steps: [
+      {
+        target: '[data-tour="storage-stats-tabs"]',
+        titleKey: 'tourStorageStep1Title',
+        descriptionKey: 'tourStorageStep1Description',
+      },
+      {
+        target: '[data-tour="storage-stats-platform"]',
+        titleKey: 'tourStorageStep2Title',
+        descriptionKey: 'tourStorageStep2Description',
+      },
+      {
+        target: '[data-tour="storage-stats-top-repos"]',
+        titleKey: 'tourStorageStep3Title',
+        descriptionKey: 'tourStorageStep3Description',
+      },
+      {
+        target: '[data-tour="storage-stats-tabs"]',
+        titleKey: 'tourStorageStep4Title',
+        descriptionKey: 'tourStorageStep4Description',
+      },
+    ],
+  },
+  {
     // Feature tour of the dock bar, offered on the docks page. Gated on a
     // dock existing (the bar has nothing to show without one) and every step
     // targets the bar itself, so the tour stays due — and unrecorded — until

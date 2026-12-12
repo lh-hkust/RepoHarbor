@@ -11,7 +11,7 @@ import { ConfigContext } from '../context/ConfigContext';
 import type { ConfigState } from '../context/ConfigContext';
 import { createMockConfig } from '../__mocks__/config';
 import { createAppTheme } from '../theme/index';
-import { getSeenTourVersion, setToursEnabled as storeToursEnabled, TOURS_ENABLED_KEY } from '../tours/tourStorage';
+import { getSeenTourVersion, markTourSeen, setToursEnabled as storeToursEnabled, TOURS_ENABLED_KEY } from '../tours/tourStorage';
 import { tourList } from '../tours/tourRegistry';
 import { tourPopoverStyles } from '../tours/tourTheme';
 import { getTranslator, translations } from '../i18n';
@@ -329,6 +329,63 @@ describe('GuidedTourProvider', () => {
 
       await user.click(screen.getByRole('button', { name: 'toggle tours' }));
       expect(drivers[0].destroy).toHaveBeenCalledTimes(1);
+      expect(localStorage.getItem(TOURS_ENABLED_KEY)).toBe('false');
+    });
+  });
+
+  describe('anchor readiness events', () => {
+    /** Dispatches the event a page sends once its tour anchors are on screen. */
+    function announceAnchors() {
+      act(() => {
+        window.dispatchEvent(new CustomEvent('repoharbor-tour-anchors-ready'));
+      });
+    }
+
+    it('starts a fully targeted tour once its anchors appear, without a route change', async () => {
+      const { rerender } = render(<Harness route="/repositories">{pages(false)}</Harness>);
+      await settle();
+      // The tour is due, but every one of its steps targets an element that
+      // is missing, so it stays pending and nothing is recorded as seen.
+      expect(driver).not.toHaveBeenCalled();
+      expect(getSeenTourVersion('tour-targets')).toBe(0);
+
+      // The anchors arrive the way a page's data landing mounts them; the
+      // route has not changed, so the provider is told through the event.
+      rerender(<Harness route="/repositories">{pages(true)}</Harness>);
+      await settle();
+      expect(driver).not.toHaveBeenCalled();
+
+      announceAnchors();
+      await waitFor(() => expect(drivers).toHaveLength(1));
+      expect(drivers[0].config?.steps?.map((step) => step.element)).toEqual(['[data-tour="present"]']);
+      expect(drivers[0].drive).toHaveBeenCalledTimes(1);
+      expect(getSeenTourVersion('tour-targets')).toBe(2);
+
+      // The event is idempotent: a second dispatch starts nothing new.
+      announceAnchors();
+      await settle();
+      expect(drivers).toHaveLength(1);
+    });
+
+    it('starts nothing from the event for a tour already seen', async () => {
+      markTourSeen('tour-targets', 2);
+      render(<Harness route="/repositories">{pages(true)}</Harness>);
+      await settle();
+
+      announceAnchors();
+      await settle();
+      expect(driver).not.toHaveBeenCalled();
+      expect(getSeenTourVersion('tour-targets')).toBe(2);
+    });
+
+    it('starts nothing from the event while tours are turned off', async () => {
+      storeToursEnabled(false);
+      render(<Harness route="/repositories">{pages(true)}</Harness>);
+      await settle();
+
+      announceAnchors();
+      await settle();
+      expect(driver).not.toHaveBeenCalled();
       expect(localStorage.getItem(TOURS_ENABLED_KEY)).toBe('false');
     });
   });

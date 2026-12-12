@@ -1709,6 +1709,14 @@ export const translations = {
     tourDockBarStep2Description: 'Drag a repository row onto a dock icon to move all of its sync items to that dock.',
     tourDockBarStep3Title: 'Keep it on screen',
     tourDockBarStep3Description: 'The bar can stay on screen for good: click "Always show this bar" on the bar itself, or turn on "Show bottom dock bar" under Settings → General.',
+    tourStorageStep1Title: 'Storage Statistics',
+    tourStorageStep1Description: 'This page shows where the disk space goes: the cache, the program data (sources and releases) and the trend of how they grow.',
+    tourStorageStep2Title: 'Storage by Platform',
+    tourStorageStep2Description: 'Source and release bytes grouped by hosting platform; click a platform to filter the Top Repositories below.',
+    tourStorageStep3Title: 'Top Repositories',
+    tourStorageStep3Description: 'The repositories that take up the most space, with their size and sync-item counts; click one to open its sync items.',
+    tourStorageStep4Title: 'Overview and Trend',
+    tourStorageStep4Description: 'The Overview tab holds the current numbers; the Trend tab plots their history, narrowed with the range buttons (7 / 30 / 90 days, or all).',
 
     // Help & guidance section of the general settings tab
     settingsToursSectionTitle: 'Help & guidance',
@@ -3450,6 +3458,14 @@ export const translations = {
     tourDockBarStep2Description: '把仓库行拖到渡口图标上，即可把它的全部同步项迁移到该渡口。',
     tourDockBarStep3Title: '常驻屏幕',
     tourDockBarStep3Description: '渡口栏可以一直留在屏幕上：点击栏上的「常驻显示」按钮，或在「设置 → 常规」中开启「显示底部渡口栏」。',
+    tourStorageStep1Title: '存储统计',
+    tourStorageStep1Description: '这一页展示磁盘空间的去向：缓存占用、程序数据（源码与发行版），以及它们随时间增长的趋势。',
+    tourStorageStep2Title: '按平台统计',
+    tourStorageStep2Description: '按托管平台汇总的源码与发行版体积；点击某个平台即可筛选下方的「仓库排名」。',
+    tourStorageStep3Title: '仓库排名',
+    tourStorageStep3Description: '占用空间最大的仓库及其体积与同步项数量；点击任意一个即可打开它的同步项。',
+    tourStorageStep4Title: '概览与趋势',
+    tourStorageStep4Description: '「概览」标签页保存当前数字；「趋势」标签页绘制它们的历史，可用范围按钮（7 天 / 30 天 / 90 天 / 全部）缩小窗口。',
 
     // 设置页常规标签页的「帮助与引导」分区
     settingsToursSectionTitle: '帮助与引导',

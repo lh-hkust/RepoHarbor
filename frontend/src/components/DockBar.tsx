@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useDroppable, useDndContext } from '@dnd-kit/core';
 import { motion } from 'framer-motion';
@@ -212,6 +212,15 @@ export function DockBar({ docks, t, dockDrop, onPin }: DockBarProps) {
   const settlingDock = dockDrop?.status === 'settling'
     ? docks.find(d => d.id === dockDrop.dockId)
     : undefined;
+
+  // The bar coming up puts its own tour anchor on screen, so the guided
+  // tours are told at once: a due tour starts right away instead of waiting
+  // for the next route change. Guarded by the render's own conditions — a
+  // bar that renders null has no anchor to offer. The event is idempotent.
+  useEffect(() => {
+    if (!isDesktop || docks.length === 0) return;
+    window.dispatchEvent(new CustomEvent('repoharbor-tour-anchors-ready'));
+  }, [isDesktop, docks.length]);
 
   const hintPillSx = {
     position: 'absolute',

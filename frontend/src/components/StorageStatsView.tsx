@@ -453,8 +453,10 @@ function OverviewTab({
       )}
       {/* VI-27: the "no data" placeholder is for a load that returned nothing.
           A failed load keeps only the error alert and its retry above. */}
-      {/* data-tour anchor reserved for a storage statistics tour, to be
-          wired once the tour can wait out this page's initial data load. */}
+      {/* data-tour anchor of the storage statistics feature tour: every step
+          of that tour carries a target, so it stays pending through this
+          page's initial data load and starts once the page has announced
+          its anchors are ready (see tourRegistry). */}
       {!platformError && (
         <Box sx={{ mb: 2 }} data-tour="storage-stats-platform">
           <SectionHeader title={t('storagePlatformTitle')} />
@@ -569,8 +571,10 @@ function OverviewTab({
           {t('storageTopReposLoadError')}
         </Alert>
       )}
-      {/* data-tour anchor reserved for a storage statistics tour, to be
-          wired once the tour can wait out this page's initial data load. */}
+      {/* data-tour anchor of the storage statistics feature tour: every step
+          of that tour carries a target, so it stays pending through this
+          page's initial data load and starts once the page has announced
+          its anchors are ready (see tourRegistry). */}
       {!topReposError && (
         <Box sx={{ mb: 2 }} data-tour="storage-stats-top-repos">
           <SectionHeader
@@ -1224,6 +1228,16 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
     api.getStorageTopRepos(20).then(setPrefetchedTopRepos).catch((e) => { logger.error('storage stats: top repos prefetch failed:', e); });
   }, [fetchOverviewData, fetchTrend]);
 
+  // The tour anchors of this page are mounted only once the initial load
+  // has landed without an error: while loading the page early-returns a
+  // spinner, and on error an alert. The guided tours are told so here, and
+  // their due-tour check re-runs; the event is idempotent, so a re-dispatch
+  // (a retry that succeeds after an error) is harmless.
+  useEffect(() => {
+    if (loading || error) return;
+    window.dispatchEvent(new CustomEvent('repoharbor-tour-anchors-ready'));
+  }, [loading, error]);
+
   const fetchPlatform = useCallback(async () => {
     try {
       const data = await api.getStorageByPlatform();
@@ -1455,8 +1469,10 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
         )}
       </Box>
 
-      {/* data-tour anchor reserved for a storage statistics tour, to be
-          wired once the tour can wait out this page's initial data load. */}
+      {/* data-tour anchor of the storage statistics feature tour: every step
+          of that tour carries a target, so it stays pending through this
+          page's initial data load and starts once the page has announced
+          its anchors are ready (see tourRegistry). */}
       <Tabs value={tab} onChange={(_, v: StatsTab) => setTab(v)} data-tour="storage-stats-tabs">
         <Tab value="overview" label={t('storageTabOverview')} />
         <Tab value="trend" label={t('storageTabTrend')} />

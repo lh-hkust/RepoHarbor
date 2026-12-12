@@ -48,6 +48,25 @@ describe('tourList', () => {
     ]);
   });
 
+  it('ships the storage statistics feature tour', () => {
+    const tour = tourList.find((candidate) => candidate.id === 'tour-storage-stats');
+
+    expect(tour).toBeDefined();
+    expect(tour?.version).toBe(1);
+    expect(tour?.route).toBe('/storage-stats');
+    // No centered step: the page's first visit lands in its initial data
+    // load, where no anchor is mounted, and a centered step would show —
+    // and burn — the one-time tour there. The first and last stops share
+    // the tabs anchor, which stands in for the page itself.
+    expect(tour?.steps.every((step) => step.target !== undefined)).toBe(true);
+    expect(tour?.steps).toEqual([
+      { target: '[data-tour="storage-stats-tabs"]', titleKey: 'tourStorageStep1Title', descriptionKey: 'tourStorageStep1Description' },
+      { target: '[data-tour="storage-stats-platform"]', titleKey: 'tourStorageStep2Title', descriptionKey: 'tourStorageStep2Description' },
+      { target: '[data-tour="storage-stats-top-repos"]', titleKey: 'tourStorageStep3Title', descriptionKey: 'tourStorageStep3Description' },
+      { target: '[data-tour="storage-stats-tabs"]', titleKey: 'tourStorageStep4Title', descriptionKey: 'tourStorageStep4Description' },
+    ]);
+  });
+
   it('ships the dock bar feature tour', () => {
     const tour = tourList.find((candidate) => candidate.id === 'tour-dock-bar');
 
@@ -168,6 +187,22 @@ describe('selectDueTour', () => {
     expect(selectDueTour([seenAlready, gated, elsewhere, due], '/dashboard', seen, true, ctx)).toBe(
       due,
     );
+  });
+
+  it('starts the storage stats tour on the storage statistics page', () => {
+    expect(selectDueTour(tourList, '/storage-stats', neverSeen, true, ctx)).toMatchObject({
+      id: 'tour-storage-stats',
+    });
+  });
+
+  it('does not start the storage stats tour on another route', () => {
+    expect(selectDueTour(tourList, '/settings', neverSeen, true, ctx)).toBeNull();
+  });
+
+  it('does not start the storage stats tour once its version was seen', () => {
+    const seen = (id: string) => (id === 'tour-storage-stats' ? 1 : 0);
+
+    expect(selectDueTour(tourList, '/storage-stats', seen, true, ctx)).toBeNull();
   });
 
   it('starts the dock bar tour on the docks page when a dock exists', () => {
