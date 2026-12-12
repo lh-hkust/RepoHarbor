@@ -30,6 +30,7 @@ import type { ToastItem, ToastType } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { StartupErrorBanner } from './components/StartupErrorBanner';
+import { UnreadFailureBanner } from './components/UnreadFailureBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useNotifications } from './context/NotificationContext';
 import { formatSize } from './utils/format';
@@ -288,6 +289,7 @@ function AppInner() {
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
         <StartupErrorBanner />
+        <UnreadFailureBanner />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <Sidebar />
         <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0, paddingLeft: { xs: 7, md: 0 } }}>

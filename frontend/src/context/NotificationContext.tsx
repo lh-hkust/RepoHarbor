@@ -61,6 +61,7 @@ export interface SyncProgressEventData {
 interface NotificationContextValue {
   notifications: Notification[];
   unreadCount: number;
+  unreadErrorCount: number;
   addNotification: (n: Omit<Notification, 'id' | 'timestamp' | 'read' | 'severity'>) => void;
   createNotification: (type: NotificationType, title: string, message: string) => void;
   dismissNotification: (id: string) => void;
@@ -557,6 +558,14 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
   );
 
   const unreadCount = useMemo(() => notifications.filter(n => !n.read).length, [notifications]);
+  // FB-38: unread error-severity notifications (sync_failed, auth_failed,
+  // disk_warning, quota_exceeded) drive the global failure banner. Derived
+  // from the same notifications state as unreadCount — no new state, no
+  // change to the notification flow or the severity mapping.
+  const unreadErrorCount = useMemo(
+    () => notifications.filter(n => n.severity === 'error' && !n.read).length,
+    [notifications],
+  );
 
   const handleSseMessage = useCallback((data: unknown) => {
     try {
@@ -723,7 +732,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
 
   return (
     <NotificationContext.Provider value={{
-      notifications, unreadCount, addNotification, createNotification,
+      notifications, unreadCount, unreadErrorCount, addNotification, createNotification,
       dismissNotification, markAsRead, markAllAsRead, clearAll,
       notificationSettings, updateSettings, filter, setFilter,
       typeFilter, toggleTypeFilter, clearTypeFilter,

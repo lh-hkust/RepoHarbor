@@ -1734,6 +1734,9 @@ export const translations = {
     taskExportFailedToast: 'Failed to export the full task list — no CSV was written',
     // H17b (Wave E): inline retry on failed/interrupted task rows
     taskItemDeletedHint: 'Sync item deleted',
+    // FB-38 (Wave G): global banner for unread error-severity notifications
+    unreadFailureBannerText: 'You have {count} unread failure notification(s)',
+    unreadFailureBannerAction: 'View Notifications',
   },
 
   zh: {
@@ -3466,6 +3469,9 @@ export const translations = {
     taskExportFailedToast: '导出全部任务失败——未生成 CSV 文件',
     // H17b（Wave E）：失败/中断任务行内重试
     taskItemDeletedHint: '条目已删除',
+    // FB-38（Wave G）：未读失败通知全局横幅
+    unreadFailureBannerText: '有 {count} 条未读失败通知',
+    unreadFailureBannerAction: '查看通知',
   },
 } as const;
 
