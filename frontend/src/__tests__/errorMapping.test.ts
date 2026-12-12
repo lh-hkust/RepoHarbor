@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { translations } from '../i18n';
 import type { TranslationKey } from '../i18n';
-import { mapApiError, toastError, parseRetrySeconds } from '../utils/errorMapping';
+import { mapApiError, toastError, dispatchErrorToast, parseRetrySeconds } from '../utils/errorMapping';
 import { ApiRequestError } from '../api';
 
 const en = (key: TranslationKey) => translations.en[key] ?? key;
@@ -125,6 +125,46 @@ describe('toastError', () => {
     ));
     expect(payload.type).toBe('warning');
     expect(payload.message).toContain('Retry in about 30 seconds');
+    expect(payload.retryAfter).toBe(30);
+  });
+
+  it('omits retryAfter for non-rate-limit payloads', () => {
+    const payload = toastError(en, new ApiRequestError('network error: connection refused', 'network', 502));
+    expect(payload.retryAfter).toBeUndefined();
+  });
+});
+
+describe('dispatchErrorToast', () => {
+  it('propagates retryAfter through the repoharbor-toast event detail', () => {
+    const details: Array<Record<string, unknown>> = [];
+    const listener = (e: Event) => details.push((e as CustomEvent).detail);
+    window.addEventListener('repoharbor-toast', listener);
+    try {
+      dispatchErrorToast(en, new ApiRequestError(
+        'API rate limit exceeded, resets at 2099-01-01T00:00:00+00:00 (in 30 seconds)',
+        'rate_limit',
+        429,
+      ));
+    } finally {
+      window.removeEventListener('repoharbor-toast', listener);
+    }
+    expect(details).toHaveLength(1);
+    expect(details[0].type).toBe('warning');
+    expect(details[0].retryAfter).toBe(30);
+    expect(details[0].message).toContain('Retry in about 30 seconds');
+  });
+
+  it('leaves retryAfter out of the event detail for non-rate-limit errors', () => {
+    const details: Array<Record<string, unknown>> = [];
+    const listener = (e: Event) => details.push((e as CustomEvent).detail);
+    window.addEventListener('repoharbor-toast', listener);
+    try {
+      dispatchErrorToast(en, new ApiRequestError('network error: connection refused', 'network', 502));
+    } finally {
+      window.removeEventListener('repoharbor-toast', listener);
+    }
+    expect(details).toHaveLength(1);
+    expect(details[0].retryAfter).toBeUndefined();
   });
 });
 

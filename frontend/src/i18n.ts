@@ -1718,6 +1718,8 @@ export const translations = {
     removeFromDockNoDockHint: 'Not associated with any dock',
     removeFromDockUnresolvable: 'dock name not unique or unknown',
     removeFromDockSummaryTitle: 'Impact by dock',
+    // T12 (Wave D-B): live countdown suffix on rate-limit toasts
+    toastRetryIn: 'Retry in {seconds}s',
   },
 
   zh: {
@@ -3434,6 +3436,8 @@ export const translations = {
     removeFromDockNoDockHint: '未关联渡口',
     removeFromDockUnresolvable: '渡口名不唯一或不存在',
     removeFromDockSummaryTitle: '按渡口汇总',
+    // T12（Wave D-B）：限流 toast 的活体倒计时
+    toastRetryIn: '{seconds} 秒后可重试',
   },
 } as const;
 

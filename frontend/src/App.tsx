@@ -29,6 +29,7 @@ import { ToastQueue } from './components/Toast';
 import type { ToastItem, ToastType } from './components/Toast';
 import { useKeyboardShortcuts } from './hooks';
 import { ConnectionBanner } from './components/ConnectionBanner';
+import { StartupErrorBanner } from './components/StartupErrorBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useNotifications } from './context/NotificationContext';
 import { formatSize } from './utils/format';
@@ -36,7 +37,7 @@ import { normalizeItemType } from './domain';
 import type { SyncItem } from './domain';
 import { createSyncItemLookup, getSyncItemBranchDisplayValue } from './utils/syncItemFilter';
 
-export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string } }) => void;
+export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string }; retryAfter?: number }) => void;
 
 /** Data of the item being dragged; `null` when no drag is in progress. */
 type ActiveDragData = {
@@ -246,7 +247,7 @@ function AppInner() {
   const addToast = useCallback<ToastFn>((t) => {
     toastId.current += 1;
     setToasts(prev => {
-      const next = [...prev, { id: toastId.current, message: t.message, type: t.type, action: t.action }];
+      const next = [...prev, { id: toastId.current, message: t.message, type: t.type, action: t.action, retryAfter: t.retryAfter }];
       if (next.length <= 5) return next;
       const nonError = next.filter(i => i.type !== 'error');
       const errorToasts = next.filter(i => i.type === 'error');
@@ -261,11 +262,15 @@ function AppInner() {
     setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
+  // The live countdown suffix for rate-limit toasts (T12); one formatter
+  // shared by every toast so the ticks stay in the Toast components.
+  const formatRetryIn = useCallback((seconds: number) => t('toastRetryIn').replace('{seconds}', () => String(seconds)), [t]);
+
   useEffect(() => {
     const handleToast = (e: Event) => {
       const detail = (e as CustomEvent).detail;
       const message = detail.i18n ? t(detail.message) : detail.message;
-      addToast({ message, type: detail.type, action: detail.action });
+      addToast({ message, type: detail.type, action: detail.action, retryAfter: detail.retryAfter });
     };
     window.addEventListener('repoharbor-toast', handleToast);
     return () => window.removeEventListener('repoharbor-toast', handleToast);
@@ -282,6 +287,7 @@ function AppInner() {
     <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragStart={handleDragStart} onDragEnd={handleDragEnd} onDragCancel={handleDragCancel}>
       <Box sx={{ display: 'flex', flexDirection: 'column', height: '100vh', overflow: 'hidden' }}>
         <ConnectionBanner state={connectionState} onRetry={() => window.location.reload()} />
+        <StartupErrorBanner />
         <Box sx={{ display: 'flex', flex: 1, overflow: 'hidden', minHeight: 0 }}>
         <Sidebar />
         <Box component="main" sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', minHeight: 0, paddingLeft: { xs: 7, md: 0 } }}>
@@ -356,7 +362,7 @@ function AppInner() {
             {t('tryDockBarHint')}
           </Alert>
         </Snackbar>
-        <ToastQueue items={toasts} onDismiss={dismissToast} />
+        <ToastQueue items={toasts} onDismiss={dismissToast} formatRetryIn={formatRetryIn} />
         {showWizard && shouldShowWizard && (
           <SetupWizard onComplete={async () => { setShowWizard(false); await refresh(); }} />
         )}

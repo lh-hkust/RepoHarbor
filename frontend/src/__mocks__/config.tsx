@@ -81,6 +81,8 @@ export function MockConfigProvider({ children, config }: MockConfigProviderProps
     refreshSyncTasks: vi.fn().mockResolvedValue(undefined),
     refreshScheduler: vi.fn().mockResolvedValue(undefined),
     updateSyncItemState: vi.fn(),
+    startupError: null,
+    retryStartup: vi.fn().mockResolvedValue(undefined),
     setLang: vi.fn(),
     t,
     resolvedLang: data.lang === 'zh' ? 'zh' : 'en',

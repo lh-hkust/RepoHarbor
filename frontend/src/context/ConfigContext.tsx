@@ -2,7 +2,6 @@ import { createContext, useContext, useState, useEffect, useCallback, useMemo, u
 import type { ReactNode } from 'react';
 import { api } from '../api';
 import { logger } from '../utils/logger';
-import { dispatchErrorToast } from '../utils/errorMapping';
 import type { DockListItem, RepositoryListItem, SyncItem, SyncItemState, SyncTask, Settings, SchedulerStatus } from '../domain';
 import type { Lang, TranslationKey } from '../i18n';
 import { getTranslator } from '../i18n';
@@ -48,6 +47,13 @@ export interface ConfigState {
   refreshSyncTasks: (itemId: string) => Promise<void>;
   refreshScheduler: () => Promise<void>;
   updateSyncItemState: (itemId: string, currentState: SyncItemState) => void;
+  /**
+   * Startup refresh failure as raw error text for the persistent banner
+   * (ER-12); null while the startup data loads successfully.
+   */
+  startupError: string | null;
+  /** Re-runs the startup refresh: clears `startupError` on success, updates it on failure. */
+  retryStartup: () => Promise<void>;
 
   lang: AppLang;
   setLang: (lang: AppLang) => void;
@@ -106,6 +112,11 @@ function detectSystemLang(): 'en' | 'zh' {
   if (typeof navigator === 'undefined') return 'en';
   const lang = navigator.language || navigator.languages?.[0] || 'en';
   return lang.toLowerCase().startsWith('zh') ? 'zh' : 'en';
+}
+
+/** Raw error text for the startup banner; the localized prefix comes from the banner itself. */
+function describeStartupFailure(reason: unknown): string {
+  return reason instanceof Error ? reason.message : String(reason);
 }
 
 const STORAGE_PREFIX = 'repoharbor:';
@@ -298,7 +309,13 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
-  const refresh = useCallback(async () => {
+  /**
+   * The full refresh, reporting whether the startup-critical fetches
+   * (docks/settings) failed: `Promise.allSettled` and the child refreshes
+   * swallow their errors into logs, so the failure reason is returned to
+   * the caller instead.
+   */
+  const refreshCore = useCallback(async (): Promise<unknown | null> => {
     const [docksResult, settingsResult] = await Promise.allSettled([api.listDocks(), api.getSettings()]);
     if (docksResult.status === 'fulfilled') {
       setDocks(docksResult.value);
@@ -337,7 +354,13 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       logger.error('config: failed to refresh settings:', settingsResult.reason);
     }
     await Promise.allSettled([refreshRepositories(), refreshScheduler()]);
+    const failed = [docksResult, settingsResult].find(r => r.status === 'rejected') as PromiseRejectedResult | undefined;
+    return failed ? failed.reason : null;
   }, [refreshRepositories, refreshScheduler]);
+
+  const refresh = useCallback(async () => {
+    await refreshCore();
+  }, [refreshCore]);
 
   const setLang = useCallback((l: AppLang) => {
     setLangState(l);
@@ -372,16 +395,22 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     if (id) refreshSyncTasks(id);
   }, [refreshSyncTasks]);
 
-  const refreshRef = useRef(refresh);
-  refreshRef.current = refresh;
+  const [startupError, setStartupError] = useState<string | null>(null);
+
+  const runStartupRefresh = useCallback(async (): Promise<void> => {
+    const reason = await refreshCore();
+    setStartupError(reason === null ? null : describeStartupFailure(reason));
+  }, [refreshCore]);
+
+  const runStartupRefreshRef = useRef(runStartupRefresh);
+  runStartupRefreshRef.current = runStartupRefresh;
 
   useEffect(() => {
-    // Startup failures previously degraded silently to empty data (ER-12);
-    // surface a localized error toast so the empty UI is explainable.
-    // Persistent banner/retry state is tracked separately (state visibility work).
-    refreshRef.current().catch(e => {
-      logger.error('config: initial refresh failed:', e);
-      dispatchErrorToast(t, e, 'errorStartupLoadFailed');
+    // Startup failures previously fired a transient toast (ER-12); the
+    // persistent banner reads `startupError` and retries through this
+    // same load exposed as `retryStartup`.
+    runStartupRefreshRef.current().catch(e => {
+      logger.error('config: startup refresh failed:', e);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -393,6 +422,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     setSelectedSyncItem: handleSetSelectedSyncItem,
     refresh, refreshRepositories, refreshSyncItems, refreshAllSyncItems, refreshSyncTasks, refreshScheduler,
     updateSyncItemState,
+    startupError, retryStartup: runStartupRefresh,
     lang, setLang, t, resolvedLang,
     colorMode, setColorMode, fontSize, setFontSize, toggleColorMode,
     customColors, setCustomColors, clearCustomColors,
@@ -404,6 +434,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
     useDockBar, dockBarPromptShown,
     refresh, refreshRepositories, refreshSyncItems, refreshAllSyncItems, refreshSyncTasks,
     refreshScheduler, updateSyncItemState, setLang,
+    startupError, runStartupRefresh,
     handleSetSelectedRepo, handleSetSelectedSyncItem,
     setColorMode, setFontSize, toggleColorMode, setCustomColors, clearCustomColors,
     setUseDockBar, setDockBarPromptShown,

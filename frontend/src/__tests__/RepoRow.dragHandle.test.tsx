@@ -44,6 +44,8 @@ function configValue(): ConfigState {
     refreshSyncTasks: vi.fn().mockResolvedValue(undefined),
     refreshScheduler: vi.fn().mockResolvedValue(undefined),
     updateSyncItemState: vi.fn(),
+    startupError: null,
+    retryStartup: vi.fn().mockResolvedValue(undefined),
     setLang: vi.fn(),
     t: (key) => translations.en[key],
     resolvedLang: 'en',

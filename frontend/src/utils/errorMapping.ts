@@ -44,6 +44,8 @@ export interface ErrorToastPayload {
   message: string;
   type: 'error' | 'warning';
   action?: { label: string; route?: string };
+  /** Rate-limit reset wait in seconds; toast renderers show it as a live countdown. */
+  retryAfter?: number;
 }
 
 /** Settings tab that hosts platform token configuration. */
@@ -249,10 +251,11 @@ export function toastError(t: TranslateFn, error: unknown, context?: Translation
     message,
     type: mapping.type === 'warning' ? 'warning' : 'error',
     action: mapping.action,
+    retryAfter: mapping.retryAfter,
   };
 }
 
-/** dispatchErrorToast emits the payload through the global toast event (used outside App's onToast tree). */
+/** dispatchErrorToast emits the payload (retryAfter included) through the global toast event (used outside App's onToast tree). */
 export function dispatchErrorToast(t: TranslateFn, error: unknown, context?: TranslationKey): void {
   window.dispatchEvent(new CustomEvent('repoharbor-toast', {
     detail: toastError(t, error, context),
