@@ -448,7 +448,21 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
               {tasks.map((task) => (
                 <TableRow key={task.id} sx={taskId === task.id ? { bgcolor: 'action.selected' } : {}}>
                   <TableCell><StatusCell status={task.status} /></TableCell>
-                  <TableCell>{task.repo_name ? <Link component={RouterLink} to={`/repositories?search=${encodeURIComponent(task.repo_name)}`} sx={{ color: 'inherit', textDecoration: 'none' }}>{task.repo_name}</Link> : '—'}</TableCell>
+                  <TableCell>
+                    {task.repo_name ? (
+                      deletedItemIds.has(task.sync_item_id) ? (
+                        // H17b dead-end row: the sync item is gone, so the repo
+                        // link leads nowhere that helps recovery — the name
+                        // stays visible as muted plain text.
+                        <Box component="span" sx={{ color: 'text.secondary' }}>{task.repo_name}</Box>
+                      ) : (
+                        // ER-30: open=drawer lets the repositories page open
+                        // this repo's drawer directly when the search matches
+                        // exactly one repository.
+                        <Link component={RouterLink} to={`/repositories?search=${encodeURIComponent(task.repo_name)}&open=drawer`} sx={{ color: 'inherit', textDecoration: 'none' }}>{task.repo_name}</Link>
+                      )
+                    ) : '—'}
+                  </TableCell>
                   <TableCell>{(() => { const dockName = task.dock_id ? docks.find(d => d.id === task.dock_id)?.name : null; return dockName ? <Link component={RouterLink} to={`/docks/${task.dock_id}`} underline="hover">{dockName}</Link> : '—'; })()}</TableCell>
                   <TableCell><Chip size="small" color={getTaskTypeColor(getTaskType(task.runtime_config_snapshot))} label={getTaskTypeLabel(getTaskType(task.runtime_config_snapshot), t)} /></TableCell>
                   <TableCell>{task.source || t('manual')}</TableCell>

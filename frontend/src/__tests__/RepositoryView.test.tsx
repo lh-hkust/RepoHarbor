@@ -39,6 +39,14 @@ const mockDocks = [
 ];
 
 let mockSelectedRepo: string | null = null;
+const mockSetSelectedRepo = vi.fn();
+// ER-30: mutable router state so tests can mount /repositories with a real
+// query string and observe the setSearchParams call that clears the open
+// param after the deep link opens the drawer.
+const routerState = {
+  searchParams: new URLSearchParams(),
+  setSearchParams: vi.fn(),
+};
 
 vi.mock('../api', () => ({
   api: {
@@ -67,7 +75,7 @@ vi.mock('../context/ConfigContext', () => ({
     docks: mockDocks,
     selectedRepo: mockSelectedRepo,
     selectedSyncItem: null,
-    setSelectedRepo: vi.fn(),
+    setSelectedRepo: mockSetSelectedRepo,
     setSelectedSyncItem: vi.fn(),
     refreshRepositories: vi.fn().mockResolvedValue(undefined),
     refreshSyncItems: vi.fn().mockResolvedValue(undefined),
@@ -121,7 +129,7 @@ vi.mock('../context/ProgressContext', () => ({
 }));
 
 vi.mock('react-router-dom', () => ({
-  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  useSearchParams: () => [routerState.searchParams, routerState.setSearchParams],
   useParams: () => ({}),
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
@@ -148,6 +156,9 @@ afterEach(() => {
 
 beforeEach(() => {
   mockMatchMedia();
+  mockSelectedRepo = null;
+  routerState.searchParams = new URLSearchParams();
+  routerState.setSearchParams = vi.fn();
 });
 
 describe('RepositoryView', () => {
@@ -231,5 +242,47 @@ describe('T16 repository drawer tasks tab terminology', () => {
     } finally {
       mockSelectedRepo = null;
     }
+  });
+});
+
+describe('ER-30 deep link drawer open', () => {
+  it('opens the drawer when exactly one repo matches the search and clears the open param', async () => {
+    routerState.searchParams = new URLSearchParams('search=hello&open=drawer');
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // The unique match is selected through the shared ConfigContext setter
+    // (the same call a row click makes).
+    await waitFor(() => expect(mockSetSelectedRepo).toHaveBeenCalledWith('r1'));
+    // The open param is dropped so a back/forward navigation cannot
+    // re-trigger the drawer; the search param survives to keep the list
+    // filtered behind the drawer.
+    expect(routerState.setSearchParams).toHaveBeenCalledTimes(1);
+    const [nextParams] = routerState.setSearchParams.mock.calls[0];
+    expect(nextParams.get('open')).toBeNull();
+    expect(nextParams.get('search')).toBe('hello');
+  });
+
+  it('does not open the drawer when the search matches several repos', async () => {
+    routerState.searchParams = new URLSearchParams('search=o&open=drawer');
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // Both mock repos match 'o' — the user sees the filtered list and picks;
+    // no drawer is opened and the URL is left untouched.
+    await waitFor(() => expect(screen.getByText('octocat/hello-world')).toBeInTheDocument());
+    expect(screen.getByText('someone/other-repo')).toBeInTheDocument();
+    expect(mockSetSelectedRepo).not.toHaveBeenCalled();
+    expect(routerState.setSearchParams).not.toHaveBeenCalled();
+  });
+
+  it('never auto-opens the drawer without the open param', async () => {
+    routerState.searchParams = new URLSearchParams('search=hello');
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // A single repo matches the search, but without the deep-link flag the
+    // page behaves exactly as before (regression lock).
+    await waitFor(() => expect(screen.getByText('octocat/hello-world')).toBeInTheDocument());
+    expect(screen.queryByText('someone/other-repo')).not.toBeInTheDocument();
+    expect(mockSetSelectedRepo).not.toHaveBeenCalled();
+    expect(routerState.setSearchParams).not.toHaveBeenCalled();
   });
 });

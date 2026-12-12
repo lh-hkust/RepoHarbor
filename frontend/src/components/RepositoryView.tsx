@@ -66,10 +66,27 @@ function parseFrequencyDuration(freq: string): number | null {
 
 const STATUS_PRIORITY: Record<string, number> = { synced: 0, partial: 1, failed: 2, not_synced: 3 };
 
+/**
+ * Case-insensitive repository search predicate shared by the table filter
+ * and the ER-30 deep-link drawer opener so the two can never drift apart.
+ * An empty query matches everything, mirroring the unfiltered list.
+ */
+function repoMatchesSearch(repo: RepositoryListItem, query: string): boolean {
+  if (!query) return true;
+  const q = query.toLowerCase();
+  return (
+    repo.repo.toLowerCase().includes(q) ||
+    repo.owner.toLowerCase().includes(q) ||
+    repo.url.toLowerCase().includes(q) ||
+    repo.platform.toLowerCase().includes(q) ||
+    (repo.dock_names || []).some(n => n.toLowerCase().includes(q))
+  );
+}
+
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
   const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationProgress, onOperationCompleted, onSyncEvent } = useNotifications();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') ?? '');
   const [selectedDock, setSelectedDock] = useState<string | null>(null);
@@ -127,6 +144,25 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   useEffect(() => {
     void refreshRepositories().catch(e => logger.error('repository: mount refetch failed:', e));
   }, [refreshRepositories]);
+
+  // ER-30 deep link: /repositories?search=<name>&open=drawer arrives from a
+  // task history row. Once repositories are ready, the current search filter
+  // decides: exactly one match opens that repository's drawer through the
+  // shared ConfigContext selection (the same call a row click makes, so the
+  // drawer state survives routing), and the open param is then dropped from
+  // the URL so a back/forward navigation cannot re-trigger the drawer
+  // against a stale search. Zero or several matches stay honest — the user
+  // sees the filtered list and picks.
+  useEffect(() => {
+    if (searchParams.get('open') !== 'drawer') return;
+    if (!searchQuery) return;
+    const matches = repositories.filter(r => repoMatchesSearch(r, searchQuery));
+    if (matches.length !== 1) return;
+    setSelectedRepo(matches[0].id);
+    const next = new URLSearchParams(searchParams);
+    next.delete('open');
+    setSearchParams(next, { replace: true });
+  }, [searchParams, searchQuery, repositories, setSelectedRepo, setSearchParams]);
 
   useEffect(() => {
     if (!selectedRepo) {
@@ -256,14 +292,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
 
     if (searchQuery) {
-      const q = searchQuery.toLowerCase();
-      result = result.filter(r =>
-        r.repo.toLowerCase().includes(q) ||
-        r.owner.toLowerCase().includes(q) ||
-        r.url.toLowerCase().includes(q) ||
-        r.platform.toLowerCase().includes(q) ||
-        (r.dock_names || []).some(n => n.toLowerCase().includes(q))
-      );
+      result = result.filter(r => repoMatchesSearch(r, searchQuery));
     }
 
     if (selectedDock) {

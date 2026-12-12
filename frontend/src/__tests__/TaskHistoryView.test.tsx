@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, waitFor, act } from '@testing-library/react';
+import { screen, waitFor, act, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import type { SyncTask, SyncItem, TaskEvent } from '../domain';
@@ -732,6 +732,35 @@ describe('TaskHistoryView', () => {
       // refuses it for exactly that reason, and the lookup runs only once.
       await expect(user.click(screen.getByRole('button', { name: 'Retry' }))).rejects.toThrow(/pointer-events/);
       expect(api.getSyncItem).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('repo name column deep link', () => {
+    it('links the repo name to the repositories page with the drawer flag', async () => {
+      renderHistory();
+      await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+
+      expect(screen.getByRole('link', { name: 'repo-0' })).toHaveAttribute(
+        'href',
+        '/repositories?search=repo-0&open=drawer',
+      );
+    });
+
+    it('renders the repo name as muted plain text once the row is a deleted-item dead end', async () => {
+      const user = userEvent.setup();
+      vi.mocked(api.getSyncItem).mockRejectedValueOnce(new ApiRequestError('sync item not found', undefined, 404));
+      renderHistory();
+      await waitFor(() => expect(screen.getByText('repo-1')).toBeInTheDocument());
+
+      // Trigger the retry whose 404 marks the row's sync item as deleted.
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+      await waitFor(() => expect(screen.getByText('Sync item deleted')).toBeInTheDocument());
+
+      // The name stays visible but is no longer a link: the deep link cannot
+      // help recover an item that no longer exists.
+      const row = screen.getByText('repo-1').closest('tr') as HTMLElement;
+      expect(within(row).getByText('repo-1')).toBeInTheDocument();
+      expect(within(row).queryByRole('link', { name: 'repo-1' })).toBeNull();
     });
   });
 });
