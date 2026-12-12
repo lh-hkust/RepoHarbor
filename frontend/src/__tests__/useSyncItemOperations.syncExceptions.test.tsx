@@ -18,6 +18,8 @@ import type { TranslationKey } from '../i18n';
  *  - single-row manual syncs route exceptions into the IN-08 confirm dialog
  *    (attribution + counts) and settle deferred, no longer discarding the
  *    preview behind an anonymous error toast;
+ *  - the confirmed execution of an exception-flagged preview rides the
+ *    execute request's force flag (U4), while a normal confirm does not;
  *  - autoExecute batch flows (DockCenterView sync-all, createSyncBatchEntry)
  *    keep settle failed with the item attribution and counts baked into the
  *    reason.
@@ -189,7 +191,7 @@ describe('useSyncItemOperations sync exceptions (U4a)', () => {
     expect(vi.mocked(api.execute)).not.toHaveBeenCalled();
   });
 
-  it('U4a-1b: confirming the exception preview executes the parked preview id for real', async () => {
+  it('U4a-1b: confirming the exception preview executes the parked preview id through the force channel', async () => {
     const { result, params } = mountHook();
     const item = makeItem('item-s1', 'source', 'repos/harbor-core');
 
@@ -211,7 +213,7 @@ describe('useSyncItemOperations sync exceptions (U4a)', () => {
     });
 
     expect(vi.mocked(api.execute)).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(api.execute)).toHaveBeenCalledWith('pv-exc');
+    expect(vi.mocked(api.execute)).toHaveBeenCalledWith('pv-exc', true);
     expect(result.current.sourceConfirm).toBeNull();
 
     await driveTaskEvent('exec-task-pv-exc', {
@@ -321,7 +323,7 @@ describe('useSyncItemOperations sync exceptions (U4a)', () => {
     expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
   });
 
-  it('U4a-4: a normal single preview without exceptions still defers and executes on confirm', async () => {
+  it('U4a-4: a normal single preview without exceptions still defers and executes on confirm without force', async () => {
     const { result } = mountHook();
     const item = makeItem('item-s1', 'source', 'repos/harbor-core');
     const onTerminal = vi.fn<(outcome: SyncTerminalOutcome) => void>();
@@ -351,6 +353,8 @@ describe('useSyncItemOperations sync exceptions (U4a)', () => {
     await act(async () => {
       await result.current.handleSourceConfirmExecute();
     });
-    expect(vi.mocked(api.execute)).toHaveBeenCalledWith('pv-ok');
+    // U4: the normal confirm flow must not ride the force channel.
+    expect(vi.mocked(api.execute)).toHaveBeenCalledWith('pv-ok', undefined);
+    expect(vi.mocked(api.execute).mock.calls[0]?.[1]).not.toBe(true);
   });
 });

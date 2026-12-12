@@ -634,12 +634,15 @@ export function useSyncItemOperations({
   /** IN-08: user confirmed the source preview — execute it now. */
   const handleSourceConfirmExecute = useCallback(async () => {
     if (!sourceConfirm) return;
-    const { itemId, previewId } = sourceConfirm;
+    const { itemId, previewId, exceptions } = sourceConfirm;
     setSourceConfirm(null);
     updateSyncItemState(itemId, 'syncing');
     try {
       setSyncPhase(itemId, 'execute');
-      const execResult = await api.execute(previewId);
+      // U4: exception-confirmed syncs must ride the force channel, or the
+      // mass-deletion guard aborts the confirmed execution and parks the
+      // item again instead of applying the user-approved changes.
+      const execResult = await api.execute(previewId, exceptions ? true : undefined);
       setActiveTask(itemId, execResult.task_id);
       registerActiveTask(itemId, execResult.task_id);
       subscribeToTaskEvents(itemId, execResult.task_id, async (event) => {

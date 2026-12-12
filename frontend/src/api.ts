@@ -193,8 +193,8 @@ export const api = {
   // Sync operations (async �?returns 202 + task_id)
   preview: (itemIds: string[]) =>
     req<TaskSubmitResponse[]>('/sync/preview', { method: 'POST', body: JSON.stringify({ item_ids: itemIds }) }),
-  execute: (previewId: string) =>
-    req<TaskSubmitResponse>('/sync/execute', { method: 'POST', body: JSON.stringify({ preview_id: previewId }) }),
+  execute: (previewId: string, force?: boolean) =>
+    req<TaskSubmitResponse>('/sync/execute', { method: 'POST', body: JSON.stringify({ preview_id: previewId, force }) }),
   cancelTask: (taskId: string) =>
     req<{ status: string }>(`/tasks/${taskId}/cancel`, { method: 'POST' }),
   getTaskStatus: (taskId: string) => req<TaskStatusResponse>(`/tasks/${taskId}/status`),
