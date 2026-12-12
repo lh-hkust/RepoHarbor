@@ -304,7 +304,7 @@ function AppInner() {
               <Route path="/sync-items" element={<ErrorBoundary routeLevel><SyncItemManagementView onToast={addToast} /></ErrorBoundary>} />
               <Route path="/docks" element={<ErrorBoundary routeLevel><DockListView /></ErrorBoundary>} />
               <Route path="/docks/:dockId" element={<ErrorBoundary routeLevel><DockCenterView onToast={addToast} /></ErrorBoundary>} />
-              <Route path="/tasks" element={<ErrorBoundary routeLevel><TaskHistoryView /></ErrorBoundary>} />
+              <Route path="/tasks" element={<ErrorBoundary routeLevel><TaskHistoryView onToast={addToast} /></ErrorBoundary>} />
               <Route path="/notifications" element={<ErrorBoundary routeLevel><NotificationPage /></ErrorBoundary>} />
               <Route path="/settings" element={<ErrorBoundary routeLevel><SettingsView onToast={addToast} /></ErrorBoundary>}>
                 <Route path=":tab" element={null} />

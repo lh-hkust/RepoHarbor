@@ -180,6 +180,43 @@ async fn list_tasks(state: &Arc<AppState>, query: &str) -> Vec<serde_json::Value
         .unwrap_or_default()
 }
 
+/// Same as `list_tasks` but also surfaces the `total` field, so tests can
+/// assert that the task_id deep-link filter scopes the count the pagination
+/// UI displays, not just the returned rows.
+async fn list_tasks_with_total(
+    state: &Arc<AppState>,
+    query: &str,
+) -> (Vec<serde_json::Value>, i64) {
+    let app = routes::create_router(state.clone());
+    let uri = if query.is_empty() {
+        "/api/sync-tasks".to_string()
+    } else {
+        format!("/api/sync-tasks?{query}")
+    };
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("GET")
+                .uri(uri)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let tasks = json
+        .get("tasks")
+        .and_then(|t| t.as_array())
+        .cloned()
+        .unwrap_or_default();
+    let total = json.get("total").and_then(|t| t.as_i64()).unwrap_or(-1);
+    (tasks, total)
+}
+
 #[tokio::test]
 async fn test_task_type_migrate_filter_returns_only_release_task() {
     let fixture = setup_source_and_release_tasks().await;
@@ -279,6 +316,61 @@ async fn test_unknown_task_type_value_matches_nothing() {
         tasks.is_empty(),
         "unknown task_type must yield an empty result instead of being silently ignored"
     );
+}
+
+// H17a (US-24a): the /tasks?task_id= deep link must filter the list down to
+// exactly the referenced task row, scoping both the rows and the total the
+// pagination UI displays, regardless of where the task sits.
+#[tokio::test]
+async fn test_task_id_filter_returns_exactly_that_task() {
+    let fixture = setup_source_and_release_tasks().await;
+
+    let (tasks, total) = list_tasks_with_total(
+        &fixture.state,
+        &format!("task_id={}", fixture.source_task_id),
+    )
+    .await;
+    assert_eq!(
+        tasks.len(),
+        1,
+        "task_id filter must return exactly the referenced task"
+    );
+    assert_eq!(tasks[0]["id"].as_str().unwrap(), fixture.source_task_id);
+    assert_eq!(total, 1, "task_id filter must also scope the total count");
+
+    let (tasks, total) = list_tasks_with_total(
+        &fixture.state,
+        &format!("task_id={}", fixture.release_task_id),
+    )
+    .await;
+    assert_eq!(tasks.len(), 1);
+    assert_eq!(tasks[0]["id"].as_str().unwrap(), fixture.release_task_id);
+    assert_eq!(total, 1);
+}
+
+#[tokio::test]
+async fn test_task_id_unknown_value_returns_nothing() {
+    let fixture = setup_source_and_release_tasks().await;
+    let (tasks, total) = list_tasks_with_total(&fixture.state, "task_id=no-such-task").await;
+
+    assert!(
+        tasks.is_empty(),
+        "unknown task_id must yield an empty result so the deep link is honest about a missing task"
+    );
+    assert_eq!(total, 0);
+}
+
+// The no-task_id baseline must stay identical to the pre-H17a behavior.
+#[tokio::test]
+async fn test_no_task_id_param_returns_all_tasks() {
+    let fixture = setup_source_and_release_tasks().await;
+    let (tasks, total) = list_tasks_with_total(&fixture.state, "").await;
+
+    let ids: Vec<&str> = tasks.iter().filter_map(|t| t["id"].as_str()).collect();
+    assert_eq!(ids.len(), 2);
+    assert_eq!(total, 2);
+    assert!(ids.contains(&fixture.source_task_id.as_str()));
+    assert!(ids.contains(&fixture.release_task_id.as_str()));
 }
 
 #[tokio::test]

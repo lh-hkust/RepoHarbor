@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
+import type { SyncTask } from '../domain';
 import { renderWithTheme } from '../test-utils';
 
 function mockMatchMedia() {
@@ -17,7 +18,7 @@ function mockMatchMedia() {
   })));
 }
 
-const { mockTasks } = vi.hoisted(() => ({
+const { mockTasks, routerState } = vi.hoisted(() => ({
   mockTasks: [
     ...Array.from({ length: 3 }, (_, i) => ({
       id: `task-${i}`,
@@ -38,6 +39,24 @@ const { mockTasks } = vi.hoisted(() => ({
       runtime_config_snapshot: null,
     })),
     {
+      id: 'task-running',
+      sync_item_id: 'item-running',
+      dock_id: 'dock1',
+      status: 'running',
+      commit: null,
+      files_added: 0,
+      files_modified: 0,
+      files_deleted: 0,
+      error_message: null,
+      error_category: null,
+      started_at: '2024-01-15T12:00:00Z',
+      finished_at: null,
+      created_at: '2024-01-15T12:00:00Z',
+      source: 'scheduled',
+      repo_name: 'repo-running',
+      runtime_config_snapshot: null,
+    },
+    {
       id: 'task-awaiting',
       sync_item_id: 'item-awaiting',
       dock_id: 'dock1',
@@ -55,18 +74,30 @@ const { mockTasks } = vi.hoisted(() => ({
       repo_name: 'repo-awaiting',
       runtime_config_snapshot: null,
     },
-  ],
-}));
-
-vi.mock('../api', () => ({
-  api: {
-    getSettings: vi.fn().mockResolvedValue({}),
-    listTasksFiltered: vi.fn().mockResolvedValue({ tasks: mockTasks, total: 25 }),
+  ] as SyncTask[],
+  // H17a: mutable router state so tests can mount /tasks?task_id=… and
+  // observe the setSearchParams call the locate chip makes.
+  routerState: {
+    searchParams: new URLSearchParams(),
+    setSearchParams: vi.fn(),
   },
 }));
 
+// Keep the real ApiRequestError/isNotFoundError, mock only the api surface.
+vi.mock('../api', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../api')>();
+  return {
+    ...actual,
+    api: {
+      getSettings: vi.fn().mockResolvedValue({}),
+      listTasksFiltered: vi.fn().mockResolvedValue({ tasks: mockTasks, total: 25, limit: 20, offset: 0 }),
+      cancelTask: vi.fn().mockResolvedValue({ status: 'cancel_requested' }),
+    },
+  };
+});
+
 vi.mock('react-router-dom', () => ({
-  useSearchParams: () => [new URLSearchParams(), vi.fn()],
+  useSearchParams: () => [routerState.searchParams, routerState.setSearchParams],
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   NavLink: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
@@ -129,6 +160,16 @@ vi.mock('../context/ConfigContext', () => ({
         dockColumn: 'Dock',
         breadcrumbDashboard: 'Dashboard',
         navTaskHistory: 'Task History',
+        cancel: 'Cancel',
+        taskExportCsv: 'Export CSV',
+        taskLocateChip: 'Task {taskId}',
+        taskShowAll: 'Show all tasks',
+        taskCancelRequestedToast: 'Cancel requested',
+        taskCancelEndedToast: 'Task is no longer running',
+        taskCancelFailedToast: 'Failed to cancel the task',
+        taskExportCompleteToast: 'Exported {count} task(s) to CSV',
+        taskExportTruncatedToast: 'CSV export stopped at {count} rows (5000-row safety limit)',
+        taskExportFailedToast: 'Failed to export the full task list',
       };
       return map[key] || key;
     },
@@ -136,24 +177,32 @@ vi.mock('../context/ConfigContext', () => ({
 }));
 
 import { TaskHistoryView } from '../components/TaskHistoryView';
+import { api } from '../api';
+
+const listTasksMock = vi.mocked(api.listTasksFiltered);
 
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  // clearAllMocks keeps implementations; restore the default list response
+  // so per-test mockImplementation overrides never leak into other tests.
+  listTasksMock.mockResolvedValue({ tasks: mockTasks, total: 25, limit: 20, offset: 0 });
 });
 
 beforeEach(() => {
   mockMatchMedia();
+  routerState.searchParams = new URLSearchParams();
+  routerState.setSearchParams = vi.fn();
 });
 
 describe('TaskHistoryView', () => {
   it('renders task history title', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Task History' })).toBeInTheDocument());
   });
 
   it('renders task data in table', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
 
     await waitFor(() => {
       expect(screen.getByText('repo-0')).toBeInTheDocument();
@@ -163,12 +212,12 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders status filter dropdown', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
     await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(1));
   });
 
   it('renders error category filter dropdown', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
     await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(2));
   });
 
@@ -176,7 +225,7 @@ describe('TaskHistoryView', () => {
   // badge, not folded into success.
   it('status filter offers awaiting_confirmation and partial options', async () => {
     const user = userEvent.setup();
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
 
     // Filter order: repository, dock, status.
@@ -188,7 +237,7 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders awaiting_confirmation task with its own badge and conflict detail', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
     await waitFor(() => {
       expect(screen.getByText('Awaiting Confirmation')).toBeInTheDocument();
       expect(screen.getByText('repo-awaiting')).toBeInTheDocument();
@@ -196,7 +245,7 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders pagination controls when total > limit', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
 
     await waitFor(() => {
       expect(screen.getByText('Previous')).toBeInTheDocument();
@@ -205,7 +254,7 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders page info text', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
 
     await waitFor(() => {
       expect(screen.getByText(/Page 1\/2/)).toBeInTheDocument();
@@ -215,7 +264,7 @@ describe('TaskHistoryView', () => {
   it('clicking Next page calls api with offset 20', async () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
 
     await waitFor(() => screen.getByText('Next'));
     await user.click(screen.getByText('Next'));
@@ -228,7 +277,7 @@ describe('TaskHistoryView', () => {
   });
 
   it('Previous button is disabled on first page', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
 
     await waitFor(() => {
       expect(screen.getByText('Previous')).toBeDisabled();
@@ -236,22 +285,22 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders file changes column header', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('File Changes')).toBeInTheDocument());
   });
 
   it('renders error column header', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('Error')).toBeInTheDocument());
   });
 
   it('shows loading state initially', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Task History' })).toBeInTheDocument());
   });
 
   it('renders repository and dock filter dropdowns', async () => {
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
     // Filter selects have no accessible name in jsdom; they render in a fixed
     // order: repository, dock, status, error category, task type.
@@ -264,7 +313,7 @@ describe('TaskHistoryView', () => {
   it('selecting a repository filter passes repo_id to listTasksFiltered', async () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
     await user.click(screen.getAllByRole('combobox')[0]);
@@ -280,7 +329,7 @@ describe('TaskHistoryView', () => {
   it('selecting a dock filter passes dock_id to listTasksFiltered', async () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
     await user.click(screen.getAllByRole('combobox')[1]);
@@ -296,7 +345,7 @@ describe('TaskHistoryView', () => {
   it('shows the filtered empty state when filters match no tasks', async () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
-    renderWithTheme(<TaskHistoryView />);
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
 
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
     vi.mocked(api.listTasksFiltered).mockResolvedValueOnce({ tasks: [], total: 0, limit: 20, offset: 0 });
@@ -306,6 +355,183 @@ describe('TaskHistoryView', () => {
 
     await waitFor(() => {
       expect(screen.getByText('No Matching Tasks')).toBeInTheDocument();
+    });
+  });
+
+  // ---- H17a (Wave E): cancel / locate / full export ----
+
+  it('renders a cancel button only on running rows and cancels the task', async () => {
+    const user = userEvent.setup();
+    const onToast = vi.fn();
+    renderWithTheme(<TaskHistoryView onToast={onToast} />);
+
+    await waitFor(() => expect(screen.getByText('repo-running')).toBeInTheDocument());
+    expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(api.cancelTask).toHaveBeenCalledWith('task-running');
+      expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'info', message: 'Cancel requested' }));
+    });
+    await waitFor(() => {
+      expect(listTasksMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it('warns and refreshes when the task already ended (404 race)', async () => {
+    const user = userEvent.setup();
+    const { ApiRequestError } = await import('../api');
+    vi.mocked(api.cancelTask).mockRejectedValueOnce(new ApiRequestError('task not found', undefined, 404));
+    const onToast = vi.fn();
+    renderWithTheme(<TaskHistoryView onToast={onToast} />);
+
+    await waitFor(() => expect(screen.getByText('repo-running')).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => {
+      expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'warning' }));
+      expect(listTasksMock.mock.calls.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it('passes the task_id deep link to the query and offers a locate chip', async () => {
+    const user = userEvent.setup();
+    routerState.searchParams = new URLSearchParams('task_id=task-0');
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+
+    await waitFor(() => {
+      expect(api.listTasksFiltered).toHaveBeenCalledWith(
+        expect.objectContaining({ task_id: 'task-0' }),
+      );
+    });
+    expect(screen.getByText('Task task-0')).toBeInTheDocument();
+
+    await user.click(screen.getByTitle('Show all tasks'));
+    expect(routerState.setSearchParams).toHaveBeenCalledTimes(1);
+    const nextParams = routerState.setSearchParams.mock.calls[0][0] as URLSearchParams;
+    expect(nextParams.get('task_id')).toBeNull();
+  });
+
+  it('does not send a task_id filter without the deep link param', async () => {
+    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+    const firstCall = vi.mocked(api.listTasksFiltered).mock.calls[0][0];
+    expect(firstCall.task_id).toBeUndefined();
+  });
+
+  describe('full CSV export', () => {
+    /** Stubs the blob URL API jsdom lacks and captures the exported blob. */
+    function stubObjectUrl() {
+      const captured: Blob[] = [];
+      const originalCreate = URL.createObjectURL;
+      const originalRevoke = URL.revokeObjectURL;
+      URL.createObjectURL = vi.fn((obj: Blob | MediaSource): string => {
+        captured.push(obj as Blob);
+        return `blob:mock-${captured.length}`;
+      });
+      URL.revokeObjectURL = vi.fn();
+      return {
+        captured,
+        restore: () => {
+          URL.createObjectURL = originalCreate;
+          URL.revokeObjectURL = originalRevoke;
+        },
+      };
+    }
+
+    function readBlobText(blob: Blob): Promise<string> {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => reject(reader.error);
+        reader.readAsText(blob);
+      });
+    }
+
+    function makeTask(id: string) {
+      return { ...mockTasks[0], id, sync_item_id: `item-${id}` };
+    }
+
+    function mockPagedSource(totalRows: number) {
+      const allRows = Array.from({ length: totalRows }, (_, i) => makeTask(`export-${i}`));
+      vi.mocked(api.listTasksFiltered).mockImplementation(async (params) => {
+        const offset = Number(params?.offset ?? 0);
+        return { tasks: allRows.slice(offset, offset + 20), total: totalRows, limit: 20, offset };
+      });
+      return allRows;
+    }
+
+    it('exports every filtered row across pages and reports the count', async () => {
+      const user = userEvent.setup();
+      mockPagedSource(320);
+      const urlStub = stubObjectUrl();
+      const onToast = vi.fn();
+      try {
+        renderWithTheme(<TaskHistoryView onToast={onToast} />);
+        const exportButton = await screen.findByRole('button', { name: 'Export CSV' });
+        await waitFor(() => expect(exportButton).toBeEnabled());
+
+        const callsBefore = listTasksMock.mock.calls.length;
+        await user.click(exportButton);
+
+        await waitFor(() => expect(onToast).toHaveBeenCalled());
+        // 320 rows at 20 per page = 16 export requests.
+        expect(listTasksMock.mock.calls.length - callsBefore).toBe(16);
+        expect(urlStub.captured).toHaveLength(1);
+        const csv = await readBlobText(urlStub.captured[0]);
+        expect(csv.split('\n')).toHaveLength(321);
+        expect(onToast).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'success', message: 'Exported 320 task(s) to CSV' }),
+        );
+        await waitFor(() => expect(exportButton).toBeEnabled());
+      } finally {
+        urlStub.restore();
+      }
+    });
+
+    it('stops at the 5000-row safety cap and reports the truncation', async () => {
+      const user = userEvent.setup();
+      mockPagedSource(5001);
+      const urlStub = stubObjectUrl();
+      const onToast = vi.fn();
+      try {
+        renderWithTheme(<TaskHistoryView onToast={onToast} />);
+        await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
+
+        await waitFor(() => expect(onToast).toHaveBeenCalled());
+        expect(onToast).toHaveBeenCalledWith(
+          expect.objectContaining({ type: 'warning', message: expect.stringContaining('5000') }),
+        );
+        expect(urlStub.captured).toHaveLength(1);
+        const csv = await readBlobText(urlStub.captured[0]);
+        expect(csv.split('\n')).toHaveLength(5001);
+      } finally {
+        urlStub.restore();
+      }
+    });
+
+    it('aborts the export without writing a CSV when a page fails', async () => {
+      const user = userEvent.setup();
+      const allRows = Array.from({ length: 60 }, (_, i) => makeTask(`export-${i}`));
+      vi.mocked(api.listTasksFiltered)
+        .mockResolvedValueOnce({ tasks: allRows.slice(0, 20), total: 60, limit: 20, offset: 0 })
+        .mockResolvedValueOnce({ tasks: allRows.slice(0, 20), total: 60, limit: 20, offset: 0 })
+        .mockRejectedValueOnce(new Error('network down'));
+      const urlStub = stubObjectUrl();
+      const onToast = vi.fn();
+      try {
+        renderWithTheme(<TaskHistoryView onToast={onToast} />);
+        await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
+
+        await waitFor(() => expect(onToast).toHaveBeenCalled());
+        expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+        expect(urlStub.captured).toHaveLength(0);
+        await waitFor(() => expect(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled());
+      } finally {
+        urlStub.restore();
+      }
     });
   });
 });

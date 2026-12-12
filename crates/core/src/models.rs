@@ -186,6 +186,9 @@ pub struct TaskFilter {
     /// ("sync" = non-release, "migrate" = release) and the raw item type
     /// values ("source" with legacy "repo" compatibility, "release").
     pub task_type: Option<String>,
+    /// Exact-match filter on the task id, used by the /tasks?task_id=
+    /// deep link to locate a single task row regardless of pagination.
+    pub task_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

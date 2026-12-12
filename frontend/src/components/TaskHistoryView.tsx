@@ -1,13 +1,15 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel, Link, Chip } from '@mui/material';
+import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel, Link, Chip, IconButton } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
+import StopCircleOutlined from '@mui/icons-material/StopCircleOutlined';
+import CancelOutlined from '@mui/icons-material/CancelOutlined';
 import { EmptyState } from './shared';
 import { Breadcrumbs } from './Breadcrumbs';
 import { PageHeader } from './shared/PageHeader';
 import { PageContainer } from './shared/PageContainer';
-import { api } from '../api';
+import { api, isNotFoundError } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type { SyncTask } from '../domain';
 import { StatusCell } from './StatusCell';
@@ -18,6 +20,17 @@ import { ConfigSnapshotCell } from './ConfigSnapshotCell';
 import { logger } from '../utils/logger';
 
 const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'disk_space', 'checksum_mismatch', 'unknown'] as const;
+
+// CSV full-export safety cap (US-31/FB-36): paginate the current filter for
+// at most 250 pages of 20 rows (5000 rows) and report the truncation
+// honestly instead of silently writing a partial file.
+const EXPORT_MAX_PAGES = 250;
+const EXPORT_MAX_ROWS = 5000;
+
+/** Truncates a task id for the locate chip label (uuids stay readable). */
+function shortenTaskId(taskId: string): string {
+  return taskId.length > 12 ? `${taskId.slice(0, 12)}…` : taskId;
+}
 
 function escapeCsvValue(value: string): string {
   if (value.includes(',') || value.includes('"') || value.includes('\n')) {
@@ -104,9 +117,9 @@ function getTaskTypeColor(type: string): 'primary' | 'secondary' {
   }
 }
 
-export function TaskHistoryView() {
+export function TaskHistoryView({ onToast }: { onToast: (toast: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, docks, repositories } = useConfig();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
   const taskId = searchParams.get('task_id');
   const [tasks, setTasks] = useState<SyncTask[]>([]);
@@ -124,6 +137,8 @@ export function TaskHistoryView() {
   const [sortDir, setSortDir] = useState('desc');
   const [offset, setOffset] = useState(0);
   const limit = 20;
+  const [cancellingTaskId, setCancellingTaskId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState(false);
 
   const loadTasks = useCallback(async (newOffset = 0) => {
     setLoading(true);
@@ -135,6 +150,7 @@ export function TaskHistoryView() {
         status: statusFilter || undefined,
         error_category: errorCategoryFilter || undefined,
         task_type: taskTypeFilter || undefined,
+        task_id: taskId || undefined,
         date_from: dateFrom || undefined,
         date_to: dateTo || undefined,
         sort_by: sortBy,
@@ -151,7 +167,7 @@ export function TaskHistoryView() {
       setTotal(0);
     }
     setLoading(false);
-  }, [repoFilter, dockFilter, statusFilter, errorCategoryFilter, taskTypeFilter, dateFrom, dateTo, sortBy, sortDir]);
+  }, [repoFilter, dockFilter, statusFilter, errorCategoryFilter, taskTypeFilter, dateFrom, dateTo, sortBy, sortDir, taskId]);
 
   useEffect(() => { loadTasks(0); }, [loadTasks]);
 
@@ -161,6 +177,81 @@ export function TaskHistoryView() {
     } else {
       setSortBy(field);
       setSortDir('desc');
+    }
+  };
+
+  // US-24: one-click cancel for a running task without leaving the page. A
+  // 404 means the task settled between render and click — warn and refresh.
+  const handleCancelTask = async (id: string) => {
+    setCancellingTaskId(id);
+    try {
+      await api.cancelTask(id);
+      onToast({ message: t('taskCancelRequestedToast'), type: 'info' });
+    } catch (e) {
+      if (isNotFoundError(e)) {
+        onToast({ message: t('taskCancelEndedToast'), type: 'warning' });
+      } else {
+        logger.error('task history: failed to cancel task:', e);
+        onToast({ message: t('taskCancelFailedToast'), type: 'error' });
+      }
+    } finally {
+      setCancellingTaskId(null);
+      await loadTasks(offset);
+    }
+  };
+
+  // US-24a: clear the task_id deep link; the list then falls back to the
+  // unscoped query because taskId is a loadTasks dependency.
+  const handleClearTaskId = () => {
+    const next = new URLSearchParams(searchParams);
+    next.delete('task_id');
+    setSearchParams(next);
+  };
+
+  // US-31/FB-36: export every row of the current filter by paginating until
+  // the reported total is reached or the safety cap hits. Any failed page
+  // aborts the whole export so no partial CSV is written.
+  const handleExportAll = async () => {
+    setExporting(true);
+    try {
+      const allRows: SyncTask[] = [];
+      let truncated = false;
+      for (let page = 0; page < EXPORT_MAX_PAGES; page += 1) {
+        const res = await api.listTasksFiltered({
+          repo_id: repoFilter || undefined,
+          dock_id: dockFilter || undefined,
+          status: statusFilter || undefined,
+          error_category: errorCategoryFilter || undefined,
+          task_type: taskTypeFilter || undefined,
+          task_id: taskId || undefined,
+          date_from: dateFrom || undefined,
+          date_to: dateTo || undefined,
+          sort_by: sortBy,
+          sort_dir: sortDir,
+          limit,
+          offset: page * limit,
+        });
+        allRows.push(...res.tasks);
+        if (allRows.length >= res.total) break;
+        // Total drifted below the fetched rows (rows changed mid-export):
+        // everything currently available has been collected.
+        if (res.tasks.length === 0) break;
+        if (page + 1 === EXPORT_MAX_PAGES || allRows.length >= EXPORT_MAX_ROWS) {
+          truncated = true;
+          break;
+        }
+      }
+      exportToCsv(allRows, `sync-tasks-${getExportTimestamp()}.csv`);
+      if (truncated) {
+        onToast({ message: t('taskExportTruncatedToast').replace('{count}', String(allRows.length)), type: 'warning' });
+      } else {
+        onToast({ message: t('taskExportCompleteToast').replace('{count}', String(allRows.length)), type: 'success' });
+      }
+    } catch (e) {
+      logger.error('task history: full csv export failed:', e);
+      onToast({ message: t('taskExportFailedToast'), type: 'error' });
+    } finally {
+      setExporting(false);
     }
   };
 
@@ -180,9 +271,9 @@ export function TaskHistoryView() {
           <Button
             variant="outlined"
             size="small"
-            startIcon={<DownloadIcon />}
-            disabled={tasks.length === 0}
-            onClick={() => exportToCsv(tasks, `sync-tasks-${getExportTimestamp()}.csv`)}
+            startIcon={exporting ? <CircularProgress size={16} /> : <DownloadIcon />}
+            disabled={tasks.length === 0 || exporting}
+            onClick={handleExportAll}
           >
             {t('taskExportCsv')}
           </Button>
@@ -243,6 +334,19 @@ export function TaskHistoryView() {
         </Box>
       </Box>
 
+      {taskId && (
+        <Box sx={{ mb: 1 }}>
+          <Chip
+            size="small"
+            color="primary"
+            variant="outlined"
+            label={t('taskLocateChip').replace('{taskId}', shortenTaskId(taskId))}
+            onDelete={handleClearTaskId}
+            deleteIcon={<CancelOutlined aria-label={t('taskShowAll')} titleAccess={t('taskShowAll')} />}
+          />
+        </Box>
+      )}
+
       {error && (
         <Alert severity="error">
           {error}
@@ -281,6 +385,7 @@ export function TaskHistoryView() {
                 <TableCell>{t('error')}</TableCell>
                 <TableCell>{t('config')}</TableCell>
                 <SortableHeader label={t('startedAt')} field="started_at" currentSort={sortBy} sortDir={sortDir} onSort={handleSort} />
+                <TableCell />
               </TableRow>
             </TableHead>
             <TableBody>
@@ -295,6 +400,19 @@ export function TaskHistoryView() {
                   <TableCell><ErrorCell message={task.error_message} category={task.error_category} /></TableCell>
                   <TableCell><ConfigSnapshotCell snapshot={task.runtime_config_snapshot} /></TableCell>
                   <TableCell><Typography variant="caption" color="text.secondary">{new Date(task.started_at).toLocaleString()}</Typography></TableCell>
+                  <TableCell>
+                    {task.status === 'running' && (
+                      <IconButton
+                        size="small"
+                        aria-label={t('cancel')}
+                        title={t('cancel')}
+                        disabled={cancellingTaskId !== null}
+                        onClick={() => handleCancelTask(task.id)}
+                      >
+                        <StopCircleOutlined fontSize="small" />
+                      </IconButton>
+                    )}
+                  </TableCell>
                 </TableRow>
               ))}
             </TableBody>

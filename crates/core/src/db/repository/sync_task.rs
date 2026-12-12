@@ -135,6 +135,9 @@ fn build_task_filter_condition(filter: &TaskFilter) -> Condition {
     if let Some(ref item_id) = filter.item_id {
         cond = cond.add(sync_task::Column::SyncItemId.eq(item_id.clone()));
     }
+    if let Some(ref task_id) = filter.task_id {
+        cond = cond.add(sync_task::Column::Id.eq(task_id.clone()));
+    }
     if let Some(ref status) = filter.status {
         cond = cond.add(sync_task::Column::Status.eq(status.clone()));
     }

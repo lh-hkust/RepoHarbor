@@ -1720,6 +1720,15 @@ export const translations = {
     removeFromDockSummaryTitle: 'Impact by dock',
     // T12 (Wave D-B): live countdown suffix on rate-limit toasts
     toastRetryIn: 'Retry in {seconds}s',
+    // H17a (Wave E): task history row cancel, task_id deep-link locate, full CSV export
+    taskCancelRequestedToast: 'Cancel requested — the running task will stop shortly',
+    taskCancelEndedToast: 'The task is no longer running — the list has been refreshed',
+    taskCancelFailedToast: 'Failed to cancel the task',
+    taskLocateChip: 'Task {taskId}',
+    taskShowAll: 'Show all tasks',
+    taskExportCompleteToast: 'Exported {count} task(s) to CSV',
+    taskExportTruncatedToast: 'CSV export stopped at {count} rows (5000-row safety limit); refine the filters to export the rest',
+    taskExportFailedToast: 'Failed to export the full task list — no CSV was written',
   },
 
   zh: {
@@ -3438,6 +3447,15 @@ export const translations = {
     removeFromDockSummaryTitle: '按渡口汇总',
     // T12（Wave D-B）：限流 toast 的活体倒计时
     toastRetryIn: '{seconds} 秒后可重试',
+    // H17a（Wave E）：任务历史行内取消、task_id 深链定位、CSV 全量导出
+    taskCancelRequestedToast: '已请求取消——运行中的任务即将停止',
+    taskCancelEndedToast: '该任务已不在运行中——列表已刷新',
+    taskCancelFailedToast: '取消任务失败',
+    taskLocateChip: '任务 {taskId}',
+    taskShowAll: '显示全部任务',
+    taskExportCompleteToast: '已导出 {count} 条任务到 CSV',
+    taskExportTruncatedToast: 'CSV 导出在第 {count} 行截止（5000 行安全上限），可细化筛选后导出剩余部分',
+    taskExportFailedToast: '导出全部任务失败——未生成 CSV 文件',
   },
 } as const;
 
