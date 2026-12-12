@@ -48,6 +48,20 @@ describe('tourList', () => {
     ]);
   });
 
+  it('ships the dock bar feature tour', () => {
+    const tour = tourList.find((candidate) => candidate.id === 'tour-dock-bar');
+
+    expect(tour).toBeDefined();
+    expect(tour?.version).toBe(1);
+    expect(tour?.route).toBe('/docks');
+    expect(tour?.when).toBeInstanceOf(Function);
+    expect(tour?.steps).toEqual([
+      { target: '[data-tour="dock-bar"]', titleKey: 'tourDockBarStep1Title', descriptionKey: 'tourDockBarStep1Description' },
+      { target: '[data-tour="dock-bar"]', titleKey: 'tourDockBarStep2Title', descriptionKey: 'tourDockBarStep2Description' },
+      { target: '[data-tour="dock-bar"]', titleKey: 'tourDockBarStep3Title', descriptionKey: 'tourDockBarStep3Description' },
+    ]);
+  });
+
   it('aims every highlighted step at a data-tour attribute', () => {
     for (const tour of tourList) {
       for (const step of tour.steps) {
@@ -154,6 +168,22 @@ describe('selectDueTour', () => {
     expect(selectDueTour([seenAlready, gated, elsewhere, due], '/dashboard', seen, true, ctx)).toBe(
       due,
     );
+  });
+
+  it('starts the dock bar tour on the docks page when a dock exists', () => {
+    expect(selectDueTour(tourList, '/docks', neverSeen, true, ctx)).toMatchObject({
+      id: 'tour-dock-bar',
+    });
+  });
+
+  it('does not start the dock bar tour without any dock', () => {
+    expect(selectDueTour(tourList, '/docks', neverSeen, true, { hasDocks: false })).toBeNull();
+  });
+
+  it('does not start the dock bar tour once its version was seen', () => {
+    const seen = (id: string) => (id === 'tour-dock-bar' ? 1 : 0);
+
+    expect(selectDueTour(tourList, '/docks', seen, true, ctx)).toBeNull();
   });
 });
 

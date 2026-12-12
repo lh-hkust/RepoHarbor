@@ -1703,6 +1703,12 @@ export const translations = {
     tourBaselineStep5Description: 'The result of every sync is recorded here, and when one fails you can see why.',
     tourBaselineStep6Title: 'Replay it any time',
     tourBaselineStep6Description: 'From now on you can revisit this tour under Settings → Help & guidance, or turn automatic tours off there.',
+    tourDockBarStep1Title: 'The dock bar',
+    tourDockBarStep1Description: 'The bar at the bottom keeps every dock one glance away: hover an icon for its size and scheduler state, click it to open the dock.',
+    tourDockBarStep2Title: 'Move a repository by dragging',
+    tourDockBarStep2Description: 'Drag a repository row onto a dock icon to move all of its sync items to that dock.',
+    tourDockBarStep3Title: 'Keep it on screen',
+    tourDockBarStep3Description: 'The bar can stay on screen for good: click "Always show this bar" on the bar itself, or turn on "Show bottom dock bar" under Settings → General.',
 
     // Help & guidance section of the general settings tab
     settingsToursSectionTitle: 'Help & guidance',
@@ -3438,6 +3444,12 @@ export const translations = {
     tourBaselineStep5Description: '每次同步的结果都记录在这里，失败时可以查看原因。',
     tourBaselineStep6Title: '随时可以重看',
     tourBaselineStep6Description: '以后可以在「设置 → 帮助与引导」中重新查看本引导，或关闭自动引导。',
+    tourDockBarStep1Title: '渡口栏',
+    tourDockBarStep1Description: '底部栏让每个渡口触手可及：悬停图标可查看体积与调度状态，点击即可进入该渡口。',
+    tourDockBarStep2Title: '拖拽即迁移',
+    tourDockBarStep2Description: '把仓库行拖到渡口图标上，即可把它的全部同步项迁移到该渡口。',
+    tourDockBarStep3Title: '常驻屏幕',
+    tourDockBarStep3Description: '渡口栏可以一直留在屏幕上：点击栏上的「常驻显示」按钮，或在「设置 → 常规」中开启「显示底部渡口栏」。',
 
     // 设置页常规标签页的「帮助与引导」分区
     settingsToursSectionTitle: '帮助与引导',

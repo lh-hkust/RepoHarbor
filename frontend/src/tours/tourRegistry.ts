@@ -84,6 +84,34 @@ export const tourList: TourDefinition[] = [
       },
     ],
   },
+  {
+    // Feature tour of the dock bar, offered on the docks page. Gated on a
+    // dock existing (the bar has nothing to show without one) and every step
+    // targets the bar itself, so the tour stays due — and unrecorded — until
+    // the bar is actually on screen: pinned, or while a repository is being
+    // dragged onto it.
+    id: 'tour-dock-bar',
+    version: 1,
+    route: '/docks',
+    when: (ctx) => ctx.hasDocks,
+    steps: [
+      {
+        target: '[data-tour="dock-bar"]',
+        titleKey: 'tourDockBarStep1Title',
+        descriptionKey: 'tourDockBarStep1Description',
+      },
+      {
+        target: '[data-tour="dock-bar"]',
+        titleKey: 'tourDockBarStep2Title',
+        descriptionKey: 'tourDockBarStep2Description',
+      },
+      {
+        target: '[data-tour="dock-bar"]',
+        titleKey: 'tourDockBarStep3Title',
+        descriptionKey: 'tourDockBarStep3Description',
+      },
+    ],
+  },
 ];
 
 /**

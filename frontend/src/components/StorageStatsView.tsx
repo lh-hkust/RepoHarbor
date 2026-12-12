@@ -453,8 +453,10 @@ function OverviewTab({
       )}
       {/* VI-27: the "no data" placeholder is for a load that returned nothing.
           A failed load keeps only the error alert and its retry above. */}
+      {/* data-tour anchor reserved for a storage statistics tour, to be
+          wired once the tour can wait out this page's initial data load. */}
       {!platformError && (
-        <Box sx={{ mb: 2 }}>
+        <Box sx={{ mb: 2 }} data-tour="storage-stats-platform">
           <SectionHeader title={t('storagePlatformTitle')} />
           {platformData.length > 0 ? (
             <>
@@ -567,8 +569,10 @@ function OverviewTab({
           {t('storageTopReposLoadError')}
         </Alert>
       )}
+      {/* data-tour anchor reserved for a storage statistics tour, to be
+          wired once the tour can wait out this page's initial data load. */}
       {!topReposError && (
-        <Box sx={{ mb: 2 }}>
+        <Box sx={{ mb: 2 }} data-tour="storage-stats-top-repos">
           <SectionHeader
             title={t('storageTopRepos')}
             action={topRepos.length > 5 && (
@@ -1451,7 +1455,9 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
         )}
       </Box>
 
-      <Tabs value={tab} onChange={(_, v: StatsTab) => setTab(v)}>
+      {/* data-tour anchor reserved for a storage statistics tour, to be
+          wired once the tour can wait out this page's initial data load. */}
+      <Tabs value={tab} onChange={(_, v: StatsTab) => setTab(v)} data-tour="storage-stats-tabs">
         <Tab value="overview" label={t('storageTabOverview')} />
         <Tab value="trend" label={t('storageTabTrend')} />
       </Tabs>

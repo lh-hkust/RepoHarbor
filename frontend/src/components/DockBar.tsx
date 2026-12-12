@@ -235,6 +235,7 @@ export function DockBar({ docks, t, dockDrop, onPin }: DockBarProps) {
       component={motion.div}
       ref={setDropZoneRef}
       data-drop-zone-over={isMissHover ? 'true' : undefined}
+      data-tour="dock-bar"
       initial={{ y: 120, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
       exit={{ y: 120, opacity: 0 }}
