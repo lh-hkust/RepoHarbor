@@ -1,16 +1,19 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
 import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel, Link, Chip, IconButton } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import StopCircleOutlined from '@mui/icons-material/StopCircleOutlined';
 import CancelOutlined from '@mui/icons-material/CancelOutlined';
+import ReplayOutlined from '@mui/icons-material/ReplayOutlined';
 import { EmptyState } from './shared';
 import { Breadcrumbs } from './Breadcrumbs';
 import { PageHeader } from './shared/PageHeader';
 import { PageContainer } from './shared/PageContainer';
 import { api, isNotFoundError } from '../api';
 import { useConfig } from '../context/ConfigContext';
+import { useNotifications } from '../context/NotificationContext';
+import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import type { SyncTask } from '../domain';
 import { StatusCell } from './StatusCell';
 import { FileChangesCell } from './FileChangesCell';
@@ -139,6 +142,15 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
   const limit = 20;
   const [cancellingTaskId, setCancellingTaskId] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  // H17b: retry busy guard (same pattern as cancellingTaskId) and the set of
+  // sync items whose retry lookup proved them deleted — the row keeps its
+  // history entry but says the item no longer exists instead of offering a
+  // retry that can never work.
+  const [retryingTaskId, setRetryingTaskId] = useState<string | null>(null);
+  const [deletedItemIds, setDeletedItemIds] = useState<Set<string>>(new Set());
+  // Holds the offset the list is currently showing, so the retry hook's
+  // refreshFn reloads the same page without a stale closure over state.
+  const offsetRef = useRef(0);
 
   const loadTasks = useCallback(async (newOffset = 0) => {
     setLoading(true);
@@ -161,6 +173,7 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
       setTasks(res.tasks);
       setTotal(res.total);
       setOffset(newOffset);
+      offsetRef.current = newOffset;
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setTasks([]);
@@ -170,6 +183,49 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
   }, [repoFilter, dockFilter, statusFilter, errorCategoryFilter, taskTypeFilter, dateFrom, dateTo, sortBy, sortDir, taskId]);
 
   useEffect(() => { loadTasks(0); }, [loadTasks]);
+
+  // H17b (ER-30): one-click retry for failed/interrupted rows. The row knows
+  // only its sync_item_id, so fetch the full SyncItem first and hand it to the
+  // existing sync machinery (preview → autoExecute → terminal toast), which
+  // also refreshes this list through refreshFn when the new task settles. A
+  // 404 means the sync item was deleted: mark the row and stop offering retry.
+  const { registerActiveTask, unregisterActiveTask, onOperationProgress, onOperationCompleted, acquirePollSlot, releasePollSlot } = useNotifications();
+
+  const refreshTaskList = useCallback(() => loadTasks(offsetRef.current), [loadTasks]);
+
+  const { handleSync } = useSyncItemOperations({
+    refreshFn: refreshTaskList,
+    onToast,
+    // This page tracks task rows, not sync item state; the hook only uses the
+    // callback to flip item badges between sync phases, so a no-op keeps the
+    // history view free of item-state bookkeeping.
+    updateSyncItemState: () => {},
+    t,
+    docks,
+    registerActiveTask,
+    unregisterActiveTask,
+    onOperationProgress,
+    onOperationCompleted,
+    acquirePollSlot,
+    releasePollSlot,
+  });
+
+  const handleRetryTask = async (task: SyncTask) => {
+    setRetryingTaskId(task.id);
+    try {
+      const item = await api.getSyncItem(task.sync_item_id);
+      await handleSync(item, undefined, { autoExecute: true });
+    } catch (e) {
+      if (isNotFoundError(e)) {
+        setDeletedItemIds(prev => new Set(prev).add(task.sync_item_id));
+      } else {
+        logger.error('task history: failed to fetch sync item for retry:', e);
+        onToast({ message: t('loadFailed'), type: 'error' });
+      }
+    } finally {
+      setRetryingTaskId(null);
+    }
+  };
 
   const handleSort = (field: string) => {
     if (sortBy === field) {
@@ -411,6 +467,29 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
                       >
                         <StopCircleOutlined fontSize="small" />
                       </IconButton>
+                    )}
+                    {(task.status === 'failed' || task.status === 'interrupted') && (
+                      deletedItemIds.has(task.sync_item_id) ? (
+                        // Dead end made honest: the sync item no longer exists,
+                        // so retrying can never succeed — say so instead of
+                        // leaving a button (and repo link) that lead nowhere.
+                        <Box component="span" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                          <IconButton size="small" aria-label={t('retry')} title={t('taskItemDeletedHint')} disabled>
+                            <ReplayOutlined fontSize="small" />
+                          </IconButton>
+                          <Typography variant="caption" color="text.disabled">{t('taskItemDeletedHint')}</Typography>
+                        </Box>
+                      ) : (
+                        <IconButton
+                          size="small"
+                          aria-label={t('retry')}
+                          title={t('retry')}
+                          disabled={retryingTaskId !== null}
+                          onClick={() => handleRetryTask(task)}
+                        >
+                          <ReplayOutlined fontSize="small" />
+                        </IconButton>
+                      )
                     )}
                   </TableCell>
                 </TableRow>

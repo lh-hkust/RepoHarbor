@@ -1729,6 +1729,8 @@ export const translations = {
     taskExportCompleteToast: 'Exported {count} task(s) to CSV',
     taskExportTruncatedToast: 'CSV export stopped at {count} rows (5000-row safety limit); refine the filters to export the rest',
     taskExportFailedToast: 'Failed to export the full task list — no CSV was written',
+    // H17b (Wave E): inline retry on failed/interrupted task rows
+    taskItemDeletedHint: 'Sync item deleted',
   },
 
   zh: {
@@ -3456,6 +3458,8 @@ export const translations = {
     taskExportCompleteToast: '已导出 {count} 条任务到 CSV',
     taskExportTruncatedToast: 'CSV 导出在第 {count} 行截止（5000 行安全上限），可细化筛选后导出剩余部分',
     taskExportFailedToast: '导出全部任务失败——未生成 CSV 文件',
+    // H17b（Wave E）：失败/中断任务行内重试
+    taskItemDeletedHint: '条目已删除',
   },
 } as const;
 

@@ -1,8 +1,9 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
-import type { SyncTask } from '../domain';
+import type { SyncTask, SyncItem, TaskEvent } from '../domain';
+import { ProgressProvider } from '../context/ProgressContext';
 import { renderWithTheme } from '../test-utils';
 
 function mockMatchMedia() {
@@ -18,7 +19,7 @@ function mockMatchMedia() {
   })));
 }
 
-const { mockTasks, routerState } = vi.hoisted(() => ({
+const { mockTasks, routerState, taskSubscribers } = vi.hoisted(() => ({
   mockTasks: [
     ...Array.from({ length: 3 }, (_, i) => ({
       id: `task-${i}`,
@@ -81,6 +82,10 @@ const { mockTasks, routerState } = vi.hoisted(() => ({
     searchParams: new URLSearchParams(),
     setSearchParams: vi.fn(),
   },
+  // H17b: the real useSyncItemOperations chain subscribes to task events
+  // through the mocked api.subscribeTaskEvents — capture the handlers so
+  // tests can drive terminal events through the production wiring.
+  taskSubscribers: [] as { taskId: string; onEvent: (event: TaskEvent) => void }[],
 }));
 
 // Keep the real ApiRequestError/isNotFoundError, mock only the api surface.
@@ -92,9 +97,34 @@ vi.mock('../api', async (importOriginal) => {
       getSettings: vi.fn().mockResolvedValue({}),
       listTasksFiltered: vi.fn().mockResolvedValue({ tasks: mockTasks, total: 25, limit: 20, offset: 0 }),
       cancelTask: vi.fn().mockResolvedValue({ status: 'cancel_requested' }),
+      // H17b: retry flow surface. subscribeTaskEvents is a capturing stub so
+      // the real hook's subscription wiring runs without SSE.
+      getSyncItem: vi.fn(),
+      preview: vi.fn(),
+      previewReleaseSync: vi.fn(),
+      execute: vi.fn(),
+      syncReleases: vi.fn(),
+      subscribeTaskEvents: vi.fn((taskId: string, onEvent: (event: TaskEvent) => void) => {
+        taskSubscribers.push({ taskId, onEvent });
+        return () => {};
+      }),
     },
   };
 });
+
+// H17b: the view reads the notification context for the retry hook's
+// active-task registry and poll-slot wiring; a plain mock keeps it available
+// outside the real NotificationProvider tree.
+vi.mock('../context/NotificationContext', () => ({
+  useNotifications: () => ({
+    registerActiveTask: vi.fn(),
+    unregisterActiveTask: vi.fn(),
+    onOperationProgress: vi.fn(),
+    onOperationCompleted: vi.fn(),
+    acquirePollSlot: vi.fn().mockReturnValue(true),
+    releasePollSlot: vi.fn(),
+  }),
+}));
 
 vi.mock('react-router-dom', () => ({
   useSearchParams: () => [routerState.searchParams, routerState.setSearchParams],
@@ -170,6 +200,8 @@ vi.mock('../context/ConfigContext', () => ({
         taskExportCompleteToast: 'Exported {count} task(s) to CSV',
         taskExportTruncatedToast: 'CSV export stopped at {count} rows (5000-row safety limit)',
         taskExportFailedToast: 'Failed to export the full task list',
+        taskItemDeletedHint: 'Sync item deleted',
+        loadFailed: 'Load failed',
       };
       return map[key] || key;
     },
@@ -177,9 +209,21 @@ vi.mock('../context/ConfigContext', () => ({
 }));
 
 import { TaskHistoryView } from '../components/TaskHistoryView';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 
 const listTasksMock = vi.mocked(api.listTasksFiltered);
+
+/**
+ * H17b: the view mounts the real useSyncItemOperations hook for the row
+ * retry, so every render needs the ProgressProvider the hook reads.
+ */
+function renderHistory(onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void = vi.fn()) {
+  return renderWithTheme(
+    <ProgressProvider>
+      <TaskHistoryView onToast={onToast} />
+    </ProgressProvider>,
+  );
+}
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -187,6 +231,14 @@ afterEach(() => {
   // clearAllMocks keeps implementations; restore the default list response
   // so per-test mockImplementation overrides never leak into other tests.
   listTasksMock.mockResolvedValue({ tasks: mockTasks, total: 25, limit: 20, offset: 0 });
+  // H17b: drop captured task-event subscribers and one-shot retry overrides
+  // (mockReset also clears any unconsumed mockResolvedValueOnce queue).
+  taskSubscribers.length = 0;
+  vi.mocked(api.getSyncItem).mockReset();
+  vi.mocked(api.preview).mockReset();
+  vi.mocked(api.previewReleaseSync).mockReset();
+  vi.mocked(api.execute).mockReset();
+  vi.mocked(api.syncReleases).mockReset();
 });
 
 beforeEach(() => {
@@ -197,12 +249,12 @@ beforeEach(() => {
 
 describe('TaskHistoryView', () => {
   it('renders task history title', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Task History' })).toBeInTheDocument());
   });
 
   it('renders task data in table', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => {
       expect(screen.getByText('repo-0')).toBeInTheDocument();
@@ -212,12 +264,12 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders status filter dropdown', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
     await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(1));
   });
 
   it('renders error category filter dropdown', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
     await waitFor(() => expect(screen.getAllByRole('combobox').length).toBeGreaterThanOrEqual(2));
   });
 
@@ -225,7 +277,7 @@ describe('TaskHistoryView', () => {
   // badge, not folded into success.
   it('status filter offers awaiting_confirmation and partial options', async () => {
     const user = userEvent.setup();
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
 
     // Filter order: repository, dock, status.
@@ -237,7 +289,7 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders awaiting_confirmation task with its own badge and conflict detail', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
     await waitFor(() => {
       expect(screen.getByText('Awaiting Confirmation')).toBeInTheDocument();
       expect(screen.getByText('repo-awaiting')).toBeInTheDocument();
@@ -245,7 +297,7 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders pagination controls when total > limit', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => {
       expect(screen.getByText('Previous')).toBeInTheDocument();
@@ -254,7 +306,7 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders page info text', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => {
       expect(screen.getByText(/Page 1\/2/)).toBeInTheDocument();
@@ -264,7 +316,7 @@ describe('TaskHistoryView', () => {
   it('clicking Next page calls api with offset 20', async () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => screen.getByText('Next'));
     await user.click(screen.getByText('Next'));
@@ -277,7 +329,7 @@ describe('TaskHistoryView', () => {
   });
 
   it('Previous button is disabled on first page', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => {
       expect(screen.getByText('Previous')).toBeDisabled();
@@ -285,22 +337,22 @@ describe('TaskHistoryView', () => {
   });
 
   it('renders file changes column header', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
     await waitFor(() => expect(screen.getByText('File Changes')).toBeInTheDocument());
   });
 
   it('renders error column header', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
     await waitFor(() => expect(screen.getByText('Error')).toBeInTheDocument());
   });
 
   it('shows loading state initially', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
     await waitFor(() => expect(screen.getByRole('heading', { name: 'Task History' })).toBeInTheDocument());
   });
 
   it('renders repository and dock filter dropdowns', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
     // Filter selects have no accessible name in jsdom; they render in a fixed
     // order: repository, dock, status, error category, task type.
@@ -313,7 +365,7 @@ describe('TaskHistoryView', () => {
   it('selecting a repository filter passes repo_id to listTasksFiltered', async () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
     await user.click(screen.getAllByRole('combobox')[0]);
@@ -329,7 +381,7 @@ describe('TaskHistoryView', () => {
   it('selecting a dock filter passes dock_id to listTasksFiltered', async () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
     await user.click(screen.getAllByRole('combobox')[1]);
@@ -345,7 +397,7 @@ describe('TaskHistoryView', () => {
   it('shows the filtered empty state when filters match no tasks', async () => {
     const user = userEvent.setup();
     const { api } = await import('../api');
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
     vi.mocked(api.listTasksFiltered).mockResolvedValueOnce({ tasks: [], total: 0, limit: 20, offset: 0 });
@@ -363,7 +415,7 @@ describe('TaskHistoryView', () => {
   it('renders a cancel button only on running rows and cancels the task', async () => {
     const user = userEvent.setup();
     const onToast = vi.fn();
-    renderWithTheme(<TaskHistoryView onToast={onToast} />);
+    renderHistory(onToast);
 
     await waitFor(() => expect(screen.getByText('repo-running')).toBeInTheDocument());
     expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
@@ -381,10 +433,9 @@ describe('TaskHistoryView', () => {
 
   it('warns and refreshes when the task already ended (404 race)', async () => {
     const user = userEvent.setup();
-    const { ApiRequestError } = await import('../api');
     vi.mocked(api.cancelTask).mockRejectedValueOnce(new ApiRequestError('task not found', undefined, 404));
     const onToast = vi.fn();
-    renderWithTheme(<TaskHistoryView onToast={onToast} />);
+    renderHistory(onToast);
 
     await waitFor(() => expect(screen.getByText('repo-running')).toBeInTheDocument());
     await user.click(screen.getByRole('button', { name: 'Cancel' }));
@@ -398,7 +449,7 @@ describe('TaskHistoryView', () => {
   it('passes the task_id deep link to the query and offers a locate chip', async () => {
     const user = userEvent.setup();
     routerState.searchParams = new URLSearchParams('task_id=task-0');
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => {
       expect(api.listTasksFiltered).toHaveBeenCalledWith(
@@ -414,7 +465,7 @@ describe('TaskHistoryView', () => {
   });
 
   it('does not send a task_id filter without the deep link param', async () => {
-    renderWithTheme(<TaskHistoryView onToast={vi.fn()} />);
+    renderHistory();
 
     await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
     const firstCall = vi.mocked(api.listTasksFiltered).mock.calls[0][0];
@@ -469,7 +520,7 @@ describe('TaskHistoryView', () => {
       const urlStub = stubObjectUrl();
       const onToast = vi.fn();
       try {
-        renderWithTheme(<TaskHistoryView onToast={onToast} />);
+        renderHistory(onToast);
         const exportButton = await screen.findByRole('button', { name: 'Export CSV' });
         await waitFor(() => expect(exportButton).toBeEnabled());
 
@@ -497,7 +548,7 @@ describe('TaskHistoryView', () => {
       const urlStub = stubObjectUrl();
       const onToast = vi.fn();
       try {
-        renderWithTheme(<TaskHistoryView onToast={onToast} />);
+        renderHistory(onToast);
         await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
 
         await waitFor(() => expect(onToast).toHaveBeenCalled());
@@ -522,7 +573,7 @@ describe('TaskHistoryView', () => {
       const urlStub = stubObjectUrl();
       const onToast = vi.fn();
       try {
-        renderWithTheme(<TaskHistoryView onToast={onToast} />);
+        renderHistory(onToast);
         await user.click(await screen.findByRole('button', { name: 'Export CSV' }));
 
         await waitFor(() => expect(onToast).toHaveBeenCalled());
@@ -532,6 +583,155 @@ describe('TaskHistoryView', () => {
       } finally {
         urlStub.restore();
       }
+    });
+  });
+
+  // ---- H17b (Wave E): inline retry for failed/interrupted rows ----
+
+  describe('inline retry', () => {
+    /** A row with a unique repo name so per-row queries stay unambiguous. */
+    function makeRetryRow(id: string, status: SyncTask['status'], syncItemId: string): SyncTask {
+      return { ...mockTasks[1], id, status, sync_item_id: syncItemId, repo_name: `repo-${id}` };
+    }
+
+    function makeSyncItem(id: string, item_type: 'source' | 'release'): SyncItem {
+      return {
+        id, repo_id: `repo-${id}`, dock_id: 'dock1', item_type,
+        branch: 'main', source_path: '', mirror: false,
+        proxy: null, exclude_patterns: [], release_filter: null,
+        local_path_override: null, sync_frequency: null, sync_timeout_seconds: null,
+        last_status: null, last_synced_at: null, last_commit: null,
+        current_state: 'idle', dirty: false, paused: false, priority: 0,
+        storage_size: 100, created_at: '', updated_at: '',
+        last_commit_date: null, latest_release_date: null,
+      };
+    }
+
+    /** Delivers one task event to the newest subscriber captured for it. */
+    async function deliverTaskEvent(taskId: string, data: Record<string, unknown>) {
+      const sub = [...taskSubscribers].reverse().find((s) => s.taskId === taskId);
+      if (!sub) {
+        const captured = taskSubscribers.map((s) => s.taskId).join(', ') || 'none';
+        throw new Error(`no captured subscriber for task ${taskId}; captured: ${captured}`);
+      }
+      await act(async () => { sub.onEvent(data as unknown as TaskEvent); });
+    }
+
+    it('renders retry buttons only on failed and interrupted rows', async () => {
+      const rows = [
+        makeRetryRow('t-ok', 'success', 'item-ok'),
+        makeRetryRow('t-failed', 'failed', 'item-failed'),
+        makeRetryRow('t-interrupted', 'interrupted', 'item-interrupted'),
+        makeRetryRow('t-running', 'running', 'item-running'),
+      ];
+      listTasksMock.mockResolvedValueOnce({ tasks: rows, total: rows.length, limit: 20, offset: 0 });
+      renderHistory();
+
+      await waitFor(() => expect(screen.getByText('repo-t-failed')).toBeInTheDocument());
+
+      // Retry on failed + interrupted rows; the running row keeps Cancel;
+      // success rows get no action button.
+      expect(screen.getAllByRole('button', { name: 'Retry' })).toHaveLength(2);
+      expect(screen.getAllByRole('button', { name: 'Cancel' })).toHaveLength(1);
+    });
+
+    it('retries a failed row by fetching the item and running the real sync flow (source item)', async () => {
+      const user = userEvent.setup();
+      const onToast = vi.fn();
+      vi.mocked(api.getSyncItem).mockResolvedValueOnce(makeSyncItem('item-1', 'source'));
+      vi.mocked(api.preview).mockResolvedValueOnce([{ task_id: 'preview-task-1', status: 'submitted' }]);
+      vi.mocked(api.execute).mockResolvedValueOnce({ task_id: 'exec-task-1', status: 'submitted' });
+      renderHistory(onToast);
+      await waitFor(() => expect(screen.getByText('repo-1')).toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+      await waitFor(() => {
+        expect(api.getSyncItem).toHaveBeenCalledWith('item-1');
+        expect(api.preview).toHaveBeenCalledWith(['item-1']);
+      });
+      expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'info', message: 'previewStarted' }));
+
+      // The preview task settles with a preview id -> the autoExecute branch
+      // submits the execution.
+      await deliverTaskEvent('preview-task-1', {
+        type: 'task_completed', task_id: 'preview-task-1', preview_id: 'pv-1', preview: { changes: [] },
+      });
+      await waitFor(() => expect(api.execute).toHaveBeenCalledWith('pv-1'));
+
+      // The execution task settles -> terminal toast and a task list refresh
+      // through the hook's refreshFn wiring.
+      const callsBefore = listTasksMock.mock.calls.length;
+      await deliverTaskEvent('exec-task-1', { type: 'task_completed', task_id: 'exec-task-1' });
+      await waitFor(() => {
+        expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', message: 'syncCompleted' }));
+        expect(listTasksMock.mock.calls.length).toBeGreaterThan(callsBefore);
+      });
+    });
+
+    it('retries a release item through previewReleaseSync', async () => {
+      const user = userEvent.setup();
+      const rows = [makeRetryRow('t-rel', 'failed', 'item-rel')];
+      listTasksMock.mockResolvedValueOnce({ tasks: rows, total: rows.length, limit: 20, offset: 0 });
+      vi.mocked(api.getSyncItem).mockResolvedValueOnce(makeSyncItem('item-rel', 'release'));
+      vi.mocked(api.previewReleaseSync).mockResolvedValueOnce({ task_id: 'rel-preview-1', status: 'submitted' });
+      renderHistory();
+      await waitFor(() => expect(screen.getByText('repo-t-rel')).toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+      await waitFor(() => {
+        expect(api.getSyncItem).toHaveBeenCalledWith('item-rel');
+        expect(api.previewReleaseSync).toHaveBeenCalledWith('item-rel');
+      });
+      expect(api.preview).not.toHaveBeenCalled();
+    });
+
+    it('marks the row as deleted and disables retry when the sync item is gone (404)', async () => {
+      const user = userEvent.setup();
+      const onToast = vi.fn();
+      vi.mocked(api.getSyncItem).mockRejectedValueOnce(new ApiRequestError('sync item not found', undefined, 404));
+      renderHistory(onToast);
+      await waitFor(() => expect(screen.getByText('repo-1')).toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+      await waitFor(() => expect(screen.getByText('Sync item deleted')).toBeInTheDocument());
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeDisabled();
+      expect(api.getSyncItem).toHaveBeenCalledTimes(1);
+      // The dead end is stated inline, not toasted as an error.
+      expect(onToast).not.toHaveBeenCalled();
+    });
+
+    it('shows an error toast and keeps retry available when the lookup fails otherwise', async () => {
+      const user = userEvent.setup();
+      const onToast = vi.fn();
+      vi.mocked(api.getSyncItem).mockRejectedValueOnce(new ApiRequestError('network down', 'network', 503));
+      renderHistory(onToast);
+      await waitFor(() => expect(screen.getByText('repo-1')).toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+      await waitFor(() => expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', message: 'Load failed' })));
+      // The row is not marked deleted and the retry button recovers.
+      expect(screen.queryByText('Sync item deleted')).not.toBeInTheDocument();
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Retry' })).toBeEnabled());
+    });
+
+    it('ignores a double click while the retry lookup is in flight', async () => {
+      const user = userEvent.setup();
+      // A lookup that never settles keeps the busy guard engaged.
+      vi.mocked(api.getSyncItem).mockImplementationOnce(() => new Promise<SyncItem>(() => {}));
+      renderHistory();
+      await waitFor(() => expect(screen.getByText('repo-1')).toBeInTheDocument());
+
+      await user.click(screen.getByRole('button', { name: 'Retry' }));
+
+      // The busy button is disabled (and carries pointer-events: none), so a
+      // real browser would never dispatch the second click — user-event
+      // refuses it for exactly that reason, and the lookup runs only once.
+      await expect(user.click(screen.getByRole('button', { name: 'Retry' }))).rejects.toThrow(/pointer-events/);
+      expect(api.getSyncItem).toHaveBeenCalledTimes(1);
     });
   });
 });
