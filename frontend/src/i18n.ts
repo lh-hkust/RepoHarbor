@@ -1707,6 +1707,11 @@ export const translations = {
     settingsToursAutoShowHint: 'A tour appears automatically only once, when a new feature or an important update lands.',
     settingsToursReplayLabel: 'Beginner tour',
     settingsToursReplayButton: 'Replay the beginner tour',
+
+    // T13: drag migration mode choice when local files exist
+    dropModeDialogTitle: 'Choose how to move these sync items',
+    dropModeDialogHint: '{count} sync item(s) will migrate to {dockName}. Items with a local path can also move their local directory — choose how this migration should handle them.',
+    dropMoveCancelled: 'Migration cancelled: nothing was moved.',
   },
 
   zh: {
@@ -3412,6 +3417,11 @@ export const translations = {
     settingsToursAutoShowHint: '引导只在新功能或重要更新上线时自动出现一次。',
     settingsToursReplayLabel: '新手引导',
     settingsToursReplayButton: '重新查看新手引导',
+
+    // T13: 拖拽迁移涉及本地文件时的模式选择
+    dropModeDialogTitle: '选择这些同步项的迁移方式',
+    dropModeDialogHint: '{count} 个同步项将迁往 {dockName}。带本地路径的项可以连同本地目录一起移动——请选择本次迁移的处理方式。',
+    dropMoveCancelled: '已取消迁移：未移动任何内容。',
   },
 } as const;
 

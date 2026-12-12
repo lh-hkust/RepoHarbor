@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { DndContext, DragOverlay, pointerWithin } from '@dnd-kit/core';
@@ -32,6 +32,9 @@ import { ConnectionBanner } from './components/ConnectionBanner';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { useNotifications } from './context/NotificationContext';
 import { formatSize } from './utils/format';
+import { normalizeItemType } from './domain';
+import type { SyncItem } from './domain';
+import { createSyncItemLookup, getSyncItemBranchDisplayValue } from './utils/syncItemFilter';
 
 export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string } }) => void;
 
@@ -93,6 +96,85 @@ function ShortcutsHelpDialog({ open, onClose }: { open: boolean; onClose: () => 
   );
 }
 
+/**
+ * T13: a repository dropped onto a dock wants to migrate sync items that
+ * carry local files. Before any request is sent, this dialog previews the
+ * items and asks for the move mode the row's move menu already offers.
+ * Closing it any way — the buttons, Escape or the backdrop — cancels the
+ * migration without a request, the same closing semantics the conflict
+ * dialog uses for its follow-up in this same drop flow.
+ */
+export function DropModeDialog({
+  open,
+  items,
+  dockName,
+  onConfirm,
+  onCancel,
+}: {
+  open: boolean;
+  items: SyncItem[];
+  dockName: string;
+  onConfirm: (mode: 'item-only' | 'with-files') => void;
+  onCancel: () => void;
+}) {
+  const { t, repositories } = useConfig();
+  // Every drop starts from the menu's default: move the item only.
+  const [mode, setMode] = useState<'item-only' | 'with-files'>('item-only');
+  useEffect(() => {
+    if (open) setMode('item-only');
+  }, [open]);
+  const itemLookup = useMemo(() => createSyncItemLookup(repositories, []), [repositories]);
+
+  return (
+    <Dialog open={open} onClose={onCancel} maxWidth="sm" fullWidth>
+      <DialogTitle>{t('dropModeDialogTitle')}</DialogTitle>
+      <DialogContent>
+        <Alert severity="info" sx={{ mb: 2 }}>
+          {t('dropModeDialogHint').replace('{count}', String(items.length)).replace('{dockName}', dockName)}
+        </Alert>
+        <TableContainer sx={{ mb: 2 }}>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>{t('repo')}</TableCell>
+                <TableCell>{t('type')}</TableCell>
+                <TableCell>{t('branch')}</TableCell>
+                <TableCell>{t('localPathOverride')}</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {items.map(item => (
+                <TableRow key={item.id}>
+                  <TableCell>{itemLookup.getRepoFullName(item.repo_id) ?? item.repo_id}</TableCell>
+                  <TableCell>{t(normalizeItemType(item.item_type) === 'source' ? 'source' : 'releases')}</TableCell>
+                  <TableCell>{getSyncItemBranchDisplayValue(item) || '—'}</TableCell>
+                  <TableCell>{item.source_path || '—'}</TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </TableContainer>
+        {/* The same two-mode radio the row's move menu uses. */}
+        <FormControl component="fieldset">
+          <RadioGroup
+            value={mode}
+            onChange={(e) => setMode(e.target.value as 'item-only' | 'with-files')}
+          >
+            <FormControlLabel value="item-only" control={<Radio size="small" />} label={t('moveItemOnly')} />
+            <Typography variant="caption" color="text.secondary" sx={{ ml: 3, mb: 0.5 }}>{t('moveItemOnlyHint')}</Typography>
+            <FormControlLabel value="with-files" control={<Radio size="small" />} label={t('moveWithFiles')} />
+            <Typography variant="caption" color="text.secondary" sx={{ ml: 3 }}>{t('moveWithFilesHint')}</Typography>
+          </RadioGroup>
+        </FormControl>
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onCancel}>{t('cancel')}</Button>
+        <Button variant="contained" onClick={() => onConfirm(mode)}>{t('confirm')}</Button>
+      </DialogActions>
+    </Dialog>
+  );
+}
+
 function AppInner() {
   const theme = useTheme();
   const { settings, docks, refresh, t, useDockBar, setUseDockBar, dockBarPromptShown, setDockBarPromptShown } = useConfig();
@@ -128,9 +210,10 @@ function AppInner() {
   }, [setUseDockBar, t]);
 
   // T18: the drag session (item being dragged, the drop lifecycle with its
-  // migration request, result toasts and conflict follow-up) lives in
-  // useDragSession; `dockDrop` keeps the dock bar on screen until the drop
-  // has landed and its result is visible.
+  // migration request, result toasts, the move-mode choice for drops with
+  // local files and the conflict follow-up) lives in useDragSession;
+  // `dockDrop` keeps the dock bar on screen until the drop has landed and
+  // its result is visible.
   const {
     activeDragItem,
     dockDrop,
@@ -144,6 +227,9 @@ function AppInner() {
     setConflictApplyAll,
     handleConfirmConflictMove,
     handleConflictCancel,
+    dropModeData,
+    handleConfirmDropMode,
+    handleCancelDropMode,
   } = useDragSession<ActiveDragData>({ docks, refresh, t });
 
   useEffect(() => {
@@ -369,6 +455,13 @@ function AppInner() {
             <Button variant="contained" onClick={handleConfirmConflictMove}>{t('conflictMoveConfirm')}</Button>
           </DialogActions>
         </Dialog>
+        <DropModeDialog
+          open={Boolean(dropModeData)}
+          items={dropModeData?.items ?? []}
+          dockName={dropModeData?.dockName ?? ''}
+          onConfirm={handleConfirmDropMode}
+          onCancel={handleCancelDropMode}
+        />
         <ShortcutsHelpDialog open={showShortcutsHelp} onClose={() => setShowShortcutsHelp(false)} />
       </Box>
     </DndContext>

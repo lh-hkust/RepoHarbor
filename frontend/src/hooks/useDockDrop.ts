@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
-import type { DockListItem } from '../domain';
+import type { DockListItem, SyncItem } from '../domain';
 import type { TranslationKey } from '../i18n';
 import type { ToastType } from '../components/Toast';
 import { api, ApiRequestError } from '../api';
@@ -15,7 +15,8 @@ import { logger } from '../utils/logger';
  * - `landing`: the request is over but the drop is not concluded yet, and the
  *   target icon keeps its landing highlight. The bar stays visible without
  *   the in-progress hint: while the landing confirmation plays, and for as
- *   long as the file-conflict dialog waits for the user's choice.
+ *   long as the move-mode or file-conflict dialog waits for the user's
+ *   choice.
  * - `grace`: the drop ended without a move (missed, failed or cancelled). The
  *   bar lingers for `DOCK_BAR_GRACE_MS` so the drop surface is still there
  *   for a retry (ER-29).
@@ -52,6 +53,19 @@ export interface ConflictMoveData {
 
 export type ConflictMoveMode = 'skip' | 'config-only' | 'overwrite';
 
+/**
+ * A drop whose migration waits for the user's move-mode choice (T13): sent
+ * when any item to migrate carries a local source path. Holds the items, the
+ * dock they go to and the repository they belong to (for the conflict
+ * follow-up), because no request is in flight until the user answers.
+ */
+export interface DropModeData {
+  items: SyncItem[];
+  repoId: string;
+  dockId: string;
+  dockName: string;
+}
+
 type DockDropOutcome = 'moved' | 'retry';
 
 interface DockDropDragData {
@@ -72,7 +86,8 @@ function emitToast(detail: { message: string; type: ToastType; action?: { label:
 
 /**
  * Owns everything that happens after a repository is released over the dock
- * bar: the migration request, its result toasts, the file-conflict follow-up
+ * bar: the migration request (asking for the move mode first when local
+ * files are involved), its result toasts, the file-conflict follow-up
  * dialog, and the drop state that keeps the dock bar on screen until the
  * result is visible.
  */
@@ -81,6 +96,7 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
   const [conflictMoveData, setConflictMoveData] = useState<ConflictMoveData | null>(null);
   const [conflictMoveMode, setConflictMoveMode] = useState<ConflictMoveMode>('skip');
   const [conflictApplyAll, setConflictApplyAll] = useState(false);
+  const [dropModeData, setDropModeData] = useState<DropModeData | null>(null);
 
   // Every drop gets a sequence number: when a newer drop starts while an older
   // request is still in flight, the older outcome must not release the bar.
@@ -156,18 +172,50 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
   }, [clearLandingTimer, finishDrop]);
 
   /**
-   * The migration request ended in a file conflict and its dialog now waits
-   * for the user. No request is in flight, so the bar must not keep announcing
-   * a migration: the drop moves to the landing state, which keeps the bar up
-   * on the target without the in-progress hint for as long as the dialog
-   * needs. The dialog's answer concludes the drop like any other result.
+   * A dialog now waits for the user while no request is in flight (the
+   * file-conflict follow-up or the move-mode choice). The bar must not keep
+   * announcing a migration: the drop moves to the landing state, which keeps
+   * the bar up on the target without the in-progress hint for as long as the
+   * dialog needs. The dialog's answer concludes the drop like any other
+   * result.
    */
-  const holdDropForConflictDialog = useCallback((seq: number) => {
+  const holdDropForDialog = useCallback((seq: number) => {
     if (seq !== dropSeq.current) return;
     setDockDrop(current => (
       current.status === 'settling' ? { status: 'landing', dockId: current.dockId } : current
     ));
   }, []);
+
+  /**
+   * A migration request ended in a file conflict: re-list the repository's
+   * items and, when some still sit on other docks, hand them to the
+   * file-conflict dialog and hold the bar for its answer. Returns whether the
+   * dialog took over; without conflicting items the caller falls back to the
+   * ordinary failure path.
+   */
+  const openConflictDialogFor = useCallback(async (
+    repoId: string,
+    dockId: string,
+    dockName: string,
+    seq: number,
+  ): Promise<boolean> => {
+    const allItems = await api.listSyncItems({ repo_id: repoId }).catch(() => []);
+    const conflictItems = allItems.filter(item => item.dock_id !== dockId);
+    if (conflictItems.length === 0) return false;
+    const targetDock = docks.find(d => d.id === dockId);
+    const sourceDock = docks.find(d => d.id === conflictItems[0].dock_id);
+    setConflictMoveData({
+      items: conflictItems.map(item => ({ itemId: item.id, dockId, dockName })),
+      sourceDockName: sourceDock?.name,
+      sourceDockPath: sourceDock?.root_path,
+      targetDockPath: targetDock?.root_path,
+      conflictFiles: conflictItems.map(item => item.source_path).filter(Boolean),
+    });
+    setConflictMoveMode('skip');
+    setConflictApplyAll(false);
+    holdDropForDialog(seq);
+    return true;
+  }, [docks, holdDropForDialog]);
 
   useEffect(() => () => {
     clearGraceTimer();
@@ -232,6 +280,15 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
         concludeDrop(seq, 'moved');
         return;
       }
+      // T13: when any migrated item carries a local path, the drag flow
+      // offers the same move-mode choice the row's move menu has, instead of
+      // silently leaving the files behind on the source dock. No request is
+      // sent until the user answers.
+      if (itemsToMove.some(item => item.source_path)) {
+        setDropModeData({ items: itemsToMove, repoId, dockId, dockName });
+        holdDropForDialog(seq);
+        return;
+      }
       await Promise.all(itemsToMove.map(item => api.moveSyncItem(item.id, dockId, false)));
       await refresh();
       emitToast({
@@ -241,24 +298,9 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
       });
       concludeDrop(seq, 'moved');
     } catch (err) {
-      if (err instanceof ApiRequestError && err.errorCategory === 'conflict') {
-        const allItems = await api.listSyncItems({ repo_id: repoId }).catch(() => []);
-        const conflictItems = allItems.filter(item => item.dock_id !== dockId);
-        if (conflictItems.length > 0) {
-          const targetDock = docks.find(d => d.id === dockId);
-          const sourceDock = docks.find(d => d.id === conflictItems[0].dock_id);
-          setConflictMoveData({
-            items: conflictItems.map(item => ({ itemId: item.id, dockId, dockName })),
-            sourceDockName: sourceDock?.name,
-            sourceDockPath: sourceDock?.root_path,
-            targetDockPath: targetDock?.root_path,
-            conflictFiles: conflictItems.map(item => item.source_path).filter(Boolean),
-          });
-          setConflictMoveMode('skip');
-          setConflictApplyAll(false);
-          holdDropForConflictDialog(seq);
-          return;
-        }
+      if (err instanceof ApiRequestError && err.errorCategory === 'conflict'
+          && await openConflictDialogFor(repoId, dockId, dockName, seq)) {
+        return;
       }
       logger.error('dnd: failed to move sync items:', err);
       const payload = toastError(t, err, 'moveFailedToast');
@@ -269,7 +311,7 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
       });
       concludeDrop(seq, 'retry');
     }
-  }, [docks, refresh, t, clearGraceTimer, clearLandingTimer, concludeDrop, holdBarForRetry, holdDropForConflictDialog]);
+  }, [docks, refresh, t, clearGraceTimer, clearLandingTimer, concludeDrop, holdBarForRetry, holdDropForDialog, openConflictDialogFor]);
 
   /** dnd-kit aborted the drag without a drop: keep the bar for a retry. */
   const handleDragCancel = useCallback(() => {
@@ -352,6 +394,55 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
     concludeDrop(dropSeq.current, 'retry');
   }, [conflictMoveData, concludeDrop]);
 
+  /**
+   * The move-mode dialog was answered (T13): run the migration with the
+   * chosen mode — the item-only answer is exactly what the direct drop used
+   * to do, the with-files answer also moves the items' local directories. A
+   * 409 file conflict hands the items to the conflict dialog (the same chain
+   * a direct drop takes); any other failure keeps the bar for a retry.
+   */
+  const handleConfirmDropMode = useCallback(async (mode: 'item-only' | 'with-files') => {
+    if (!dropModeData) return;
+    const { items, repoId, dockId, dockName } = dropModeData;
+    try {
+      await Promise.all(items.map(item => api.moveSyncItem(item.id, dockId, mode === 'with-files')));
+      await refresh();
+      setDropModeData(null);
+      emitToast({
+        message: t('movedItemsToast').replace('{count}', String(items.length)).replace('{dockName}', dockName),
+        type: 'success',
+        action: { label: t('dockDropViewItemsAction'), route: `/sync-items?dock_id=${encodeURIComponent(dockId)}` },
+      });
+      concludeDrop(dropSeq.current, 'moved');
+    } catch (err) {
+      setDropModeData(null);
+      if (err instanceof ApiRequestError && err.errorCategory === 'conflict'
+          && await openConflictDialogFor(repoId, dockId, dockName, dropSeq.current)) {
+        return;
+      }
+      logger.error('dnd: failed to move sync items after mode choice:', err);
+      const payload = toastError(t, err, 'moveFailedToast');
+      emitToast({
+        ...payload,
+        // The failure offers its next step; an auth failure keeps its more specific action.
+        action: payload.action ?? { label: t('dockDropGoToDockAction'), route: `/docks/${dockId}` },
+      });
+      concludeDrop(dropSeq.current, 'retry');
+    }
+  }, [dropModeData, refresh, t, concludeDrop, openConflictDialogFor]);
+
+  /**
+   * The move-mode dialog was dismissed: no request was sent, so nothing
+   * moved. The user already decided against the migration — the drop ends
+   * with an honest info toast instead of the retry window.
+   */
+  const handleCancelDropMode = useCallback(() => {
+    if (!dropModeData) return;
+    setDropModeData(null);
+    emitToast({ message: t('dropMoveCancelled'), type: 'info' });
+    concludeDrop(dropSeq.current, 'moved');
+  }, [dropModeData, t, concludeDrop]);
+
   return {
     dockDrop,
     handleDragEnd,
@@ -363,6 +454,9 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
     setConflictApplyAll,
     handleConfirmConflictMove,
     handleConflictCancel,
+    dropModeData,
+    handleConfirmDropMode,
+    handleCancelDropMode,
   };
 }
 

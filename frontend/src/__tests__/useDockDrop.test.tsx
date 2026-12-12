@@ -1,14 +1,17 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { act, renderHook, screen } from '@testing-library/react';
+import { useState } from 'react';
+import { act, fireEvent, renderHook, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { MemoryRouter } from 'react-router-dom';
 import { DndContext } from '@dnd-kit/core';
 import type { DragEndEvent, DragStartEvent } from '@dnd-kit/core';
-import type { AsyncOperationAccepted, DockListItem, SyncItem } from '../domain';
+import type { AsyncOperationAccepted, DockListItem, RepositoryListItem, SyncItem } from '../domain';
 import { translations } from '../i18n';
 import type { DockDropState } from '../hooks/useDockDrop';
 import { DOCK_BAR_GRACE_MS, DOCK_DROP_LANDING_MS, useDockDrop, useDragSession } from '../hooks/useDockDrop';
 import { DockBar, isDockBarVisible } from '../components/DockBar';
-import { renderWithTheme } from '../test-utils';
+import { DropModeDialog } from '../App';
+import { renderWithTheme, renderWithProviders } from '../test-utils';
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api')>();
@@ -644,6 +647,245 @@ describe('useDockDrop: file-conflict follow-up', () => {
     expect(result.current.dockDrop).toEqual({ status: 'idle', dockId: null });
     expect(barVisible(result.current.dockDrop)).toBe(false);
     stop();
+  });
+});
+
+describe('useDockDrop: move-mode choice for drags with local files (T13)', () => {
+  /** Two items on dock-2 carry local paths; the one on the target does not move. */
+  const itemsWithPaths: SyncItem[] = [
+    { ...makeItem('i-1', 'dock-2'), source_path: '/data/beta/octocat/hello-world' },
+    { ...makeItem('i-2', 'dock-2'), source_path: '/data/beta/octocat/hello-world-docs' },
+    makeItem('i-3', 'dock-1'),
+  ];
+
+  it('opens the mode dialog instead of moving and holds the bar on the target', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(itemsWithPaths);
+    const { toasts, stop } = collectToasts();
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+
+    // The dialog data is up and no move has been requested.
+    expect(result.current.dropModeData?.items.map(item => item.id)).toEqual(['i-1', 'i-2']);
+    expect(result.current.dropModeData?.repoId).toBe('repo-1');
+    expect(result.current.dropModeData?.dockId).toBe('dock-1');
+    expect(result.current.dropModeData?.dockName).toBe('Alpha');
+    expect(mockedApi.moveSyncItem).not.toHaveBeenCalled();
+    expect(toasts).toEqual([]);
+    // Nothing is in flight: the bar stays up on the target without the
+    // in-progress hint, exactly like the conflict-dialog hold.
+    expect(result.current.dockDrop).toEqual({ status: 'landing', dockId: 'dock-1' });
+    expect(barVisible(result.current.dockDrop)).toBe(true);
+    // However long the user takes to answer, the hold does not run out.
+    await act(async () => { vi.advanceTimersByTime(DOCK_BAR_GRACE_MS * 2); });
+    expect(result.current.dropModeData).not.toBeNull();
+    expect(result.current.dockDrop).toEqual({ status: 'landing', dockId: 'dock-1' });
+    stop();
+  });
+
+  it('moves the local files along when the with-files mode is confirmed', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(itemsWithPaths);
+    mockedApi.moveSyncItem.mockResolvedValue({ status: 'accepted', task_id: 'task-1' });
+    const { toasts, stop } = collectToasts();
+    const { result, refresh } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+    await act(async () => { await result.current.handleConfirmDropMode('with-files'); });
+
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledTimes(2);
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-1', 'dock-1', true);
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-2', 'dock-1', true);
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(result.current.dropModeData).toBeNull();
+    expect(toasts).toEqual([{
+      message: 'Moved 2 item(s) to Alpha',
+      type: 'success',
+      action: { label: 'View sync items', route: '/sync-items?dock_id=dock-1' },
+    }]);
+    // The result is up; the bar leaves once the landing confirmation has played.
+    expect(result.current.dockDrop).toEqual({ status: 'landing', dockId: 'dock-1' });
+    await finishLanding();
+    expect(result.current.dockDrop).toEqual({ status: 'idle', dockId: null });
+    expect(barVisible(result.current.dockDrop)).toBe(false);
+    stop();
+  });
+
+  it('moves config-only when the item-only mode is confirmed (the previous behavior)', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(itemsWithPaths);
+    mockedApi.moveSyncItem.mockResolvedValue({ status: 'accepted', task_id: 'task-1' });
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+    await act(async () => { await result.current.handleConfirmDropMode('item-only'); });
+
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledTimes(2);
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-1', 'dock-1', false);
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-2', 'dock-1', false);
+    await finishLanding();
+    expect(result.current.dockDrop).toEqual({ status: 'idle', dockId: null });
+  });
+
+  it('cancels without sending any move and sinks the bar', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(itemsWithPaths);
+    const { toasts, stop } = collectToasts();
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+    act(() => { result.current.handleCancelDropMode(); });
+
+    expect(mockedApi.moveSyncItem).not.toHaveBeenCalled();
+    expect(result.current.dropModeData).toBeNull();
+    expect(toasts).toEqual([{ message: translations.en.dropMoveCancelled, type: 'info' }]);
+    // Cancelled by choice, not by failure: no retry window, the bar sinks.
+    expect(result.current.dockDrop).toEqual({ status: 'landing', dockId: 'dock-1' });
+    await finishLanding();
+    expect(result.current.dockDrop).toEqual({ status: 'idle', dockId: null });
+    expect(barVisible(result.current.dockDrop)).toBe(false);
+    stop();
+  });
+
+  it('moves a repository without local files directly, without the mode dialog', async () => {
+    mockedApi.listSyncItems.mockResolvedValue(ITEMS);
+    mockedApi.moveSyncItem.mockResolvedValue({ status: 'accepted', task_id: 'task-1' });
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+
+    expect(result.current.dropModeData).toBeNull();
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledTimes(2);
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-1', 'dock-1', false);
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-2', 'dock-1', false);
+  });
+
+  it('hands a conflict from the confirmed move to the conflict dialog', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(itemsWithPaths);
+    mockedApi.moveSyncItem.mockRejectedValue(new ApiRequestError('path conflict', 'conflict', 409));
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+    await act(async () => { await result.current.handleConfirmDropMode('with-files'); });
+
+    // The mode dialog is gone and the established conflict chain took over.
+    expect(result.current.dropModeData).toBeNull();
+    expect(result.current.conflictMoveData?.items.map(item => item.itemId)).toEqual(['i-1', 'i-2']);
+    expect(result.current.conflictMoveData?.sourceDockName).toBe('Beta');
+    expect(result.current.dockDrop).toEqual({ status: 'landing', dockId: 'dock-1' });
+    expect(barVisible(result.current.dockDrop)).toBe(true);
+  });
+
+  it('keeps the bar for a retry when the confirmed move fails otherwise', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(itemsWithPaths);
+    mockedApi.moveSyncItem.mockRejectedValue(new Error('network down'));
+    const { toasts, stop } = collectToasts();
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+    await act(async () => { await result.current.handleConfirmDropMode('with-files'); });
+
+    expect(result.current.dropModeData).toBeNull();
+    expect(result.current.conflictMoveData).toBeNull();
+    const last = toasts[toasts.length - 1];
+    expect(last?.type).toBe('error');
+    expect(last?.action).toEqual({ label: 'Go to dock', route: '/docks/dock-1' });
+    await finishLanding();
+    expect(result.current.dockDrop.status).toBe('grace');
+    expect(barVisible(result.current.dockDrop)).toBe(true);
+    stop();
+  });
+});
+
+describe('DropModeDialog: drag migration preview and mode choice (T13)', () => {
+  const mockRepos: RepositoryListItem[] = [{
+    id: 'repo-1',
+    url: 'https://github.com/octocat/hello-world',
+    protocol: 'https',
+    platform: 'github',
+    owner: 'octocat',
+    repo: 'hello-world',
+    repo_created_at: null,
+    repo_updated_at: null,
+    created_at: '',
+    total_size: 1024,
+    sync_item_count: 2,
+    dock_names: ['Beta'],
+    aggregated_status: 'synced',
+    has_dirty_items: false,
+    all_paused: false,
+    has_active_tasks: false,
+  }];
+
+  const itemsWithPaths: SyncItem[] = [
+    { ...makeItem('i-1', 'dock-2'), source_path: '/data/beta/octocat/hello-world' },
+    { ...makeItem('i-2', 'dock-2'), source_path: '/data/beta/octocat/hello-world-docs' },
+  ];
+
+  it('previews the items and hands the chosen mode to onConfirm', async () => {
+    const onConfirm = vi.fn();
+    renderWithProviders(
+      <DropModeDialog
+        open
+        items={itemsWithPaths}
+        dockName="Alpha"
+        onConfirm={onConfirm}
+        onCancel={vi.fn()}
+      />,
+      { config: { repositories: mockRepos } },
+    );
+
+    // The dialog is titled and previews the repository and its local path.
+    expect(screen.getByRole('dialog', { name: 'dropModeDialogTitle' })).toBeInTheDocument();
+    expect(screen.getAllByText('octocat/hello-world')).toHaveLength(2);
+    expect(screen.getByText('/data/beta/octocat/hello-world')).toBeInTheDocument();
+    // The row menu's two modes, with item-only preselected like the menu.
+    const itemOnly = screen.getByRole('radio', { name: 'moveItemOnly' });
+    const withFiles = screen.getByRole('radio', { name: 'moveWithFiles' });
+    expect(itemOnly).toBeChecked();
+    expect(withFiles).not.toBeChecked();
+
+    await userEvent.click(withFiles);
+    await userEvent.click(screen.getByRole('button', { name: 'confirm' }));
+
+    expect(onConfirm).toHaveBeenCalledWith('with-files');
+  });
+
+  it('cancels through Escape and through the explicit button', async () => {
+    const onConfirm = vi.fn();
+    // Closing the dialog is what ends the drop, the way App wires it: the
+    // harness mirrors that by unmounting the dialog on cancel.
+    const Harness = ({ onCancel }: { onCancel: () => void }) => {
+      const [open, setOpen] = useState(true);
+      return (
+        <DropModeDialog
+          open={open}
+          items={[]}
+          dockName="Alpha"
+          onConfirm={onConfirm}
+          onCancel={() => { onCancel(); setOpen(false); }}
+        />
+      );
+    };
+
+    // Escape cancels the migration like the conflict dialog does on its
+    // follow-up: the dialog closes and nothing was requested.
+    const escapeCancel = vi.fn();
+    const { unmount } = renderWithProviders(<Harness onCancel={escapeCancel} />, { config: { repositories: [] } });
+    fireEvent.keyDown(screen.getByRole('dialog', { name: 'dropModeDialogTitle' }), { key: 'Escape', code: 'Escape' });
+    expect(escapeCancel).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'dropModeDialogTitle' })).not.toBeInTheDocument());
+    unmount();
+
+    // The explicit button reports the same cancel.
+    const buttonCancel = vi.fn();
+    renderWithProviders(<Harness onCancel={buttonCancel} />, { config: { repositories: [] } });
+    await userEvent.click(screen.getByRole('button', { name: 'cancel' }));
+    expect(buttonCancel).toHaveBeenCalledTimes(1);
+    expect(onConfirm).not.toHaveBeenCalled();
   });
 });
 
