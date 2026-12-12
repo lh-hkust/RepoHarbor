@@ -1373,9 +1373,10 @@ pub async fn add_repo_to_dock(
 
     if let Some(state_str) = dock.migration_state.as_deref() {
         if state_str == "migration_failed" {
-            return Err(ApiError::Conflict(
-                "Dock is in migration_failed state, manual intervention required".into(),
-            ));
+            return Err(ApiError::ConflictCode {
+                code: "migration_failed",
+                message: "Dock is in migration_failed state, manual intervention required".into(),
+            });
         }
     }
 

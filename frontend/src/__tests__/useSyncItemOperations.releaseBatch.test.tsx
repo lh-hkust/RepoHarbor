@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { ProgressProvider } from '../context/ProgressContext';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 import { MockEventSource } from '../__mocks__/MockEventSource';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import type { SyncTerminalOutcome } from '../hooks/useSyncItemOperations';
@@ -27,6 +27,7 @@ vi.mock('../api', async (importOriginal) => {
       preview: vi.fn(),
       updateSyncItem: vi.fn(),
       listTasksFiltered: vi.fn(),
+      moveSyncItem: vi.fn(),
     },
   };
 });
@@ -343,5 +344,56 @@ describe('useSyncItemOperations release batch execution (FB-29)', () => {
     expect(sourceTerminal).toHaveBeenCalledWith({ ok: true });
     expect(releaseTerminal).toHaveBeenCalledTimes(1);
     expect(releaseTerminal).toHaveBeenCalledWith({ ok: true });
+  });
+});
+
+describe('useSyncItemOperations row-menu move 409 triage (ER-24)', () => {
+  /** The move is armed the way the row menu does it: a target dock is picked. */
+  async function armMove(result: { current: ReturnType<typeof useSyncItemOperations> }) {
+    act(() => { result.current.updateTargetDockId('dock-2'); });
+  }
+
+  it('triages a sync_running 409 to the retry-later warning', async () => {
+    vi.mocked(api.moveSyncItem).mockRejectedValue(
+      new ApiRequestError('conflict message', 'conflict', 409, 'sync_running'),
+    );
+    const { result, params } = mountHook();
+
+    await armMove(result);
+    await act(async () => { await result.current.handleMoveItem('item-s1'); });
+
+    expect(params.onToast).toHaveBeenCalledWith({
+      message: 'dockDropSyncRunningToast',
+      type: 'warning',
+    });
+  });
+
+  it('links a migration_failed 409 on the menu path to the dock page', async () => {
+    vi.mocked(api.moveSyncItem).mockRejectedValue(
+      new ApiRequestError('conflict message', 'conflict', 409, 'migration_failed'),
+    );
+    const { result, params } = mountHook();
+
+    await armMove(result);
+    await act(async () => { await result.current.handleMoveItem('item-s1'); });
+
+    expect(params.onToast).toHaveBeenCalledWith({
+      message: 'dockDropMigrationFailedToast',
+      type: 'error',
+      action: { label: 'dockDropRecoverAction', route: '/docks/dock-2' },
+    });
+  });
+
+  it('keeps the generic move failure toast for a plain error', async () => {
+    vi.mocked(api.moveSyncItem).mockRejectedValue(new Error('network down'));
+    const { result, params } = mountHook();
+
+    await armMove(result);
+    await act(async () => { await result.current.handleMoveItem('item-s1'); });
+
+    const calls = vi.mocked(params.onToast).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0]?.[0].type).toBe('error');
+    expect(calls[0]?.[0].message).not.toBe('dockDropSyncRunningToast');
   });
 });

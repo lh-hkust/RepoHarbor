@@ -2,8 +2,12 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use repoharbor_core::error::DbError;
 use repoharbor_core::models::*;
+use repoharbor_core::repository::PlatformTokenRepository;
 use repoharbor_server::routes;
+use repoharbor_server::state::AppState;
+use std::sync::Arc;
 use tower::ServiceExt;
 
 #[tokio::test]
@@ -212,4 +216,465 @@ async fn test_dock_snapshot_populated_on_task_create() {
         serde_json::from_str(task.runtime_config_snapshot.as_ref().unwrap()).unwrap();
     assert_eq!(snapshot["root_path"].as_str().unwrap(), "C:/tmp/test");
     assert_eq!(snapshot["naming_strategy"].as_str().unwrap(), "flat");
+}
+
+// ---------------------------------------------------------------------------
+// Drag-move 409 code triage (ER-24): the move endpoint has four distinct
+// 409 semantics and every response must carry a machine-readable
+// `error_code` so the frontend never mistakes a dock recovery need for a
+// file conflict again.
+// ---------------------------------------------------------------------------
+
+async fn create_branch_item(state: &Arc<AppState>, dock_id: &str, repo_id: &str) -> SyncItem {
+    state
+        .sync_item_repo
+        .create(NewSyncItem {
+            repo_id: repo_id.to_string(),
+            dock_id: dock_id.to_string(),
+            item_type: "branch".to_string(),
+            branch: "main".to_string(),
+            source_path: String::new(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
+            sync_timeout_seconds: None,
+        })
+        .await
+        .unwrap()
+}
+
+async fn post_move(
+    state: &Arc<AppState>,
+    item_id: &str,
+    body: serde_json::Value,
+) -> (StatusCode, serde_json::Value) {
+    let app = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("POST")
+        .uri(format!("/api/sync-items/{item_id}/move"))
+        .header("content-type", "application/json")
+        .body(Body::from(body.to_string()))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    let status = resp.status();
+    let bytes = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json = serde_json::from_slice(&bytes).unwrap_or_default();
+    (status, json)
+}
+
+async fn post_preview(state: &Arc<AppState>, item_id: &str) -> StatusCode {
+    let app = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("POST")
+        .uri("/api/sync/preview")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"item_ids": [item_id]}).to_string(),
+        ))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    resp.status()
+}
+
+/// Token repository that stalls the first worker lookup so a submitted
+/// preview task is guaranteed to still be registered as running while the
+/// move request is in flight, then fails like a broken token store instead
+/// of touching the network.
+struct StallingTokenRepo;
+
+#[async_trait::async_trait]
+impl PlatformTokenRepository for StallingTokenRepo {
+    async fn get_token(&self, _platform: &str) -> Result<Option<String>, DbError> {
+        tokio::time::sleep(std::time::Duration::from_millis(1500)).await;
+        Err(DbError::NotFound("token store unavailable".into()))
+    }
+
+    async fn upsert_token(&self, _platform: &str, _token: &str) -> Result<(), DbError> {
+        Ok(())
+    }
+
+    async fn delete_token(&self, _platform: &str) -> Result<(), DbError> {
+        Ok(())
+    }
+}
+
+fn item_dir(root: &str) -> std::path::PathBuf {
+    std::path::Path::new(root)
+        .join("test")
+        .join("test")
+        .join("branch")
+        .join("main")
+}
+
+#[tokio::test]
+async fn test_move_source_dock_migration_failed_returns_migration_failed_code() {
+    let state = common::setup_test_state().await;
+    let old_root = tempfile::tempdir().unwrap();
+    let new_root = tempfile::tempdir().unwrap();
+    let dock_a = state
+        .dock_repo
+        .create(
+            "dock-a",
+            old_root.path().to_str().unwrap(),
+            "{owner}/{repo}/{type}/{branch}",
+        )
+        .await
+        .unwrap();
+    let dock_b = state
+        .dock_repo
+        .create(
+            "dock-b",
+            new_root.path().to_str().unwrap(),
+            "{owner}/{repo}/{type}/{branch}",
+        )
+        .await
+        .unwrap();
+    let repo = state
+        .git_repo
+        .create("https://github.com/test/test.git", &[])
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_a.id, &repo.id)
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_b.id, &repo.id)
+        .await
+        .unwrap();
+    let item = create_branch_item(&state, &dock_a.id, &repo.id).await;
+
+    state
+        .dock_repo
+        .update_migration_state(&dock_a.id, "migration_failed")
+        .await
+        .unwrap();
+
+    let (status, body) = post_move(
+        &state,
+        &item.id,
+        serde_json::json!({"target_dock_id": dock_b.id, "move_files": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        body["error_code"].as_str().unwrap(),
+        "migration_failed",
+        "source dock migration_failed must triage as migration_failed, got: {body}"
+    );
+    assert_eq!(body["error_category"].as_str().unwrap(), "conflict");
+}
+
+#[tokio::test]
+async fn test_move_target_dock_migration_failed_returns_migration_failed_code() {
+    let state = common::setup_test_state().await;
+    let old_root = tempfile::tempdir().unwrap();
+    let new_root = tempfile::tempdir().unwrap();
+    let dock_a = state
+        .dock_repo
+        .create(
+            "dock-a",
+            old_root.path().to_str().unwrap(),
+            "{owner}/{repo}/{type}/{branch}",
+        )
+        .await
+        .unwrap();
+    let dock_b = state
+        .dock_repo
+        .create(
+            "dock-b",
+            new_root.path().to_str().unwrap(),
+            "{owner}/{repo}/{type}/{branch}",
+        )
+        .await
+        .unwrap();
+    let repo = state
+        .git_repo
+        .create("https://github.com/test/test.git", &[])
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_a.id, &repo.id)
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_b.id, &repo.id)
+        .await
+        .unwrap();
+    let item = create_branch_item(&state, &dock_a.id, &repo.id).await;
+
+    state
+        .dock_repo
+        .update_migration_state(&dock_b.id, "migration_failed")
+        .await
+        .unwrap();
+
+    let (status, body) = post_move(
+        &state,
+        &item.id,
+        serde_json::json!({"target_dock_id": dock_b.id, "move_files": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        body["error_code"].as_str().unwrap(),
+        "migration_failed",
+        "target dock migration_failed must triage as migration_failed, got: {body}"
+    );
+}
+
+#[tokio::test]
+async fn test_move_running_item_returns_sync_running_code() {
+    let state = common::setup_test_state_with_token_repo(Arc::new(StallingTokenRepo)).await;
+    let items = state
+        .sync_item_repo
+        .list(ItemFilter::default())
+        .await
+        .unwrap();
+    let item_id = items[0].id.clone();
+    let target_dock = state
+        .dock_repo
+        .create("move-target-dock", "C:/tmp/move-target", "flat")
+        .await
+        .unwrap();
+
+    // The running map is populated synchronously when a preview submission
+    // is accepted, so the item is guaranteed to be running here.
+    let preview_status = post_preview(&state, &item_id).await;
+    assert_eq!(preview_status, StatusCode::ACCEPTED);
+    assert!(
+        state.task_manager.is_item_running(&item_id).await,
+        "the submitted preview task must still be running"
+    );
+
+    let (status, body) = post_move(
+        &state,
+        &item_id,
+        serde_json::json!({"target_dock_id": target_dock.id, "move_files": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        body["error_code"].as_str().unwrap(),
+        "sync_running",
+        "a running sync must triage as sync_running, got: {body}"
+    );
+}
+
+#[tokio::test]
+async fn test_move_existing_target_path_returns_path_exists_code() {
+    let state = common::setup_test_state().await;
+    let old_root = tempfile::tempdir().unwrap();
+    let new_root = tempfile::tempdir().unwrap();
+    let old_root_path = old_root.path().to_str().unwrap().to_string();
+    let new_root_path = new_root.path().to_str().unwrap().to_string();
+    let dock_a = state
+        .dock_repo
+        .create("dock-a", &old_root_path, "{owner}/{repo}/{type}/{branch}")
+        .await
+        .unwrap();
+    let dock_b = state
+        .dock_repo
+        .create("dock-b", &new_root_path, "{owner}/{repo}/{type}/{branch}")
+        .await
+        .unwrap();
+    let repo = state
+        .git_repo
+        .create("https://github.com/test/test.git", &[])
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_a.id, &repo.id)
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_b.id, &repo.id)
+        .await
+        .unwrap();
+    let item = create_branch_item(&state, &dock_a.id, &repo.id).await;
+
+    let new_path = item_dir(&new_root_path);
+    std::fs::create_dir_all(&new_path).unwrap();
+    std::fs::write(new_path.join("marker.txt"), "stale").unwrap();
+
+    // Without overwrite the move must keep refusing an existing target.
+    let (status, body) = post_move(
+        &state,
+        &item.id,
+        serde_json::json!({"target_dock_id": dock_b.id, "move_files": true}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        body["error_code"].as_str().unwrap(),
+        "path_exists",
+        "an existing target path must triage as path_exists, got: {body}"
+    );
+    assert!(
+        body["error"].as_str().unwrap().contains("already exists"),
+        "the message keeps the human-readable path context"
+    );
+}
+
+#[tokio::test]
+async fn test_move_cross_dock_conflict_returns_cross_dock_code_even_with_overwrite() {
+    let state = common::setup_test_state().await;
+    let shared_root = tempfile::tempdir().unwrap();
+    let shared_root_path = shared_root.path().to_str().unwrap().to_string();
+    let dock_a = state
+        .dock_repo
+        .create(
+            "dock-a",
+            &shared_root_path,
+            "{owner}/{repo}/{type}/{branch}",
+        )
+        .await
+        .unwrap();
+    let dock_b = state
+        .dock_repo
+        .create(
+            "dock-b",
+            &shared_root_path,
+            "{owner}/{repo}/{type}/{branch}",
+        )
+        .await
+        .unwrap();
+    let repo = state
+        .git_repo
+        .create("https://github.com/test/test.git", &[])
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_a.id, &repo.id)
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_b.id, &repo.id)
+        .await
+        .unwrap();
+    let item_a = create_branch_item(&state, &dock_a.id, &repo.id).await;
+    let _item_b = create_branch_item(&state, &dock_b.id, &repo.id).await;
+
+    // Both items resolve to the same path and nothing exists on disk, so
+    // the path_exists guard cannot fire: the 409 must be the cross-dock
+    // conflict itself, and overwrite must not bypass it.
+    let (status, body) = post_move(
+        &state,
+        &item_a.id,
+        serde_json::json!({
+            "target_dock_id": dock_b.id,
+            "move_files": true,
+            "overwrite": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(
+        body["error_code"].as_str().unwrap(),
+        "cross_dock",
+        "cross-dock overlap must triage as cross_dock, got: {body}"
+    );
+    assert!(
+        body["error"]
+            .as_str()
+            .unwrap()
+            .contains("Cross-dock path conflict"),
+        "the message keeps the cross-dock context"
+    );
+}
+
+#[tokio::test]
+async fn test_move_overwrite_replaces_existing_target_files() {
+    let state = common::setup_test_state().await;
+    let old_root = tempfile::tempdir().unwrap();
+    let new_root = tempfile::tempdir().unwrap();
+    let old_root_path = old_root.path().to_str().unwrap().to_string();
+    let new_root_path = new_root.path().to_str().unwrap().to_string();
+    let dock_a = state
+        .dock_repo
+        .create("dock-a", &old_root_path, "{owner}/{repo}/{type}/{branch}")
+        .await
+        .unwrap();
+    let dock_b = state
+        .dock_repo
+        .create("dock-b", &new_root_path, "{owner}/{repo}/{type}/{branch}")
+        .await
+        .unwrap();
+    let repo = state
+        .git_repo
+        .create("https://github.com/test/test.git", &[])
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_a.id, &repo.id)
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_b.id, &repo.id)
+        .await
+        .unwrap();
+    let item = create_branch_item(&state, &dock_a.id, &repo.id).await;
+
+    let old_path = item_dir(&old_root_path);
+    std::fs::create_dir_all(&old_path).unwrap();
+    std::fs::write(old_path.join("file.txt"), "source-content").unwrap();
+
+    let new_path = item_dir(&new_root_path);
+    std::fs::create_dir_all(&new_path).unwrap();
+    std::fs::write(new_path.join("file.txt"), "stale-target-content").unwrap();
+
+    let (status, body) = post_move(
+        &state,
+        &item.id,
+        serde_json::json!({
+            "target_dock_id": dock_b.id,
+            "move_files": true,
+            "overwrite": true
+        }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(body["status"].as_str().unwrap(), "accepted");
+
+    // The move task moves the files before flipping the DB dock_id, so
+    // waiting on the dock_id also guarantees the file replacement settled.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let current = state.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+        if current.dock_id == dock_b.id {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "move task did not move the item to the target dock in time"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+
+    assert_eq!(
+        std::fs::read_to_string(new_path.join("file.txt")).unwrap(),
+        "source-content",
+        "overwrite must really replace the stale target file (no 409 loop)"
+    );
+    assert!(
+        !old_path.exists(),
+        "the source tree must be removed after the overwrite move"
+    );
 }

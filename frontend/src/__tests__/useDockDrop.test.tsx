@@ -650,6 +650,167 @@ describe('useDockDrop: file-conflict follow-up', () => {
   });
 });
 
+describe('useDockDrop: 409 triage by error code (ER-24)', () => {
+  const codedError = (code: string) => new ApiRequestError('conflict message', 'conflict', 409, code);
+
+  it('routes a path_exists 409 to the conflict dialog', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(ITEMS);
+    mockedApi.moveSyncItem.mockRejectedValue(codedError('path_exists'));
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+
+    expect(result.current.conflictMoveData?.items.map(i => i.itemId)).toEqual(['i-1', 'i-2']);
+    expect(result.current.conflictMoveData?.sourceDockName).toBe('Beta');
+    expect(result.current.dockDrop).toEqual({ status: 'landing', dockId: 'dock-1' });
+    expect(barVisible(result.current.dockDrop)).toBe(true);
+  });
+
+  it('still routes a legacy codeless conflict to the dialog (backend compatibility)', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(ITEMS);
+    mockedApi.moveSyncItem.mockRejectedValue(new ApiRequestError('path conflict', 'conflict', 409));
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+
+    expect(result.current.conflictMoveData?.items.map(i => i.itemId)).toEqual(['i-1', 'i-2']);
+    expect(result.current.dockDrop).toEqual({ status: 'landing', dockId: 'dock-1' });
+  });
+
+  it('triages migration_failed to a recovery toast instead of the dialog', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(ITEMS);
+    mockedApi.moveSyncItem.mockRejectedValue(codedError('migration_failed'));
+    const { toasts, stop } = collectToasts();
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+
+    // The three-way file choice cannot fix a dock that needs recovery: no
+    // dialog, an honest error and a direct link to the dock page.
+    expect(result.current.conflictMoveData).toBeNull();
+    expect(toasts).toEqual([{
+      message: translations.en.dockDropMigrationFailedToast,
+      type: 'error',
+      action: { label: translations.en.dockDropRecoverAction, route: '/docks/dock-1' },
+    }]);
+    expect(result.current.dockDrop).toEqual({ status: 'landing', dockId: 'dock-1' });
+    await finishLanding();
+    expect(result.current.dockDrop.status).toBe('grace');
+    expect(barVisible(result.current.dockDrop)).toBe(true);
+    stop();
+  });
+
+  it('triages sync_running to a retry-later warning instead of the dialog', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(ITEMS);
+    mockedApi.moveSyncItem.mockRejectedValue(codedError('sync_running'));
+    const { toasts, stop } = collectToasts();
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+
+    expect(result.current.conflictMoveData).toBeNull();
+    expect(toasts).toEqual([{
+      message: translations.en.dockDropSyncRunningToast,
+      type: 'warning',
+    }]);
+    await finishLanding();
+    expect(result.current.dockDrop.status).toBe('grace');
+    stop();
+  });
+
+  it('triages cross_dock to an honest overlap warning without an overwrite escape', async () => {
+    vi.useFakeTimers();
+    mockedApi.listSyncItems.mockResolvedValue(ITEMS);
+    mockedApi.moveSyncItem.mockRejectedValue(codedError('cross_dock'));
+    const { toasts, stop } = collectToasts();
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+
+    expect(result.current.conflictMoveData).toBeNull();
+    expect(toasts).toEqual([{
+      message: translations.en.dockDropCrossDockToast,
+      type: 'warning',
+    }]);
+    // No overwrite is offered either: a layout overlap is not a file conflict.
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-1', 'dock-1', false);
+    await finishLanding();
+    expect(result.current.dockDrop.status).toBe('grace');
+    stop();
+  });
+
+  it('triages a coded 409 after the move-mode choice the same way', async () => {
+    vi.useFakeTimers();
+    const itemsWithPaths: SyncItem[] = [
+      { ...makeItem('i-1', 'dock-2'), source_path: '/data/beta/octocat/hello-world' },
+      makeItem('i-3', 'dock-1'),
+    ];
+    mockedApi.listSyncItems.mockResolvedValue(itemsWithPaths);
+    mockedApi.moveSyncItem.mockRejectedValue(codedError('sync_running'));
+    const { toasts, stop } = collectToasts();
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+    await act(async () => { await result.current.handleConfirmDropMode('with-files'); });
+
+    // The mode dialog is gone, the coded 409 never opens the conflict
+    // dialog and the user gets the retry-later warning.
+    expect(result.current.dropModeData).toBeNull();
+    expect(result.current.conflictMoveData).toBeNull();
+    expect(toasts).toEqual([{
+      message: translations.en.dockDropSyncRunningToast,
+      type: 'warning',
+    }]);
+    await finishLanding();
+    expect(result.current.dockDrop.status).toBe('grace');
+    stop();
+  });
+
+  it('sends overwrite=true when the conflict dialog confirms the overwrite mode', async () => {
+    mockedApi.listSyncItems.mockResolvedValue(ITEMS);
+    mockedApi.moveSyncItem.mockRejectedValueOnce(codedError('path_exists'));
+    const { toasts, stop } = collectToasts();
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+    expect(result.current.conflictMoveData).not.toBeNull();
+
+    // The retry must tell the backend to replace the target, otherwise the
+    // same path_exists 409 would reject it again (the fixed dead loop).
+    mockedApi.moveSyncItem.mockResolvedValue({ status: 'accepted', task_id: 'task-2' });
+    act(() => { result.current.setConflictApplyAll(true); });
+    act(() => { result.current.setConflictMoveMode('overwrite'); });
+    await act(async () => { await result.current.handleConfirmConflictMove(); });
+
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-1', 'dock-1', true, true);
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-2', 'dock-1', true, true);
+    expect(result.current.conflictMoveData).toBeNull();
+    const last = toasts[toasts.length - 1];
+    expect(last?.type).toBe('success');
+    stop();
+  });
+
+  it('keeps sending overwrite=false for the config-only conflict mode', async () => {
+    mockedApi.listSyncItems.mockResolvedValue(ITEMS);
+    mockedApi.moveSyncItem.mockRejectedValueOnce(codedError('path_exists'));
+    const { result } = setup();
+
+    await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
+    mockedApi.moveSyncItem.mockResolvedValue({ status: 'accepted', task_id: 'task-3' });
+    act(() => { result.current.setConflictApplyAll(true); });
+    act(() => { result.current.setConflictMoveMode('config-only'); });
+    await act(async () => { await result.current.handleConfirmConflictMove(); });
+
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-1', 'dock-1', false, false);
+    expect(mockedApi.moveSyncItem).toHaveBeenCalledWith('i-2', 'dock-1', false, false);
+  });
+});
+
 describe('useDockDrop: move-mode choice for drags with local files (T13)', () => {
   /** Two items on dock-2 carry local paths; the one on the target does not move. */
   const itemsWithPaths: SyncItem[] = [

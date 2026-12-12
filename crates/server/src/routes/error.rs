@@ -14,6 +14,7 @@ pub enum ApiError {
     BadRequestField { field: String, reason: String },
     NotFound(String),
     Conflict(String),
+    ConflictCode { code: &'static str, message: String },
     Forbidden(String),
     Internal(String),
 }
@@ -27,10 +28,16 @@ pub struct ErrorResponse {
     pub field: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub error_code: Option<String>,
 }
 
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
+        let error_code = match &self {
+            ApiError::ConflictCode { code, .. } => Some(code.to_string()),
+            _ => None,
+        };
         let (status, error, category, field, reason) = match self {
             ApiError::Db(e) => match e {
                 DbError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found", None, None),
@@ -96,6 +103,9 @@ impl IntoResponse for ApiError {
             ApiError::BadRequest(m) => (StatusCode::BAD_REQUEST, m, "validation", None, None),
             ApiError::NotFound(m) => (StatusCode::NOT_FOUND, m, "not_found", None, None),
             ApiError::Conflict(m) => (StatusCode::CONFLICT, m, "conflict", None, None),
+            ApiError::ConflictCode { message, .. } => {
+                (StatusCode::CONFLICT, message, "conflict", None, None)
+            }
             ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m, "auth", None, None),
             ApiError::Internal(m) => (StatusCode::INTERNAL_SERVER_ERROR, m, "server", None, None),
         };
@@ -107,6 +117,7 @@ impl IntoResponse for ApiError {
                 status: status.as_u16(),
                 field,
                 reason,
+                error_code,
             }),
         )
             .into_response()
@@ -158,6 +169,42 @@ mod tests {
     fn conflict_maps_to_409_with_conflict_category() {
         let response = ApiError::Conflict("test".to_string()).into_response();
         assert_eq!(response.status(), StatusCode::CONFLICT);
+    }
+
+    #[tokio::test]
+    async fn conflict_code_body_carries_error_code() {
+        let response = ApiError::ConflictCode {
+            code: "path_exists",
+            message: "Target path already exists".to_string(),
+        }
+        .into_response();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(json["error_code"].as_str().unwrap(), "path_exists");
+        assert_eq!(json["error_category"].as_str().unwrap(), "conflict");
+        assert_eq!(json["status"].as_u64().unwrap(), 409);
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "Target path already exists"
+        );
+    }
+
+    #[tokio::test]
+    async fn plain_conflict_body_omits_error_code() {
+        let response = ApiError::Conflict("legacy conflict".to_string()).into_response();
+        assert_eq!(response.status(), StatusCode::CONFLICT);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert!(
+            json.get("error_code").is_none(),
+            "legacy Conflict responses must stay byte-compatible (no error_code)"
+        );
+        assert_eq!(json["error_category"].as_str().unwrap(), "conflict");
     }
 
     #[tokio::test]

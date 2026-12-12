@@ -84,6 +84,50 @@ function emitToast(detail: { message: string; type: ToastType; action?: { label:
   window.dispatchEvent(new CustomEvent('repoharbor-toast', { detail }));
 }
 
+/** What a 409 from the move endpoint triaged into (ER-24). */
+export type DragMoveTriage =
+  | { kind: 'file-conflict' }
+  | { kind: 'toast'; toast: { message: string; type: ToastType; action?: { label: string; route?: string } } };
+
+/**
+ * Triages a 409 from the move endpoint by its machine-readable `error_code`
+ * (ER-24). Only `path_exists` — and, on a legacy backend that sends no codes,
+ * any conflict 409 — is a file conflict that may open the ConflictMoveDialog.
+ * A dock that needs recovery, a running sync or a cross-dock path overlap is
+ * a dead end for that dialog and triages into its own honest toast instead,
+ * so the user is never offered a three-way file choice that cannot succeed.
+ */
+export function triageDragMove409(
+  err: unknown,
+  dockId: string,
+  t: (key: TranslationKey) => string,
+): DragMoveTriage | null {
+  if (!(err instanceof ApiRequestError) || err.errorCategory !== 'conflict') return null;
+  switch (err.errorCode) {
+    case 'migration_failed':
+      // The dock needs recovery first: link straight to its dock page, where
+      // recovery lives. Same label as the T18 pre-drop check, so one failure
+      // mode reads one way everywhere in the drag flow.
+      return {
+        kind: 'toast',
+        toast: {
+          message: t('dockDropMigrationFailedToast'),
+          type: 'error',
+          action: { label: t('dockDropRecoverAction'), route: `/docks/${dockId}` },
+        },
+      };
+    case 'sync_running':
+      return { kind: 'toast', toast: { message: t('dockDropSyncRunningToast'), type: 'warning' } };
+    case 'cross_dock':
+      return { kind: 'toast', toast: { message: t('dockDropCrossDockToast'), type: 'warning' } };
+    default:
+      // `path_exists`, or a legacy conflict 409 without a code: the caller
+      // re-lists the items and only takes the dialog over when conflicting
+      // items are actually there.
+      return { kind: 'file-conflict' };
+  }
+}
+
 /**
  * Owns everything that happens after a repository is released over the dock
  * bar: the migration request (asking for the move mode first when local
@@ -298,8 +342,17 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
       });
       concludeDrop(seq, 'moved');
     } catch (err) {
-      if (err instanceof ApiRequestError && err.errorCategory === 'conflict'
+      // ER-24: a 409 is only a file conflict when its error_code says so; a
+      // dock needing recovery, a running sync or a cross-dock overlap gets
+      // its own honest toast instead of the three-way file choice.
+      const triaged = triageDragMove409(err, dockId, t);
+      if (triaged?.kind === 'file-conflict'
           && await openConflictDialogFor(repoId, dockId, dockName, seq)) {
+        return;
+      }
+      if (triaged?.kind === 'toast') {
+        emitToast(triaged.toast);
+        concludeDrop(seq, 'retry');
         return;
       }
       logger.error('dnd: failed to move sync items:', err);
@@ -349,7 +402,10 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
     // ER-09: allSettled never rejects — count real outcomes instead of
     // reporting the request count as success.
     const results = await Promise.allSettled(
-      itemsToProcess.map(item => api.moveSyncItem(item.itemId, item.dockId, moveFiles)),
+      // ER-24: overwrite must reach the backend, otherwise the same
+      // path_exists 409 would reject the retry as well and only skip could
+      // ever succeed.
+      itemsToProcess.map(item => api.moveSyncItem(item.itemId, item.dockId, moveFiles, conflictMoveMode === 'overwrite')),
     );
     const succeeded = results.filter(r => r.status === 'fulfilled').length;
     const failed = results.length - succeeded;
@@ -416,8 +472,16 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
       concludeDrop(dropSeq.current, 'moved');
     } catch (err) {
       setDropModeData(null);
-      if (err instanceof ApiRequestError && err.errorCategory === 'conflict'
+      // ER-24: the same 409 triage as a direct drop — only a real file
+      // conflict opens the dialog; the other codes keep their own toasts.
+      const triaged = triageDragMove409(err, dockId, t);
+      if (triaged?.kind === 'file-conflict'
           && await openConflictDialogFor(repoId, dockId, dockName, dropSeq.current)) {
+        return;
+      }
+      if (triaged?.kind === 'toast') {
+        emitToast(triaged.toast);
+        concludeDrop(dropSeq.current, 'retry');
         return;
       }
       logger.error('dnd: failed to move sync items after mode choice:', err);

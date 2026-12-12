@@ -25,6 +25,7 @@ export class ApiRequestError extends Error {
     message: string,
     public readonly errorCategory?: string,
     public readonly status?: number,
+    public readonly errorCode?: string,
   ) {
     super(message);
     this.name = 'ApiRequestError';
@@ -59,8 +60,8 @@ async function req<T>(path: string, options?: RequestInit & { timeoutMs?: number
     if (!res.ok) {
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
-        const err = await res.json().catch(() => ({ error: res.statusText, error_category: undefined }));
-        throw new ApiRequestError(err.error || res.statusText, err.error_category, res.status);
+        const err = await res.json().catch(() => ({ error: res.statusText, error_category: undefined, error_code: undefined }));
+        throw new ApiRequestError(err.error || res.statusText, err.error_category, res.status, err.error_code);
       } else {
         const text = await res.text().catch(() => '');
         throw new ApiRequestError(text || res.statusText, undefined, res.status);
@@ -157,8 +158,8 @@ export const api = {
     req<AsyncOperationAccepted>(`/sync-items/${id}${deleteFiles ? '?delete_files=true' : ''}`, { method: 'DELETE' }),
   itemDeletionPreview: (id: string) =>
     req<ItemDeletionPreview>(`/sync-items/${id}/deletion-preview`),
-  moveSyncItem: (id: string, target_dock_id: string, move_files: boolean) =>
-    req<AsyncOperationAccepted>(`/sync-items/${id}/move`, { method: 'POST', body: JSON.stringify({ target_dock_id, move_files }) }),
+  moveSyncItem: (id: string, target_dock_id: string, move_files: boolean, overwrite?: boolean) =>
+    req<AsyncOperationAccepted>(`/sync-items/${id}/move`, { method: 'POST', body: JSON.stringify({ target_dock_id, move_files, overwrite }) }),
   configPreviewSyncItem: (id: string, patch: Record<string, unknown>) =>
     req<ConfigPreviewResult>(`/sync-items/${id}/config-preview`, { method: 'POST', body: JSON.stringify(patch) }),
 

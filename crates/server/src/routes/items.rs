@@ -483,6 +483,8 @@ pub async fn item_deletion_preview(
 pub struct MoveBody {
     pub target_dock_id: String,
     pub move_files: bool,
+    #[serde(default)]
+    pub overwrite: Option<bool>,
 }
 
 pub async fn move_item(
@@ -501,26 +503,29 @@ pub async fn move_item(
         .await?
         .ok_or_else(|| ApiError::NotFound("Source dock not found".into()))?;
     if old_dock.migration_state.as_deref() == Some("migration_failed") {
-        return Err(ApiError::Conflict(
-            "Dock is in migration_failed state, manual intervention required".into(),
-        ));
+        return Err(ApiError::ConflictCode {
+            code: "migration_failed",
+            message: "Dock is in migration_failed state, manual intervention required".into(),
+        });
     }
     let new_dock = DockRepository::get(dock_repo, &body.target_dock_id)
         .await?
         .ok_or_else(|| ApiError::NotFound("Target dock not found".into()))?;
     if new_dock.migration_state.as_deref() == Some("migration_failed") {
-        return Err(ApiError::Conflict(
-            "Dock is in migration_failed state, manual intervention required".into(),
-        ));
+        return Err(ApiError::ConflictCode {
+            code: "migration_failed",
+            message: "Dock is in migration_failed state, manual intervention required".into(),
+        });
     }
     let repo = GitRepoRepository::get(git_repo, &item.repo_id)
         .await?
         .ok_or_else(|| ApiError::NotFound("Repository not found".into()))?;
 
     if task_mgr.is_item_running(&id).await {
-        return Err(ApiError::Conflict(
-            "Cannot move item while sync is running".to_string(),
-        ));
+        return Err(ApiError::ConflictCode {
+            code: "sync_running",
+            message: "Cannot move item while sync is running".to_string(),
+        });
     }
 
     let old_path = paths::resolve_dest_path(&old_dock, &repo, &item);
@@ -530,11 +535,11 @@ pub async fn move_item(
     };
     let new_path = paths::resolve_dest_path(&new_dock, &repo, &new_item);
 
-    if new_path.exists() {
-        return Err(ApiError::Conflict(format!(
-            "Target path already exists: {}",
-            new_path.display()
-        )));
+    if new_path.exists() && !body.overwrite.unwrap_or(false) {
+        return Err(ApiError::ConflictCode {
+            code: "path_exists",
+            message: format!("Target path already exists: {}", new_path.display()),
+        });
     }
 
     let all_docks = DockRepository::list(dock_repo).await?;
@@ -561,12 +566,15 @@ pub async fn move_item(
         .collect();
     let conflicts = paths::detect_path_conflicts(&all_docks, &all_repos, &simulated_items);
     if let Some(c) = conflicts.iter().find(|c| c.item_id == item.id) {
-        return Err(ApiError::Conflict(format!(
-            "Cross-dock path conflict: {} ({}) conflicts with dock {}",
-            c.resolved_path,
-            c.platform,
-            c.dock_id.as_deref().unwrap_or("?")
-        )));
+        return Err(ApiError::ConflictCode {
+            code: "cross_dock",
+            message: format!(
+                "Cross-dock path conflict: {} ({}) conflicts with dock {}",
+                c.resolved_path,
+                c.platform,
+                c.dock_id.as_deref().unwrap_or("?")
+            ),
+        });
     }
 
     let task_id = uuid::Uuid::new_v4().to_string();

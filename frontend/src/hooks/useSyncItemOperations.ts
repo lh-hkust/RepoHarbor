@@ -5,6 +5,7 @@ import type { TranslationKey } from '../i18n';
 import type { TaskTerminalSink } from './useTaskSubscription';
 import { useProgress } from '../context/ProgressContext';
 import { useTaskSubscription, cancelPollSlotWait } from './useTaskSubscription';
+import { triageDragMove409 } from './useDockDrop';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
 
@@ -36,7 +37,7 @@ export interface HandleSyncOptions {
 
 interface UseSyncItemOperationsParams {
   refreshFn: () => Promise<void>;
-  onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void;
+  onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error'; action?: { label: string; route?: string } }) => void;
   updateSyncItemState: (itemId: string, currentState: SyncItemState) => void;
   t: (key: TranslationKey) => string;
   docks: DockListItem[];
@@ -511,6 +512,16 @@ export function useSyncItemOperations({
         setTargetDockId('');
       }
     } catch (e) {
+      // ER-24: the row-menu move shares the drag flow's 409 triage — a dock
+      // needing recovery, a running sync or a cross-dock overlap gets its
+      // own honest toast instead of a generic move failure. A real file
+      // conflict has no dialog on this path: the generic toast carries the
+      // server's message.
+      const triaged = triageDragMove409(e, targetDockId, t);
+      if (triaged?.kind === 'toast') {
+        onToast(triaged.toast);
+        return;
+      }
       onToast(toastError(t, e, 'moveFailed'));
     }
   }, [targetDockId, moveMode, refreshFn, onToast, t, onOperationProgress, onOperationCompleted]);

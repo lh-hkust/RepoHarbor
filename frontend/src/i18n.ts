@@ -1678,6 +1678,9 @@ export const translations = {
     dockDropRecoverAction: 'Go to recovery',
     dockDropGoToDockAction: 'Go to dock',
     dockDropViewItemsAction: 'View sync items',
+    dockDropMigrationFailedToast: 'A dock on this move needs recovery from a failed migration. Recover the dock, then try the move again.',
+    dockDropSyncRunningToast: 'A sync is still running for this item. Wait for it to finish, then try the move again.',
+    dockDropCrossDockToast: 'The move would overlap the path of another dock. Adjust the paths or the dock layout, then try the move again.',
 
     // Guided tours
     tourPrevious: 'Previous',
@@ -3407,6 +3410,9 @@ export const translations = {
     dockDropRecoverAction: '去恢复',
     dockDropGoToDockAction: '前往渡口',
     dockDropViewItemsAction: '查看同步项',
+    dockDropMigrationFailedToast: '本次移动涉及的渡口需要先从失败的迁移中恢复，请恢复渡口后重试移动。',
+    dockDropSyncRunningToast: '该条目的同步仍在运行中，请等待同步结束后再重试移动。',
+    dockDropCrossDockToast: '本次移动会与其他渡口的路径重叠，请调整路径或渡口布局后重试。',
 
     // 引导
     tourPrevious: '上一步',
