@@ -140,22 +140,18 @@ impl EventBroadcaster {
         let _ = self.sender.send(event);
     }
 
-    /// A release sync finished with a checksum conflict that needs the
-    /// user's decision (T19, FB-23). The task is parked in
-    /// `awaiting_confirmation` until then.
+    /// A sync parked on a user decision (T19, FB-23): a checksum conflict,
+    /// or — U4b — a preview that detected exceptions. The task stays in
+    /// `awaiting_confirmation` until the user decides; `detail` is the
+    /// parked reason the notification shows.
     pub fn broadcast_sync_awaiting(
         &self,
         dock_id: &str,
         task_id: &str,
         item_id: &str,
         item_name: &str,
-        mismatch_count: usize,
+        detail: &str,
     ) {
-        let detail = if mismatch_count == 0 {
-            "a checksum conflict is waiting for a decision".to_string()
-        } else {
-            format!("{mismatch_count} file(s) differ from the checksum manifest")
-        };
         let event = SystemEvent::new(
             "sync_awaiting",
             json!({
@@ -163,7 +159,6 @@ impl EventBroadcaster {
                 "task_id": task_id,
                 "item_id": item_id,
                 "item_name": item_name,
-                "mismatch_count": mismatch_count,
                 "message": format!("Sync needs confirmation for {item_name}: {detail}"),
             }),
         );

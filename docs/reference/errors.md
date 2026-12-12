@@ -26,7 +26,9 @@ When `detect_exceptions` identifies issues, the preview response includes an `ex
 | `LicenseTypeChange` | LICENSE file type changed (Warning or Critical severity) |
 | `SourceUnavailable` | Source repository is unreachable |
 
-If exceptions exist, the preview task completes with exception details, pushed via the `task_completed` SSE event. The user can review them and decide whether to proceed with execution.
+If exceptions exist, the preview task settles as `awaiting_confirmation` (the exception summary is stored on its `error_message`/`error_category`) instead of `success`, and the details are pushed via the `task_completed` SSE event. The user can review them and decide whether to proceed with execution.
+
+`MassDeletion` is the safety red line beyond the preview: any full sync — scheduled, manual execute or retry — that would apply a mass deletion is parked as `awaiting_confirmation` with `error_category: "mass_deletion"` (nothing is applied, an error-level notification reports the counts) and only a run explicitly confirmed with `force` (`POST /api/sync/execute` with `force: true`) applies it.
 
 ## 409 Conflict Scenarios
 

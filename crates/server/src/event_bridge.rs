@@ -2,8 +2,8 @@ use crate::event_broadcaster::EventBroadcaster;
 use repoharbor_core::models::Settings;
 use repoharbor_core::repository::{GitRepoRepository, SyncItemRepository};
 use repoharbor_core::task_manager::{
-    TaskEvent, TaskManager, TASK_STATUS_AWAITING_CONFIRMATION, TASK_STATUS_CANCELLED,
-    TASK_STATUS_INTERRUPTED, TASK_STATUS_PARTIAL,
+    TaskEvent, TaskManager, ERROR_CATEGORY_MASS_DELETION, TASK_STATUS_AWAITING_CONFIRMATION,
+    TASK_STATUS_CANCELLED, TASK_STATUS_INTERRUPTED, TASK_STATUS_PARTIAL,
 };
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, RwLock};
@@ -161,6 +161,23 @@ struct SettledTask<'a> {
     mismatch_count: usize,
 }
 
+/// Detail line of a `sync_awaiting` notification: the parked reason when the
+/// task carries one (a preview parked on its exceptions, U4b), otherwise the
+/// checksum-conflict phrasing a release conflict parks with (T9).
+fn awaiting_detail(task: &SettledTask<'_>) -> String {
+    if let Some(error) = task.error {
+        return error.to_string();
+    }
+    if task.mismatch_count > 0 {
+        format!(
+            "{} file(s) differ from the checksum manifest",
+            task.mismatch_count
+        )
+    } else {
+        "a checksum conflict is waiting for a decision".to_string()
+    }
+}
+
 /// Events for one settled task, sent the moment it settles. The success or
 /// failure of a task tracked by a dock batch is reported by the batch
 /// summary instead; a `standalone` task has no batch, so it is reported
@@ -213,13 +230,27 @@ async fn report_settled_task(
         }
         Outcome::Awaiting => {
             let item_name = item_namer.item_name(task.item_id).await;
-            event_broadcaster.broadcast_sync_awaiting(
-                task.dock_id,
-                task.task_id,
-                task.item_id,
-                &item_name,
-                task.mismatch_count,
-            );
+            // U4b: a mass-deletion guard park is a safety stop, not a
+            // checksum decision point. Report it through the error-level
+            // `sync_failed` channel so it lands in the notification center
+            // and raises the unread-failure banner (FB-38) instead of a
+            // transient toast: the item paused itself and needs a decision.
+            if task.category == Some(ERROR_CATEGORY_MASS_DELETION) {
+                event_broadcaster.broadcast_sync_failed(
+                    task.dock_id,
+                    task.item_id,
+                    &item_name,
+                    task.error.unwrap_or("mass deletion detected"),
+                );
+            } else {
+                event_broadcaster.broadcast_sync_awaiting(
+                    task.dock_id,
+                    task.task_id,
+                    task.item_id,
+                    &item_name,
+                    &awaiting_detail(task),
+                );
+            }
         }
         Outcome::Partial => {
             let item_name = item_namer.item_name(task.item_id).await;
@@ -1118,10 +1149,74 @@ mod tests {
         let awaiting = &events[1];
         assert_eq!(awaiting.data["item_id"], "item-1");
         assert_eq!(awaiting.data["task_id"], "task-1");
-        assert_eq!(awaiting.data["mismatch_count"], 2);
         let message = awaiting.data["message"].as_str().unwrap();
         assert!(message.starts_with("Sync needs confirmation for octocat/hello-world (main)"));
         assert!(message.contains("2 file(s)"), "message: {message}");
+        bridge.stop().await;
+    }
+
+    /// U4b: a sync parked by the mass-deletion guard is a safety stop — it
+    /// must be an error-level `sync_failed` notification (so it persists and
+    /// raises the unread-failure banner), not a completed or warning event.
+    #[tokio::test]
+    async fn test_event_bridge_mass_deletion_park_is_reported_as_error() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            with_category(
+                with_error(
+                    completed_event("task-1", "item-1", TASK_STATUS_AWAITING_CONFIRMATION),
+                    "mass deletion warning: 8 of 8 pending changes (100%) are deletions, \
+                     sync paused awaiting confirmation",
+                ),
+                ERROR_CATEGORY_MASS_DELETION,
+            ),
+        ]);
+        let events = bridge.drain().await;
+
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_failed"],
+            "a mass-deletion park is a safety stop, not a completion or a mere warning"
+        );
+        let failed = &events[1];
+        assert_eq!(failed.data["item_id"], "item-1");
+        assert_eq!(failed.data["item_name"], "octocat/hello-world (main)");
+        let message = failed.data["message"].as_str().unwrap();
+        assert!(message.starts_with("Sync failed for octocat/hello-world (main)"));
+        assert!(
+            message.contains("mass deletion warning"),
+            "message: {message}"
+        );
+        assert!(message.contains("8 of 8"), "message: {message}");
+        bridge.stop().await;
+    }
+
+    /// U4b: a preview parked on its exceptions reports the parked reason in
+    /// the `sync_awaiting` notification instead of a fake completion.
+    #[tokio::test]
+    async fn test_event_bridge_parked_preview_reports_the_exception_detail() {
+        let mut bridge = BridgeHarness::start().await;
+        bridge.push(&[
+            started_event("task-1", "item-1"),
+            with_error(
+                completed_event("task-1", "item-1", TASK_STATUS_AWAITING_CONFIRMATION),
+                "license type changed from MIT to GPL (LICENSE)",
+            ),
+        ]);
+        let events = bridge.drain().await;
+
+        assert_eq!(
+            BridgeHarness::types(&events),
+            ["sync_started", "sync_awaiting"],
+            "a preview parked on exceptions must not broadcast sync_completed"
+        );
+        let awaiting = &events[1];
+        let message = awaiting.data["message"].as_str().unwrap();
+        assert!(
+            message.contains("license type changed from MIT to GPL"),
+            "message: {message}"
+        );
         bridge.stop().await;
     }
 

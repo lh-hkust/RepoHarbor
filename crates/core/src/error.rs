@@ -1,6 +1,11 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+/// Error category recorded on a task parked by the mass-deletion guard, and
+/// on preview tasks parked with a `MassDeletion` exception (U4b). Mirrors the
+/// `checksum_mismatch` category the conflict-state tasks already filter on.
+pub const ERROR_CATEGORY_MASS_DELETION: &str = "mass_deletion";
+
 #[derive(Debug, thiserror::Error)]
 pub enum SyncError {
     #[error("network error: {0}")]
@@ -17,6 +22,12 @@ pub enum SyncError {
     DiskSpace { required: String, available: String },
     #[error("sync timeout after {minutes} minutes")]
     Timeout { minutes: u64 },
+    /// The mass-deletion guard refused to apply a sync whose pending changes
+    /// are dominated by deletions (U4b). Not retryable: the worker parks the
+    /// task as `awaiting_confirmation` instead of failing it, and only an
+    /// explicitly confirmed run applies the deletion.
+    #[error("{message}")]
+    MassDeletion { message: String },
     #[error(transparent)]
     Other(#[from] anyhow::Error),
 }
@@ -93,6 +104,7 @@ impl SyncError {
             Self::ApiRateLimit { .. } => "api_rate_limit",
             Self::DiskSpace { .. } => "disk_space",
             Self::Timeout { .. } => "timeout",
+            Self::MassDeletion { .. } => ERROR_CATEGORY_MASS_DELETION,
             Self::Other(_) => "unknown",
         }
     }
@@ -136,6 +148,10 @@ impl SyncError {
             },
             Self::GitError(_) => Self::GitError(msg.to_string()),
             Self::Timeout { minutes } => Self::Timeout { minutes: *minutes },
+            // The guard's message is built, never classified from stderr.
+            Self::MassDeletion { .. } => Self::MassDeletion {
+                message: msg.to_string(),
+            },
             Self::Other(_) => Self::Other(anyhow::anyhow!("{}", msg)),
         }
     }
@@ -229,6 +245,26 @@ mod tests {
     fn test_timeout_category() {
         let err = SyncError::Timeout { minutes: 30 };
         assert_eq!(err.category(), "timeout");
+    }
+
+    #[test]
+    fn test_mass_deletion_category() {
+        let err = SyncError::MassDeletion {
+            message: "mass deletion warning: 8 of 8 pending changes".to_string(),
+        };
+        assert_eq!(err.category(), ERROR_CATEGORY_MASS_DELETION);
+        assert_eq!(err.category(), "mass_deletion");
+    }
+
+    #[test]
+    fn test_mass_deletion_display_is_the_message() {
+        let err = SyncError::MassDeletion {
+            message: "mass deletion warning: 8 of 8 pending changes (100%)".to_string(),
+        };
+        assert_eq!(
+            err.to_string(),
+            "mass deletion warning: 8 of 8 pending changes (100%)"
+        );
     }
 
     #[test]

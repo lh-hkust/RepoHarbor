@@ -54,6 +54,11 @@ pub async fn preview(
 #[derive(Deserialize)]
 pub struct ExecuteRequest {
     pub preview_id: Uuid,
+    /// U4b: apply a detected mass deletion instead of parking the sync as
+    /// `awaiting_confirmation`. The guard stays armed unless the client
+    /// explicitly confirms with `force = true`.
+    #[serde(default)]
+    pub force: bool,
 }
 
 #[derive(Deserialize)]
@@ -101,7 +106,7 @@ pub async fn execute(
     };
     let result = state
         .task_manager
-        .submit(cached.item_id.clone(), TaskSource::Manual)
+        .submit_with_force(cached.item_id.clone(), TaskSource::Manual, req.force)
         .await;
     let task_id = result.map_err(|e| match e {
         TaskError::AlreadyRunning(_) => ApiError::Conflict("sync_in_progress".to_string()),

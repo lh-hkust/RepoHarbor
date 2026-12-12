@@ -59,6 +59,11 @@ impl IntoResponse for ApiError {
                     SyncError::ApiRateLimit { .. } => StatusCode::TOO_MANY_REQUESTS,
                     SyncError::DiskSpace { .. } => StatusCode::INSUFFICIENT_STORAGE,
                     SyncError::Timeout { .. } => StatusCode::GATEWAY_TIMEOUT,
+                    // U4b: the guard parks the task instead of failing it, so
+                    // this only surfaces if a caller ever surfaces the error
+                    // synchronously — the refusal is a decision-point
+                    // conflict, not a transport failure.
+                    SyncError::MassDeletion { .. } => StatusCode::CONFLICT,
                     SyncError::Other(_) => StatusCode::INTERNAL_SERVER_ERROR,
                 };
                 let category = match &e {
@@ -69,6 +74,7 @@ impl IntoResponse for ApiError {
                     SyncError::ApiRateLimit { .. } => "rate_limit",
                     SyncError::DiskSpace { .. } => "quota",
                     SyncError::Timeout { .. } => "timeout",
+                    SyncError::MassDeletion { .. } => "conflict",
                     SyncError::Other(_) => "server",
                 };
                 let error = match &e {

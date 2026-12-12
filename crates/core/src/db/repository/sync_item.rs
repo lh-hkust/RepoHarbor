@@ -469,6 +469,13 @@ impl SyncItemRepository for SyncItemRepo {
             active.last_commit = Set(commit.map(|c| c.to_string()));
         } else if status == "failed" {
             active.last_commit = Set(None);
+        } else if status == "awaiting_confirmation" {
+            // U4b (mass-deletion guard): the run reached a decision point
+            // instead of finishing. Record the attempt time so the scheduler
+            // backs off one interval (the release flow gets the same throttle
+            // from its success mark) while `last_status` stays honest:
+            // nothing synced.
+            active.last_synced_at = Set(Some(now));
         }
 
         if let Some(size) = storage_size {

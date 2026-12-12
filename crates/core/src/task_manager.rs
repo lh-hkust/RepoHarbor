@@ -49,6 +49,11 @@ pub const TASK_STATUS_PARTIAL: &str = "partial";
 /// conflict reason is visible and filterable in task history.
 pub const ERROR_CATEGORY_CHECKSUM_MISMATCH: &str = "checksum_mismatch";
 
+// U4b: the mass-deletion guard category lives next to `SyncError` (it is the
+// variant's own `category()`), re-exported here so consumers import task
+// categories from one place.
+pub use crate::error::ERROR_CATEGORY_MASS_DELETION;
+
 /// Error category recorded on a task whose worker panicked (ER-23).
 pub const ERROR_CATEGORY_PANIC: &str = "panic";
 
@@ -230,6 +235,64 @@ pub async fn resolve_awaiting_tasks(
         resolved.push(task);
     }
     Ok(resolved)
+}
+
+/// Record the mass-deletion detail the guard parks a sync with (U4b): the
+/// counts and the ratio, plus the state the item is left in. Kept in one
+/// place so the task row, the terminal event and the notification all tell
+/// the same story.
+fn mass_deletion_message(deleted_count: usize, total_count: usize, ratio: f64) -> String {
+    format!(
+        "mass deletion warning: {deleted_count} of {total_count} pending changes ({:.0}%) \
+         are deletions, sync paused awaiting confirmation",
+        ratio * 100.0
+    )
+}
+
+/// One-line summary of a preview exception, used when a preview task is
+/// parked on the exceptions it detected (U4b).
+fn exception_summary(exception: &crate::error::SyncException) -> String {
+    match exception {
+        crate::error::SyncException::MassDeletion {
+            deleted_count,
+            total_count,
+            ratio,
+            ..
+        } => mass_deletion_message(*deleted_count, *total_count, *ratio),
+        crate::error::SyncException::LicenseTypeChange {
+            old_type,
+            new_type,
+            file,
+            ..
+        } => format!("license type changed from {old_type} to {new_type} ({file})"),
+        crate::error::SyncException::SourceUnavailable { category, message } => {
+            format!("source unavailable ({category}): {message}")
+        }
+        crate::error::SyncException::SettingsParse { field, message } => {
+            format!("settings parse error in {field}: {message}")
+        }
+    }
+}
+
+/// Summarize the exceptions a preview detected, for the `error_message`
+/// recorded on the parked preview task (U4b).
+fn preview_exceptions_message(exceptions: &[crate::error::SyncException]) -> String {
+    let details: Vec<String> = exceptions.iter().map(exception_summary).collect();
+    details.join("; ")
+}
+
+/// Stable `error_category` tag of a preview parked on exceptions (U4b): the
+/// first exception decides, so a preview that also detected a mass deletion
+/// is filterable under the guard's category. Only called for non-empty
+/// exception lists.
+fn preview_exception_category(exceptions: &[crate::error::SyncException]) -> &'static str {
+    match exceptions.first() {
+        Some(crate::error::SyncException::MassDeletion { .. }) => ERROR_CATEGORY_MASS_DELETION,
+        Some(crate::error::SyncException::LicenseTypeChange { .. }) => "license_type_change",
+        Some(crate::error::SyncException::SourceUnavailable { .. }) => "source_unavailable",
+        Some(crate::error::SyncException::SettingsParse { .. }) => "settings_parse",
+        None => "unknown",
+    }
 }
 
 /// Runtime of a persisted task row: from its start to its stored finish.
@@ -460,6 +523,20 @@ impl From<TaskError> for crate::error::DbError {
 #[async_trait]
 pub trait TaskManager: Send + Sync {
     async fn submit(&self, item_id: String, source: TaskSource) -> Result<String, TaskError>;
+    /// Submit a full sync that is allowed to apply a detected mass deletion
+    /// (U4b). `force = true` is the confirmation channel for a sync the guard
+    /// parked as `awaiting_confirmation`: only such a run bypasses the
+    /// mass-deletion check. The default implementation keeps the guard armed
+    /// (force ignored), so existing implementations and test doubles inherit
+    /// the safe behavior.
+    async fn submit_with_force(
+        &self,
+        item_id: String,
+        source: TaskSource,
+        _force: bool,
+    ) -> Result<String, TaskError> {
+        self.submit(item_id, source).await
+    }
     async fn submit_preview(
         &self,
         item_id: String,
@@ -506,7 +583,11 @@ pub struct RunningTaskInfo {
 
 #[derive(Clone)]
 enum WorkerKind {
-    Sync,
+    /// Full sync. `force` carries the mass-deletion confirmation (U4b): a
+    /// forced run applies a detected mass deletion, any other run is parked.
+    Sync {
+        force: bool,
+    },
     Preview,
     ReleasePreview,
     Release {
@@ -518,7 +599,7 @@ enum WorkerKind {
 impl WorkerKind {
     fn semaphore_kind(&self) -> SemaphoreKind {
         match self {
-            WorkerKind::Sync | WorkerKind::Preview => SemaphoreKind::Git,
+            WorkerKind::Sync { .. } | WorkerKind::Preview => SemaphoreKind::Git,
             WorkerKind::ReleasePreview | WorkerKind::Release { .. } => SemaphoreKind::Release,
         }
     }
@@ -671,6 +752,24 @@ impl InMemoryTaskManager {
             item_id = %task.sync_item_id,
             "task_manager: cancelled awaiting confirmation task"
         );
+        // U4b: dismissing a mass-deletion decision point also clears the
+        // item's parked `awaiting_confirmation` mark — the guard state must
+        // not outlive the decision the user just made. Checksum conflicts
+        // never park the item, so they keep the previous behavior.
+        if task.error_category.as_deref() == Some(ERROR_CATEGORY_MASS_DELETION) {
+            let item_db: &dyn SyncItemRepository = &*self.item_repo;
+            if let Err(e) = item_db
+                .update_status(&task.sync_item_id, "cancelled", None, None)
+                .await
+            {
+                tracing::warn!(
+                    error = %e,
+                    task_id = %task_id,
+                    item_id = %task.sync_item_id,
+                    "task_manager: failed to clear item awaiting status after cancel"
+                );
+            }
+        }
         // Sent after the row is updated, so a refresh triggered by the event
         // finds the task already cancelled.
         let _ = self.progress_tx.send(parked_task_event(
@@ -804,8 +903,10 @@ impl InMemoryTaskManager {
                 task_id: tid.clone(),
             };
             match &worker_kind {
-                WorkerKind::Sync => {
-                    tm_ref.run_sync_worker(tid, item_id, cancel_token).await;
+                WorkerKind::Sync { force } => {
+                    tm_ref
+                        .run_sync_worker(tid, item_id, cancel_token, *force)
+                        .await;
                 }
                 WorkerKind::Preview => {
                     tm_ref.run_preview_worker(tid, item_id, cancel_token).await;
@@ -852,7 +953,18 @@ impl InMemoryTaskManager {
 #[async_trait]
 impl TaskManager for InMemoryTaskManager {
     async fn submit(&self, item_id: String, source: TaskSource) -> Result<String, TaskError> {
-        self.submit_task(item_id, source, WorkerKind::Sync).await
+        self.submit_task(item_id, source, WorkerKind::Sync { force: false })
+            .await
+    }
+
+    async fn submit_with_force(
+        &self,
+        item_id: String,
+        source: TaskSource,
+        force: bool,
+    ) -> Result<String, TaskError> {
+        self.submit_task(item_id, source, WorkerKind::Sync { force })
+            .await
     }
 
     async fn submit_preview(
@@ -1207,6 +1319,67 @@ impl InMemoryTaskManagerRef {
         });
     }
 
+    /// Settle a sync the mass-deletion guard stopped (U4b). Nothing was
+    /// applied, so this is neither a success nor a failure: the task parks as
+    /// `awaiting_confirmation` — the same decision-point state checksum
+    /// conflicts park on (T9), cancellable through the same API — with the
+    /// guard's reason on the row. The item records the decision point and the
+    /// attempt time, so the scheduler backs off one interval instead of
+    /// re-parking the guard every tick.
+    #[tracing::instrument(skip(self), fields(task_id = %task_id, item_id = %item_id))]
+    async fn handle_mass_deletion_park(
+        &self,
+        task_id: &str,
+        item_id: &str,
+        dock_id: &str,
+        message: &str,
+        duration: u64,
+    ) {
+        let task_db: &dyn SyncTaskRepository = &*self.task_repo;
+        let item_db: &dyn SyncItemRepository = &*self.item_repo;
+        let finished_at = chrono::Utc::now().to_rfc3339();
+        if let Err(e) = task_db
+            .update_task_status(
+                task_id,
+                TASK_STATUS_AWAITING_CONFIRMATION,
+                Some(&finished_at),
+                None,
+                None,
+                None,
+                Some(message),
+                Some(ERROR_CATEGORY_MASS_DELETION),
+                None,
+            )
+            .await
+        {
+            tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status after mass-deletion guard");
+        }
+        if let Err(e) = item_db
+            .update_status(item_id, TASK_STATUS_AWAITING_CONFIRMATION, None, None)
+            .await
+        {
+            tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to mark item awaiting confirmation after mass-deletion guard");
+        }
+        if let Err(e) = item_db.update_current_state(item_id, "idle").await {
+            tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after mass-deletion guard");
+        }
+        let _ = self.progress_tx.send(TaskEvent::TaskCompleted {
+            task_id: task_id.to_string(),
+            dock_id: dock_id.to_string(),
+            item_id: item_id.to_string(),
+            status: TASK_STATUS_AWAITING_CONFIRMATION.to_string(),
+            duration_secs: duration,
+            files_added: None,
+            files_modified: None,
+            files_deleted: None,
+            error: Some(message.to_string()),
+            category: Some(ERROR_CATEGORY_MASS_DELETION.to_string()),
+            preview_id: None,
+            preview: None,
+            checksum_mismatches: None,
+        });
+    }
+
     async fn handle_failed_result(
         &self,
         task_id: &str,
@@ -1392,6 +1565,7 @@ impl InMemoryTaskManagerRef {
         task_id: String,
         item_id: String,
         cancel_token: CancellationToken,
+        force: bool,
     ) {
         let dock_id = self
             .running
@@ -1414,7 +1588,7 @@ impl InMemoryTaskManagerRef {
                 &task_id,
                 &cancel_token,
                 max_retries,
-                || self.execute_sync_phases(&task_id, &item_id, &cancel_token),
+                || self.execute_sync_phases(&task_id, &item_id, &cancel_token, force),
             )
             .await;
         let is_cancelled = cancel_token.is_cancelled();
@@ -1445,6 +1619,31 @@ impl InMemoryTaskManagerRef {
                 {
                     tracing::warn!(error = %e, task_id = %task_id, "task_manager: failed to update task status after git sync");
                 }
+                // U4b: a full sync that completes resolves the item's parked
+                // decision points — mass-deletion guards and exception
+                // previews. The run either applied a confirmed deletion or
+                // finished without the anomaly, so the open decision is
+                // settled, the same way a decision-bearing release run
+                // settles checksum conflicts (T9).
+                let resolution = ConflictResolution {
+                    status: "success",
+                    error_message: None,
+                    error_category: None,
+                };
+                match resolve_awaiting_tasks(task_db, &item_id, &resolution).await {
+                    Ok(resolved) if !resolved.is_empty() => {
+                        tracing::info!(
+                            task_id = %task_id,
+                            item_id = %item_id,
+                            count = resolved.len(),
+                            "task_manager: resolved awaiting tasks after sync"
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        tracing::warn!(error = %e, task_id = %task_id, item_id = %item_id, "task_manager: failed to resolve awaiting tasks after sync");
+                    }
+                }
                 if let Err(e) = item_db.update_current_state(&item_id, "idle").await {
                     tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to set item state to idle after git sync");
                 }
@@ -1463,6 +1662,21 @@ impl InMemoryTaskManagerRef {
                     preview: None,
                     checksum_mismatches: None,
                 });
+            }
+            // The guard outranks a concurrent cancel: the decision point it
+            // parks is what the user must act on next, and a parked task is
+            // cancellable through the same API as any awaiting task.
+            Err(e) if matches!(e, crate::error::SyncError::MassDeletion { .. }) => {
+                let message = e.to_string();
+                tracing::warn!(
+                    task_id = %task_id,
+                    item_id = %item_id,
+                    duration_secs = duration,
+                    error = %message,
+                    "task_manager: sync parked by mass-deletion guard"
+                );
+                self.handle_mass_deletion_park(&task_id, &item_id, &dock_id, &message, duration)
+                    .await;
             }
             Err(_) if is_cancelled => {
                 tracing::info!(task_id = %task_id, item_id = %item_id, duration_secs = duration, "task_manager: sync cancelled");
@@ -1553,6 +1767,7 @@ impl InMemoryTaskManagerRef {
         task_id: &str,
         item_id: &str,
         cancel_token: &CancellationToken,
+        force: bool,
     ) -> Result<SyncResult, crate::error::SyncError> {
         let item_db: &dyn SyncItemRepository = &*self.item_repo;
         let item = item_db
@@ -1876,6 +2091,44 @@ impl InMemoryTaskManagerRef {
             total: total_changes,
         });
 
+        // Mass-deletion guard (U4b): every path that applies changes directly
+        // — a scheduled sync, a manual execute, a retry — must honor the same
+        // safety line the preview flow surfaces as exceptions, otherwise a
+        // paused-looking item is silently wiped by the next timer tick. Only
+        // `MassDeletion` is a red line here: other exception kinds stay
+        // advisory, exactly as before. A run confirmed with `force` applies
+        // the deletion; every other run is parked by the worker.
+        if !force && changes.iter().any(|c| matches!(c.kind, ChangeKind::Delete)) {
+            let changes_for_guard = changes.clone();
+            let source_dir_guard = source_dir.clone();
+            let dest_dir_guard = dest_dir.clone();
+            let exceptions = tokio::task::spawn_blocking(move || {
+                crate::sync::detect_exceptions(
+                    &changes_for_guard,
+                    &source_dir_guard,
+                    &dest_dir_guard,
+                )
+            })
+            .await
+            .map_err(|e| {
+                tracing::warn!(task_id = %task_id, item_id = %item_id, error = %e, "task_manager: spawn_blocking failed during mass-deletion guard");
+                crate::error::SyncError::Other(anyhow::anyhow!("spawn_blocking: {}", e))
+            })?;
+            if let Some(crate::error::SyncException::MassDeletion {
+                deleted_count,
+                total_count,
+                ratio,
+                ..
+            }) = exceptions
+                .iter()
+                .find(|e| matches!(e, crate::error::SyncException::MassDeletion { .. }))
+            {
+                return Err(crate::error::SyncError::MassDeletion {
+                    message: mass_deletion_message(*deleted_count, *total_count, *ratio),
+                });
+            }
+        }
+
         // Disk space check — apply phase
         let dest_dir_clone = dest_dir.clone();
         let dest_usage =
@@ -2029,16 +2282,32 @@ impl InMemoryTaskManagerRef {
                 );
                 let task_db: &dyn SyncTaskRepository = &*self.task_repo;
                 let item_db: &dyn SyncItemRepository = &*self.item_repo;
+                // U4b false-success fix: a preview that detected exceptions is
+                // a decision point, not a success. Park it as
+                // `awaiting_confirmation` with the exception summary — the
+                // same state checksum conflicts park on (T9) — so the task
+                // history and the notification tell the truth instead of
+                // recording success and broadcasting a completion. A clean
+                // preview still records success.
+                let (status, error_message, error_category) = if exceptions.is_empty() {
+                    ("success", None, None)
+                } else {
+                    (
+                        TASK_STATUS_AWAITING_CONFIRMATION,
+                        Some(preview_exceptions_message(exceptions)),
+                        Some(preview_exception_category(exceptions)),
+                    )
+                };
                 if let Err(e) = task_db
                     .update_task_status(
                         &task_id,
-                        "success",
+                        status,
                         Some(&finished_at.to_rfc3339()),
                         None,
                         None,
                         None,
-                        None,
-                        None,
+                        error_message.as_deref(),
+                        error_category,
                         None,
                     )
                     .await
@@ -2052,13 +2321,16 @@ impl InMemoryTaskManagerRef {
                     task_id: task_id.clone(),
                     dock_id: dock_id.clone(),
                     item_id: item_id.clone(),
-                    status: "success".to_string(),
+                    status: status.to_string(),
                     duration_secs: duration,
                     files_added: None,
                     files_modified: None,
                     files_deleted: None,
-                    error: None,
-                    category: None,
+                    // The parked reason rides on the event so the bridge can
+                    // build an honest notification; subscribers that drive
+                    // the confirm flow keep reading `preview`/`preview_id`.
+                    error: error_message.clone(),
+                    category: error_category.map(str::to_string),
                     preview_id: Some(preview_id.clone()),
                     preview: Some(preview_json.clone()),
                     checksum_mismatches: None,
