@@ -6,6 +6,7 @@ import type { TaskTerminalSink } from './useTaskSubscription';
 import { useProgress } from '../context/ProgressContext';
 import { useTaskSubscription, cancelPollSlotWait } from './useTaskSubscription';
 import { triageDragMove409 } from './useDockDrop';
+import { formatSyncException, getSyncItemFallbackName } from '../utils/syncExceptions';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
 
@@ -134,6 +135,10 @@ export function useSyncItemOperations({
     itemId: string;
     previewId: string;
     changes: PreviewChange[];
+    /** U4a: preview-detected exceptions parked with the preview so the confirm dialog can render them. */
+    exceptions?: SyncException[];
+    /** U4a: attribution label (source path/branch) shown in the confirm dialog. */
+    itemName?: string;
   } | null>(null);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
   const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
@@ -150,24 +155,9 @@ export function useSyncItemOperations({
     return () => document.removeEventListener('mousedown', handler);
   }, [showMoveMenu]);
 
+  /** U4a: delegates to the shared formatter so MassDeletion counts render everywhere. */
   const getExceptionMessage = useCallback((exception: SyncException): string => {
-    const kind = exception.kind;
-    let typeLabel: string;
-    switch (kind) {
-      case 'MassDeletion':
-        typeLabel = t('exceptionMassDeletion');
-        break;
-      case 'LicenseTypeChange':
-        typeLabel = t('exceptionLicenseTypeChange');
-        break;
-      case 'SourceUnavailable':
-        typeLabel = t('exceptionSourceUnavailable');
-        break;
-      default:
-        typeLabel = kind;
-    }
-    const desc = (typeof exception.description === 'string' ? exception.description : '') || (typeof exception.message === 'string' ? exception.message : '') || '';
-    return desc ? `${typeLabel}: ${desc}` : typeLabel;
+    return formatSyncException(exception, t);
   }, [t]);
 
   const handleSync = useCallback(async (item: SyncItem, onTerminal?: SyncTerminalSink, options?: HandleSyncOptions) => {
@@ -311,9 +301,31 @@ export function useSyncItemOperations({
           const exceptions = preview?.exceptions;
           if (exceptions && Array.isArray(exceptions) && exceptions.length > 0) {
             const exceptionDetails = exceptions.map(ex => getExceptionMessage(ex)).join('; ');
+            if (!options?.autoExecute && event.preview_id) {
+              // U4a: single-row manual syncs hand exceptions to the same
+              // IN-08 confirm dialog as a normal preview — the user decides
+              // whether the flagged changes are applied instead of losing
+              // the preview (and its preview_id) behind an anonymous toast.
+              clearSyncPhase(item.id);
+              updateSyncItemState(item.id, 'idle');
+              setSourceConfirm({
+                itemId: item.id,
+                previewId: event.preview_id,
+                changes: preview?.changes ?? [],
+                exceptions,
+                itemName: getSyncItemFallbackName(item),
+              });
+              settle({ ok: true, deferred: true });
+              onToast({ message: t('sourceSyncExceptionToast').replace('{count}', String(exceptions.length)), type: 'info' });
+              return;
+            }
+            // IN-08: batch flows keep the batch progress dialog as the single
+            // confirmation surface — settle failed, with the item attribution
+            // and counts baked into the reason so no failure is anonymous.
+            const attributed = `${getSyncItemFallbackName(item)}: ${exceptionDetails}`;
             clearSyncPhase(item.id);
-            onToast({ message: `${t('syncExceptionsDetected').replace('{count}', String(exceptions.length))} — ${exceptionDetails}`, type: 'error' });
-            settle({ ok: false, error: exceptionDetails });
+            onToast({ message: `${t('syncExceptionsDetected').replace('{count}', String(exceptions.length))} — ${attributed}`, type: 'error' });
+            settle({ ok: false, error: attributed });
             await refreshAll();
             return;
           }
@@ -331,6 +343,7 @@ export function useSyncItemOperations({
                   itemId: item.id,
                   previewId: event.preview_id,
                   changes: preview?.changes ?? [],
+                  itemName: getSyncItemFallbackName(item),
                 });
                 settle({ ok: true, deferred: true });
               }

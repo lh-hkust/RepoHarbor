@@ -1,0 +1,57 @@
+import type { SyncException, SyncItem } from '../domain';
+import type { TranslationKey } from '../i18n';
+
+type Translate = (key: TranslationKey) => string;
+
+/**
+ * U4a: the single formatting point for preview-detected sync exceptions,
+ * shared by the single-row confirm dialog, the batch failure reasons and
+ * their toasts. The MassDeletion variant renders its counts so the warning
+ * is actionable (how much is about to be deleted) instead of a bare type
+ * label the user cannot act on.
+ */
+export function formatSyncException(exception: SyncException, t: Translate): string {
+  const desc = (typeof exception.description === 'string' ? exception.description : '') || (typeof exception.message === 'string' ? exception.message : '') || '';
+  let typeLabel: string;
+  switch (exception.kind) {
+    case 'MassDeletion':
+      typeLabel = t('exceptionMassDeletion');
+      break;
+    case 'LicenseTypeChange':
+      typeLabel = t('exceptionLicenseTypeChange');
+      break;
+    case 'SourceUnavailable':
+      typeLabel = t('exceptionSourceUnavailable');
+      break;
+    default:
+      typeLabel = exception.kind;
+  }
+  if (exception.kind === 'MassDeletion') {
+    const deleted = typeof exception.deleted_count === 'number' ? exception.deleted_count : null;
+    const total = typeof exception.total_count === 'number' ? exception.total_count : null;
+    const ratio = typeof exception.ratio === 'number' ? exception.ratio : null;
+    if (deleted !== null && total !== null) {
+      const percent = ratio !== null ? `${Math.round(ratio * 100)}%` : '';
+      const detail = t('exceptionMassDeletionDetail')
+        .replace('{deleted}', String(deleted))
+        .replace('{total}', String(total))
+        .replace('{percent}', percent);
+      return `${typeLabel}: ${detail}`;
+    }
+  }
+  return desc ? `${typeLabel}: ${desc}` : typeLabel;
+}
+
+/**
+ * U4a: attribution label for exception reasons and the source confirm
+ * dialog when no repository lookup is in scope (this hook only holds the
+ * item). Mirrors the per-view getSyncItemName shape: source items keep
+ * their branch context, everything falls back to the item id so a failure
+ * is never anonymous.
+ */
+export function getSyncItemFallbackName(item: SyncItem): string {
+  const branch = item.item_type === 'source' ? item.branch : '';
+  const tail = item.source_path ? item.source_path.split(/[\\/]/).filter(Boolean).pop() ?? '' : '';
+  if (branch && tail) return `${tail} (${branch})`;
+  return branch || tail || item.id;
+}

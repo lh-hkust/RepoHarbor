@@ -1209,6 +1209,8 @@ selectedRepoIds={selectedRepoIds}
       {ops.sourceConfirm && (
         <SourceSyncConfirmModal
           changes={ops.sourceConfirm.changes}
+          exceptions={ops.sourceConfirm.exceptions}
+          itemName={ops.sourceConfirm.itemName}
           onConfirm={ops.handleSourceConfirmExecute}
           onCancel={ops.handleSourceConfirmCancel}
         />

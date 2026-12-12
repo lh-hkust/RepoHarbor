@@ -4,6 +4,8 @@ import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
 import DialogActions from '@mui/material/DialogActions';
 import {
+  Alert,
+  AlertTitle,
   Box,
   Button,
   Chip,
@@ -19,20 +21,32 @@ import AddCircleOutline from '@mui/icons-material/AddCircleOutline';
 import ChangeCircle from '@mui/icons-material/ChangeCircle';
 import DeleteOutline from '@mui/icons-material/DeleteOutline';
 import { useConfig } from '../context/ConfigContext';
-import type { PreviewChange } from '../domain';
+import type { PreviewChange, SyncException } from '../domain';
+import { formatSyncException } from '../utils/syncExceptions';
 
 /**
  * IN-08: source sync confirmation dialog. Mirrors the release flow
  * (ReleaseSyncPreviewModal): after the preview task completes, the user sees
  * the detected changes and must explicitly execute or cancel — source sync
  * no longer auto-applies changes the user never saw.
+ *
+ * U4a: preview-detected exceptions (mass deletion warnings etc.) render as a
+ * warning block with their counts and item attribution, so the user can make
+ * an informed decision instead of losing the preview behind an anonymous
+ * "sync aborted" toast.
  */
 export function SourceSyncConfirmModal({
   changes,
+  exceptions,
+  itemName,
   onConfirm,
   onCancel,
 }: {
   changes: PreviewChange[];
+  /** Preview-detected exceptions rendered as a warning block before the changes. */
+  exceptions?: SyncException[];
+  /** Attribution label (source path/branch) for the previewed item. */
+  itemName?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -52,9 +66,28 @@ export function SourceSyncConfirmModal({
     <Dialog open={true} onClose={onCancel} maxWidth="sm" fullWidth>
       <DialogTitle>{t('sourceSyncConfirmTitle')}</DialogTitle>
       <DialogContent>
+        {itemName && (
+          <Typography variant="subtitle2" sx={{ mb: 1 }}>
+            {itemName}
+          </Typography>
+        )}
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
           {t('sourceSyncConfirmHint')}
         </Typography>
+
+        {exceptions && exceptions.length > 0 && (
+          <Alert severity="warning" sx={{ mb: 3 }}>
+            <AlertTitle>{t('exceptionsDetected')}</AlertTitle>
+            {exceptions.map((exception, i) => (
+              <Typography key={i} variant="body2" sx={{ wordBreak: 'break-word' }}>
+                {formatSyncException(exception, t)}
+              </Typography>
+            ))}
+            <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+              {t('sourceSyncExceptionsRisk')}
+            </Typography>
+          </Alert>
+        )}
 
         {changes.length === 0 && (
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>

@@ -242,7 +242,6 @@ export type TaskPhase = 'clone' | 'compare' | 'download' | 'apply';
 export interface TaskPreview {
   changes?: PreviewChange[];
   total_changes?: number;
-  mass_deletion_detected?: boolean;
   exceptions?: SyncException[];
 }
 
