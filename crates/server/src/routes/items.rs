@@ -535,7 +535,11 @@ pub async fn move_item(
     };
     let new_path = paths::resolve_dest_path(&new_dock, &repo, &new_item);
 
-    if new_path.exists() && !body.overwrite.unwrap_or(false) {
+    // Config-only moves (move_files=false) never place files on disk, so an
+    // occupied target path is a legitimate re-point to pre-staged files and
+    // must not triage as path_exists. Only file-placing moves require
+    // explicit overwrite consent for an occupied target.
+    if new_path.exists() && body.move_files && !body.overwrite.unwrap_or(false) {
         return Err(ApiError::ConflictCode {
             code: "path_exists",
             message: format!("Target path already exists: {}", new_path.display()),

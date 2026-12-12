@@ -689,10 +689,12 @@ describe('useDockDrop: 409 triage by error code (ER-24)', () => {
     await act(async () => { await result.current.handleDragEnd(dropOn('dock-1')); });
 
     // The three-way file choice cannot fix a dock that needs recovery: no
-    // dialog, an honest error and a direct link to the dock page.
+    // dialog, an honest error and a direct link to the dock page. The toast
+    // is the pre-drop check's copy with the target dock's name (V5): one
+    // wording for migration_failed across the whole drag flow.
     expect(result.current.conflictMoveData).toBeNull();
     expect(toasts).toEqual([{
-      message: translations.en.dockDropMigrationFailedToast,
+      message: translations.en.dockDropBlockedToast.replace('{dockName}', 'Alpha'),
       type: 'error',
       action: { label: translations.en.dockDropRecoverAction, route: '/docks/dock-1' },
     }]);

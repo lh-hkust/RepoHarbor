@@ -5,8 +5,9 @@ import { api, ApiRequestError } from '../api';
 import { MockEventSource } from '../__mocks__/MockEventSource';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import type { SyncTerminalOutcome } from '../hooks/useSyncItemOperations';
-import type { ReleaseSyncPreview, SyncItem } from '../domain';
+import type { DockListItem, ReleaseSyncPreview, SyncItem } from '../domain';
 import type { TranslationKey } from '../i18n';
+import { translations } from '../i18n';
 
 /**
  * FB-29 regression harness: the real useSyncItemOperations hook (with its
@@ -91,13 +92,13 @@ function makeItem(id: string, item_type: 'source' | 'release'): SyncItem {
 
 type OpsParams = Parameters<typeof useSyncItemOperations>[0];
 
-function makeParams(): OpsParams {
+function makeParams(docks: DockListItem[] = []): OpsParams {
   return {
     refreshFn: vi.fn().mockResolvedValue(undefined),
     onToast: vi.fn(),
     updateSyncItemState: vi.fn(),
     t,
-    docks: [],
+    docks,
     registerActiveTask: vi.fn(),
     unregisterActiveTask: vi.fn(),
     onOperationProgress: () => () => {},
@@ -368,19 +369,29 @@ describe('useSyncItemOperations row-menu move 409 triage (ER-24)', () => {
     });
   });
 
-  it('links a migration_failed 409 on the menu path to the dock page', async () => {
+  it('links a migration_failed 409 on the menu path to the dock page with the dock name', async () => {
     vi.mocked(api.moveSyncItem).mockRejectedValue(
       new ApiRequestError('conflict message', 'conflict', 409, 'migration_failed'),
     );
-    const { result, params } = mountHook();
+    // Real English copy and a named target dock, so the toast is asserted
+    // with the dock name the menu path looks up from `docks`: the same
+    // wording the pre-drop check and the drag TOCTOU triage use (V5).
+    const params = makeParams([{
+      id: 'dock-2', name: 'Gamma', root_path: '/data/gamma', naming_strategy: 'mirror',
+      default_proxy: null, default_sync_frequency: null, scheduler_enabled: true,
+      created_at: '2026-01-01T00:00:00Z', total_size: 0,
+    }]);
+    params.t = (key: TranslationKey) => translations.en[key];
+    const rendered = renderHook(() => useSyncItemOperations(params), { wrapper: ProgressProvider });
+    const { result } = rendered;
 
     await armMove(result);
     await act(async () => { await result.current.handleMoveItem('item-s1'); });
 
     expect(params.onToast).toHaveBeenCalledWith({
-      message: 'dockDropMigrationFailedToast',
+      message: translations.en.dockDropBlockedToast.replace('{dockName}', 'Gamma'),
       type: 'error',
-      action: { label: 'dockDropRecoverAction', route: '/docks/dock-2' },
+      action: { label: translations.en.dockDropRecoverAction, route: '/docks/dock-2' },
     });
   });
 

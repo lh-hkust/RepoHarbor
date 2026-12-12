@@ -96,22 +96,26 @@ export type DragMoveTriage =
  * A dock that needs recovery, a running sync or a cross-dock path overlap is
  * a dead end for that dialog and triages into its own honest toast instead,
  * so the user is never offered a three-way file choice that cannot succeed.
+ *
+ * `dockId`/`dockName` name the move's target dock: the recovery toast uses
+ * them for the same copy, action and route as the T18 pre-drop check.
  */
 export function triageDragMove409(
   err: unknown,
   dockId: string,
+  dockName: string,
   t: (key: TranslationKey) => string,
 ): DragMoveTriage | null {
   if (!(err instanceof ApiRequestError) || err.errorCategory !== 'conflict') return null;
   switch (err.errorCode) {
     case 'migration_failed':
       // The dock needs recovery first: link straight to its dock page, where
-      // recovery lives. Same label as the T18 pre-drop check, so one failure
-      // mode reads one way everywhere in the drag flow.
+      // recovery lives. Same copy, action and route as the T18 pre-drop
+      // check, so one failure mode reads one way everywhere in the drag flow.
       return {
         kind: 'toast',
         toast: {
-          message: t('dockDropMigrationFailedToast'),
+          message: t('dockDropBlockedToast').replace('{dockName}', dockName),
           type: 'error',
           action: { label: t('dockDropRecoverAction'), route: `/docks/${dockId}` },
         },
@@ -345,7 +349,7 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
       // ER-24: a 409 is only a file conflict when its error_code says so; a
       // dock needing recovery, a running sync or a cross-dock overlap gets
       // its own honest toast instead of the three-way file choice.
-      const triaged = triageDragMove409(err, dockId, t);
+      const triaged = triageDragMove409(err, dockId, dockName, t);
       if (triaged?.kind === 'file-conflict'
           && await openConflictDialogFor(repoId, dockId, dockName, seq)) {
         return;
@@ -474,7 +478,7 @@ export function useDockDrop({ docks, refresh, t }: DockDropDeps) {
       setDropModeData(null);
       // ER-24: the same 409 triage as a direct drop — only a real file
       // conflict opens the dialog; the other codes keep their own toasts.
-      const triaged = triageDragMove409(err, dockId, t);
+      const triaged = triageDragMove409(err, dockId, dockName, t);
       if (triaged?.kind === 'file-conflict'
           && await openConflictDialogFor(repoId, dockId, dockName, dropSeq.current)) {
         return;

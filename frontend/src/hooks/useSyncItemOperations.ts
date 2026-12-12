@@ -54,6 +54,7 @@ export function useSyncItemOperations({
   onToast,
   updateSyncItemState,
   t,
+  docks,
   registerActiveTask,
   unregisterActiveTask,
   onOperationProgress,
@@ -517,14 +518,15 @@ export function useSyncItemOperations({
       // own honest toast instead of a generic move failure. A real file
       // conflict has no dialog on this path: the generic toast carries the
       // server's message.
-      const triaged = triageDragMove409(e, targetDockId, t);
+      const targetDockName = docks.find(d => d.id === targetDockId)?.name ?? targetDockId;
+      const triaged = triageDragMove409(e, targetDockId, targetDockName, t);
       if (triaged?.kind === 'toast') {
         onToast(triaged.toast);
         return;
       }
       onToast(toastError(t, e, 'moveFailed'));
     }
-  }, [targetDockId, moveMode, refreshFn, onToast, t, onOperationProgress, onOperationCompleted]);
+  }, [targetDockId, moveMode, docks, refreshFn, onToast, t, onOperationProgress, onOperationCompleted]);
 
   const handleEditSyncItem = useCallback((item: SyncItem) => {
     setEditSyncItem(item);

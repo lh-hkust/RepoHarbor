@@ -473,7 +473,7 @@ async fn test_move_running_item_returns_sync_running_code() {
 }
 
 #[tokio::test]
-async fn test_move_existing_target_path_returns_path_exists_code() {
+async fn test_move_files_existing_target_path_returns_path_exists_code() {
     let state = common::setup_test_state().await;
     let old_root = tempfile::tempdir().unwrap();
     let new_root = tempfile::tempdir().unwrap();
@@ -510,7 +510,8 @@ async fn test_move_existing_target_path_returns_path_exists_code() {
     std::fs::create_dir_all(&new_path).unwrap();
     std::fs::write(new_path.join("marker.txt"), "stale").unwrap();
 
-    // Without overwrite the move must keep refusing an existing target.
+    // Without overwrite a file-placing move (move_files=true) must keep
+    // refusing an existing target; config-only re-points are exempt.
     let (status, body) = post_move(
         &state,
         &item.id,
@@ -526,6 +527,84 @@ async fn test_move_existing_target_path_returns_path_exists_code() {
     assert!(
         body["error"].as_str().unwrap().contains("already exists"),
         "the message keeps the human-readable path context"
+    );
+}
+
+#[tokio::test]
+async fn test_move_config_only_to_occupied_target_path_succeeds() {
+    let state = common::setup_test_state().await;
+    let old_root = tempfile::tempdir().unwrap();
+    let new_root = tempfile::tempdir().unwrap();
+    let old_root_path = old_root.path().to_str().unwrap().to_string();
+    let new_root_path = new_root.path().to_str().unwrap().to_string();
+    let dock_a = state
+        .dock_repo
+        .create("dock-a", &old_root_path, "{owner}/{repo}/{type}/{branch}")
+        .await
+        .unwrap();
+    let dock_b = state
+        .dock_repo
+        .create("dock-b", &new_root_path, "{owner}/{repo}/{type}/{branch}")
+        .await
+        .unwrap();
+    let repo = state
+        .git_repo
+        .create("https://github.com/test/test.git", &[])
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_a.id, &repo.id)
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock_b.id, &repo.id)
+        .await
+        .unwrap();
+    let item = create_branch_item(&state, &dock_a.id, &repo.id).await;
+
+    let old_path = item_dir(&old_root_path);
+    std::fs::create_dir_all(&old_path).unwrap();
+    std::fs::write(old_path.join("file.txt"), "source-content").unwrap();
+
+    // The target path is already occupied by pre-staged files. A config-only
+    // move (move_files=false) never touches the filesystem, so re-pointing
+    // the item must be accepted without overwrite consent.
+    let new_path = item_dir(&new_root_path);
+    std::fs::create_dir_all(&new_path).unwrap();
+    std::fs::write(new_path.join("file.txt"), "pre-staged-content").unwrap();
+
+    let (status, body) = post_move(
+        &state,
+        &item.id,
+        serde_json::json!({"target_dock_id": dock_b.id, "move_files": false}),
+    )
+    .await;
+    assert_eq!(status, StatusCode::ACCEPTED);
+    assert_eq!(body["status"].as_str().unwrap(), "accepted");
+
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    loop {
+        let current = state.sync_item_repo.get(&item.id).await.unwrap().unwrap();
+        if current.dock_id == dock_b.id {
+            break;
+        }
+        assert!(
+            std::time::Instant::now() < deadline,
+            "move task did not move the item to the target dock in time"
+        );
+        tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+    }
+
+    assert_eq!(
+        std::fs::read_to_string(new_path.join("file.txt")).unwrap(),
+        "pre-staged-content",
+        "config-only move must leave pre-staged target files untouched"
+    );
+    assert!(
+        old_path.join("file.txt").exists(),
+        "config-only move must leave the source tree in place"
     );
 }
 
