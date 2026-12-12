@@ -207,6 +207,49 @@ export function useSyncItemOperations({
       }, settlePolling);
     };
 
+    /**
+     * FB-29: batch (autoExecute) release flows execute a finished preview
+     * right away — the single release-preview modal slot is only correct for
+     * one hand-over at a time, so routing N concurrent previews through it
+     * silently dropped all but the last one.
+     */
+    const executeReleasePreview = async (previewId: string) => {
+      setSyncPhase(item.id, 'execute');
+      try {
+        const execResult = await api.syncReleases(item.id, undefined, previewId);
+        setActiveTask(item.id, execResult.task_id);
+        registerActiveTask(item.id, execResult.task_id);
+        subscribeToTask(execResult.task_id, async (execEvent) => {
+          if (execEvent.checksum_mismatches && execEvent.checksum_mismatches.length > 0) {
+            // V4: park the conflict for the existing checksum dialog and
+            // settle the batch entry as a retryable failure with the honest
+            // reason instead of a silent fake success.
+            setChecksumMismatches(execEvent.checksum_mismatches);
+            setPendingMismatchItemId(item.id);
+            setPendingMismatchTaskId(execResult.task_id);
+            settle({ ok: false, error: t('statusAwaitingConfirmation') });
+            clearSyncPhase(item.id);
+            await refreshAll();
+            return;
+          }
+          clearSyncPhase(item.id);
+          await refreshAll();
+          if (execEvent.error) {
+            onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
+            settle({ ok: false, error: execEvent.error });
+          } else {
+            onToast({ message: t('syncCompleted'), type: 'success' });
+            settle({ ok: true });
+          }
+        }, settlePolling);
+      } catch (e) {
+        clearSyncPhase(item.id);
+        onToast(toastError(t, e, 'syncFailed'));
+        settle({ ok: false, error: e instanceof Error ? e.message : String(e) });
+        await refreshAll();
+      }
+    };
+
     try {
       if (item.item_type === 'release') {
         onToast({ message: t('previewStarted'), type: 'info' });
@@ -225,10 +268,14 @@ export function useSyncItemOperations({
           }
           const preview = event.preview as ReleaseSyncPreview | undefined;
           if (preview && event.preview_id) {
-            setReleasePreview(preview);
-            setReleasePreviewId(event.preview_id);
-            setReleasePreviewItemId(item.id);
-            settle({ ok: true, deferred: true });
+            if (options?.autoExecute) {
+              await executeReleasePreview(event.preview_id);
+            } else {
+              setReleasePreview(preview);
+              setReleasePreviewId(event.preview_id);
+              setReleasePreviewItemId(item.id);
+              settle({ ok: true, deferred: true });
+            }
           } else {
             clearSyncPhase(item.id);
             await refreshAll();
