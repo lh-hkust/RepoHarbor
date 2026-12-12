@@ -1712,6 +1712,12 @@ export const translations = {
     dropModeDialogTitle: 'Choose how to move these sync items',
     dropModeDialogHint: '{count} sync item(s) will migrate to {dockName}. Items with a local path can also move their local directory — choose how this migration should handle them.',
     dropMoveCancelled: 'Migration cancelled: nothing was moved.',
+    // T14 (Wave D-B): global remove-from-dock proposal dialog (/repositories)
+    removeFromDockDialogTitle: 'Remove Repositories from Docks',
+    removeFromDockWarning: 'Removing deletes all sync items of the repository under that dock (local files are kept); an entry with a running sync task fails and can be retried.',
+    removeFromDockNoDockHint: 'Not associated with any dock',
+    removeFromDockUnresolvable: 'dock name not unique or unknown',
+    removeFromDockSummaryTitle: 'Impact by dock',
   },
 
   zh: {
@@ -3422,6 +3428,12 @@ export const translations = {
     dropModeDialogTitle: '选择这些同步项的迁移方式',
     dropModeDialogHint: '{count} 个同步项将迁往 {dockName}。带本地路径的项可以连同本地目录一起移动——请选择本次迁移的处理方式。',
     dropMoveCancelled: '已取消迁移：未移动任何内容。',
+    // T14（Wave D-B）：全局仓库页批量移出渡口提案对话框
+    removeFromDockDialogTitle: '将仓库移出渡口',
+    removeFromDockWarning: '移出将删除该渡口下此仓库的全部同步项（本地文件保留）；有同步任务运行中时该项将失败并可重试。',
+    removeFromDockNoDockHint: '未关联渡口',
+    removeFromDockUnresolvable: '渡口名不唯一或不存在',
+    removeFromDockSummaryTitle: '按渡口汇总',
   },
 } as const;
 

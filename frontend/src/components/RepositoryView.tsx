@@ -14,6 +14,7 @@ import { BatchAddReposModal } from './BatchAddReposModal';
 import { BatchToolbar } from './BatchToolbar';
 import { BatchDeleteConfirmModal, type BatchDeleteResult } from './BatchDeleteConfirmModal';
 import { BatchProgressDialog } from './BatchProgressDialog';
+import { RemoveFromDockDialog, type RemoveFromDockEntry } from './RemoveFromDockDialog';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
@@ -117,6 +118,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   // Selection previously dead-ended with no actions at all.
   const { batchProgress, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
   const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
+  // T14 (Wave D-B): repositories proposed for removal from their docks.
+  const [removeFromDockRepos, setRemoveFromDockRepos] = useState<RepositoryListItem[]>([]);
 
   // T17 (FB-21 兜底): repositories is a startup-fetched cache in
   // ConfigContext; refetch on mount so stale rows self-heal whenever the
@@ -492,6 +495,29 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }
   }, [refreshReposAndItems, onToast, t]);
 
+  // T14 (Wave D-B): the global page has no dock context, so batch
+  // remove-from-dock goes through a proposal dialog. Repositories can
+  // belong to several docks; only the (repo, dock) pairs the user checks
+  // there are executed.
+  const handleBatchRemoveFromDocks = useCallback(() => {
+    setRemoveFromDockRepos(selectedRepoObjs);
+    setSelectedRepoIds([]);
+  }, [selectedRepoObjs]);
+
+  const handleRemoveFromDockConfirm = useCallback((entries: RemoveFromDockEntry[]) => {
+    setRemoveFromDockRepos([]);
+    if (entries.length === 0) return;
+    const batchEntries = entries.map(({ repoId, repoName, dockId, dockName }) => ({
+      id: `${repoId}:${dockId}`,
+      name: `${repoName} @ ${dockName}`,
+      run: () => api.removeRepoFromDock(dockId, repoId).then(() => undefined),
+    }));
+    return runBatch(t('batchRemoveFromDock'), batchEntries, {
+      refresh: refreshReposAndItems,
+      successKey: 'removeFromDockSuccess',
+    });
+  }, [runBatch, refreshReposAndItems, t]);
+
   const selectedRepoObj = repositories.find(r => r.id === selectedRepo);
 
   const handleCloseDrawer = () => {
@@ -583,8 +609,9 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         }}
       />
       <Box sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative', flex: 1 }}>
-        {/* T4.5 (US-15): selection finally leads somewhere. Remove-from-dock
-            needs a dock context, so it stays on the dock detail page. */}
+        {/* T4.5/T14 (US-15): selection finally leads somewhere. Remove-from-dock
+            has no dock context on this page, so it opens the dock picker
+            dialog (a repository may belong to several docks). */}
         {selectedRepoIds.length > 0 && (
           <BatchToolbar
             selectedCount={selectedRepoIds.length}
@@ -593,6 +620,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             onSyncRepos={handleBatchSyncRepos}
             onPauseRepos={handleBatchPauseRepos}
             onResumeRepos={handleBatchResumeRepos}
+            onRemoveFromDock={handleBatchRemoveFromDocks}
             onDeleteRepos={handleBatchDeleteRepos}
           />
         )}
@@ -1071,6 +1099,15 @@ selectedRepoIds={selectedRepoIds}
           onClose={() => setBatchDeleteRepos([])}
           repos={batchDeleteRepos}
           onConfirm={handleBatchDeleteReposConfirm}
+        />
+      )}
+      {removeFromDockRepos.length > 0 && (
+        <RemoveFromDockDialog
+          open={removeFromDockRepos.length > 0}
+          onClose={() => setRemoveFromDockRepos([])}
+          repos={removeFromDockRepos}
+          docks={docks}
+          onConfirm={handleRemoveFromDockConfirm}
         />
       )}
       <BatchProgressDialog
