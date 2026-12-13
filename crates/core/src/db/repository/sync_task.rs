@@ -578,6 +578,24 @@ impl SyncTaskRepository for SyncTaskRepo {
         Ok(rows.into_iter().map(entity_to_sync_task).collect())
     }
 
+    async fn find_mass_deletion_parked_item_ids(&self) -> Result<Vec<String>, DbError> {
+        // The parked set is tiny (the scheduler keeps it from growing), so
+        // fetching the rows and deduplicating in Rust is cheap; the result is
+        // the distinct sync_item_id set the scheduler skips.
+        let rows = sync_task::Entity::find()
+            .filter(
+                sync_task::Column::Status
+                    .eq(crate::task_manager::TASK_STATUS_AWAITING_CONFIRMATION),
+            )
+            .filter(sync_task::Column::ErrorCategory.eq(crate::error::ERROR_CATEGORY_MASS_DELETION))
+            .all(&self.db)
+            .await?;
+        let mut ids: Vec<String> = rows.into_iter().map(|m| m.sync_item_id).collect();
+        ids.sort();
+        ids.dedup();
+        Ok(ids)
+    }
+
     async fn delete_by_item(&self, item_id: &str) -> Result<u64, DbError> {
         let result = sync_task::Entity::delete_many()
             .filter(sync_task::Column::SyncItemId.eq(item_id))

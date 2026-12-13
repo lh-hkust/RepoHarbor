@@ -10,16 +10,19 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
-use repoharbor_core::models::NewSyncItem;
+use repoharbor_core::models::{NewSyncItem, NewSyncTask};
 use repoharbor_core::paths::resolve_dest_path;
 use repoharbor_core::scheduler::should_sync_now;
 use repoharbor_core::task_manager::{
-    TaskEvent, TaskSource, ERROR_CATEGORY_MASS_DELETION, TASK_STATUS_AWAITING_CONFIRMATION,
+    TaskEvent, TaskSource, ERROR_CATEGORY_CHECKSUM_MISMATCH, ERROR_CATEGORY_MASS_DELETION,
+    TASK_STATUS_AWAITING_CONFIRMATION,
 };
 use repoharbor_server::event_bridge::{run_event_bridge, DbItemNamer};
 use repoharbor_server::event_broadcaster::SystemEvent;
 use repoharbor_server::routes;
+use repoharbor_server::scheduler_loop::scheduler_tick;
 use repoharbor_server::state::AppState;
+use sea_orm::ConnectionTrait;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::sync::{Arc, Mutex};
@@ -70,6 +73,13 @@ fn commit_all(source: &Path, message: &str) {
 }
 
 async fn fixture(file_count: usize) -> GuardFixture {
+    fixture_with_mirror(file_count, true).await
+}
+
+/// Build the guard fixture with an explicit `mirror` flag. Mirror mode is
+/// the destructive path — deletions propagate to the dock — so it is what
+/// the guard must protect; non-mirror items never delete on apply.
+async fn fixture_with_mirror(file_count: usize, mirror: bool) -> GuardFixture {
     let state = common::setup_test_state().await;
 
     let source_dir = tempfile::tempdir().unwrap();
@@ -104,9 +114,7 @@ async fn fixture(file_count: usize) -> GuardFixture {
             item_type: "repo".to_string(),
             branch: String::new(),
             source_path: "content".to_string(),
-            // Mirror mode is the destructive path: deletions propagate to
-            // the dock. That is exactly what the guard must protect.
-            mirror: true,
+            mirror,
             proxy: None,
             exclude_patterns: vec![],
             release_filter: None,
@@ -165,6 +173,72 @@ fn mass_delete(fx: &GuardFixture, count: usize) {
         std::fs::remove_file(fx.source.join("content").join(format!("file{i}.txt"))).unwrap();
     }
     commit_all(&fx.source, "mass delete");
+}
+
+/// Restore the files a `mass_delete` removed, so the source matches the
+/// destination again and the next sync carries no deletion at all.
+fn restore_deleted(fx: &GuardFixture, count: usize) {
+    for i in 0..count {
+        std::fs::write(
+            fx.source.join("content").join(format!("file{i}.txt")),
+            format!("content {i}"),
+        )
+        .unwrap();
+    }
+    commit_all(&fx.source, "restore deleted files");
+}
+
+/// Stage a T9 checksum-conflict decision point on the item: an
+/// `awaiting_confirmation` task row tagged `checksum_mismatch`, the exact
+/// state a release run with unresolved mismatches leaves behind.
+async fn stage_checksum_park(fx: &GuardFixture) -> String {
+    let row = fx
+        .state
+        .sync_task_repo
+        .create(NewSyncTask {
+            sync_item_id: fx.item_id.clone(),
+            dock_id: None,
+            status: TASK_STATUS_AWAITING_CONFIRMATION.to_string(),
+            commit: None,
+            files_added: 0,
+            files_modified: 0,
+            files_deleted: 0,
+            error_message: Some(
+                "checksum conflict: 1 file(s) differ from the manifest; waiting for user decision"
+                    .to_string(),
+            ),
+            error_category: Some(ERROR_CATEGORY_CHECKSUM_MISMATCH.to_string()),
+            source: "manual".to_string(),
+        })
+        .await
+        .unwrap();
+    row.id
+}
+
+/// Rewind the item's `last_synced_at` by `days` (the column's stored format)
+/// so `should_sync_now` considers the item due again — the state a real
+/// parked item reaches once its frequency window elapses.
+async fn age_last_synced(fx: &GuardFixture, days: i64) {
+    let old = (chrono::Utc::now() - chrono::Duration::days(days))
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string();
+    fx.state
+        .db
+        .execute_unprepared(&format!(
+            "UPDATE sync_items SET last_synced_at = '{old}' WHERE id = '{}'",
+            fx.item_id
+        ))
+        .await
+        .unwrap();
+}
+
+/// Rows of the fixture's item, newest first.
+async fn item_task_rows(fx: &GuardFixture) -> Vec<repoharbor_core::models::SyncTask> {
+    fx.state
+        .sync_task_repo
+        .list_by_item(&fx.item_id, 20)
+        .await
+        .unwrap()
 }
 
 async fn wait_for_task_completed(
@@ -762,4 +836,409 @@ async fn cancelling_a_mass_deletion_park_dismisses_the_decision() {
     for i in 0..8 {
         assert!(dest_file(&fx, i).exists(), "cancelling deletes nothing");
     }
+}
+
+/// A preview park never touches the item, so dismissing it must not
+/// overwrite the item's honest `last_status` (the previous sync's outcome).
+/// Only the guard park marks the item `awaiting_confirmation`, and only that
+/// mark is cleared on cancel.
+#[tokio::test]
+async fn cancelling_a_preview_park_keeps_the_item_last_status() {
+    let fx = fixture(10).await;
+    run_sync(&fx, TaskSource::Scheduler, false).await;
+    wait_for_notification(&fx.notifications, "sync_completed", None).await;
+    mass_delete(&fx, 8);
+
+    // An exception preview parks its task but leaves the item untouched.
+    let mut rx = fx.state.task_manager.subscribe();
+    let app = routes::create_router(fx.state.clone());
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/sync/preview")
+                .header("content-type", "application/json")
+                .body(Body::from(
+                    serde_json::json!({ "item_ids": [fx.item_id] }).to_string(),
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let body: serde_json::Value = serde_json::from_slice(
+        &axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap(),
+    )
+    .unwrap();
+    let task_id = body[0]["task_id"].as_str().unwrap().to_string();
+    let event = wait_for_task_completed(&mut rx, &task_id).await;
+    assert_eq!(
+        match &event {
+            TaskEvent::TaskCompleted { status, .. } => status.as_str(),
+            _ => "",
+        },
+        TASK_STATUS_AWAITING_CONFIRMATION,
+        "an exception preview parks its task"
+    );
+    let item = fx
+        .state
+        .sync_item_repo
+        .get(&fx.item_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        item.last_status.as_deref(),
+        Some("success"),
+        "a preview park must leave the item's last_status alone"
+    );
+
+    let cancel = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/tasks/{task_id}/cancel"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cancel.status(), StatusCode::OK);
+
+    let row = fx
+        .state
+        .sync_task_repo
+        .get_by_id(&task_id)
+        .await
+        .unwrap()
+        .expect("preview task row");
+    assert_eq!(
+        row.status, "cancelled",
+        "the preview park itself is dismissed"
+    );
+    let item = fx
+        .state
+        .sync_item_repo
+        .get(&fx.item_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        item.last_status.as_deref(),
+        Some("success"),
+        "cancelling a preview park must not overwrite the item's honest last_status"
+    );
+    for i in 0..8 {
+        assert!(dest_file(&fx, i).exists(), "cancelling deletes nothing");
+    }
+}
+
+/// A successful source sync resolves the item's mass-deletion park but must
+/// not sweep along a checksum-mismatch park parked next to it: that decision
+/// stays open for its own T9 settle path (action or cancel). The T9 release
+/// settle itself keeps resolving every awaiting row of the item.
+#[tokio::test]
+async fn clean_sync_resolves_mass_deletion_park_but_not_checksum_park() {
+    let fx = fixture(10).await;
+    run_sync(&fx, TaskSource::Scheduler, false).await;
+    mass_delete(&fx, 8);
+    let (parked_id, parked) = run_sync(&fx, TaskSource::Scheduler, false).await;
+    assert_eq!(
+        match &parked {
+            TaskEvent::TaskCompleted { status, .. } => status.as_str(),
+            _ => "",
+        },
+        TASK_STATUS_AWAITING_CONFIRMATION
+    );
+    // A checksum decision point parks on the same item (staged exactly as a
+    // T9 release run would leave it).
+    let checksum_id = stage_checksum_park(&fx).await;
+
+    // The upstream restores its files, so the next sync is clean.
+    restore_deleted(&fx, 8);
+    let (clean_id, clean) = run_sync(&fx, TaskSource::Scheduler, false).await;
+    assert_eq!(
+        match &clean {
+            TaskEvent::TaskCompleted { status, .. } => status.as_str(),
+            _ => "",
+        },
+        "success",
+        "the restored source syncs cleanly"
+    );
+
+    // The mass-deletion decision point is settled by the clean run.
+    let mass_row = fx
+        .state
+        .sync_task_repo
+        .get_by_id(&parked_id)
+        .await
+        .unwrap()
+        .expect("mass-deletion park row");
+    assert_eq!(mass_row.status, "success");
+    assert_eq!(mass_row.error_category.as_deref(), None);
+    // The checksum decision point stays open: its settle semantics belong to
+    // the T9 release flow, not to a source sync succeeding next to it.
+    let checksum_row = fx
+        .state
+        .sync_task_repo
+        .get_by_id(&checksum_id)
+        .await
+        .unwrap()
+        .expect("checksum park row");
+    assert_eq!(
+        checksum_row.status, TASK_STATUS_AWAITING_CONFIRMATION,
+        "a checksum park must survive a clean source sync"
+    );
+    assert_eq!(
+        checksum_row.error_category.as_deref(),
+        Some(ERROR_CATEGORY_CHECKSUM_MISMATCH),
+        "the checksum park keeps its reason"
+    );
+    let clean_row = fx
+        .state
+        .sync_task_repo
+        .get_by_id(&clean_id)
+        .await
+        .unwrap()
+        .expect("clean task row");
+    assert_eq!(clean_row.status, "success");
+    let item = fx
+        .state
+        .sync_item_repo
+        .get(&fx.item_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(item.last_status.as_deref(), Some("success"));
+}
+
+/// A non-mirror item never propagates deletions on apply, so the guard must
+/// not interrupt its sync: a big upstream deletion completes normally and
+/// the destination keeps its files, exactly as non-mirror always did.
+#[tokio::test]
+async fn non_mirror_sync_with_mass_deletion_completes_without_parking() {
+    let fx = fixture_with_mirror(10, false).await;
+
+    let (_, first) = run_sync(&fx, TaskSource::Scheduler, false).await;
+    assert_eq!(
+        match &first {
+            TaskEvent::TaskCompleted { status, .. } => status.as_str(),
+            _ => "",
+        },
+        "success"
+    );
+    for i in 0..10 {
+        assert!(dest_file(&fx, i).exists());
+    }
+
+    // The upstream deletes 8 of the 10 files; a non-mirror sync has nothing
+    // to protect, so it must not park.
+    mass_delete(&fx, 8);
+    let (task_id, second) = run_sync(&fx, TaskSource::Scheduler, false).await;
+    let TaskEvent::TaskCompleted {
+        status,
+        error,
+        category,
+        ..
+    } = &second
+    else {
+        panic!("expected a terminal event");
+    };
+    assert_eq!(
+        status, "success",
+        "a non-mirror sync is not interrupted by the guard"
+    );
+    assert!(error.is_none());
+    assert!(category.is_none());
+
+    let row = fx
+        .state
+        .sync_task_repo
+        .get_by_id(&task_id)
+        .await
+        .unwrap()
+        .expect("task row");
+    assert_eq!(row.status, "success");
+    // Non-mirror apply never deletes: the destination keeps every file.
+    for i in 0..10 {
+        assert!(
+            dest_file(&fx, i).exists(),
+            "non-mirror sync must not delete file {i}"
+        );
+    }
+    let item = fx
+        .state
+        .sync_item_repo
+        .get(&fx.item_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(item.last_status.as_deref(), Some("success"));
+    let awaiting = fx
+        .state
+        .sync_task_repo
+        .find_awaiting_by_item(&fx.item_id)
+        .await
+        .unwrap();
+    assert!(
+        awaiting.is_empty(),
+        "no decision point should be parked for a non-mirror item"
+    );
+}
+
+/// An open mass-deletion decision point pauses the item's scheduling: while
+/// it awaits the user, a due item is not re-submitted (no piling-up parked
+/// rows, no repeated failure notification), and scheduling resumes by itself
+/// once the decision is settled.
+#[tokio::test]
+async fn scheduler_pauses_items_with_open_mass_deletion_parks() {
+    let fx = fixture(10).await;
+    let (baseline_id, _) = run_sync(&fx, TaskSource::Scheduler, false).await;
+    wait_for_notification(&fx.notifications, "sync_completed", None).await;
+    mass_delete(&fx, 8);
+    let (parked_id, parked) = run_sync(&fx, TaskSource::Scheduler, false).await;
+    assert_eq!(
+        match &parked {
+            TaskEvent::TaskCompleted { status, .. } => status.as_str(),
+            _ => "",
+        },
+        TASK_STATUS_AWAITING_CONFIRMATION
+    );
+    // The park's own failure notification is the single one the item gets.
+    wait_for_notification(&fx.notifications, "sync_failed", Some("mass deletion")).await;
+    take_notifications(&fx.notifications).await;
+
+    // Make the item due again, so only the open decision can hold it back.
+    age_last_synced(&fx, 3).await;
+    let item = fx
+        .state
+        .sync_item_repo
+        .get(&fx.item_id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(
+        should_sync_now(&item, chrono::Utc::now()),
+        "precondition: the parked item is due"
+    );
+    let parked_ids = fx
+        .state
+        .sync_task_repo
+        .find_mass_deletion_parked_item_ids()
+        .await
+        .unwrap();
+    assert!(parked_ids.contains(&fx.item_id));
+
+    scheduler_tick(&fx.state).await;
+    sleep(Duration::from_millis(300)).await;
+    let rows = item_task_rows(&fx).await;
+    assert_eq!(
+        rows.len(),
+        2,
+        "the scheduler must not submit a new task while the decision is open"
+    );
+    assert!(
+        rows.iter()
+            .all(|r| r.status != "pending" && r.status != "running"),
+        "no task of the item may be in flight"
+    );
+    let queued = take_notifications(&fx.notifications).await;
+    assert!(
+        queued.iter().all(|e| e.event_type != "sync_failed"),
+        "a skipped tick must not repeat the failure notification"
+    );
+
+    // The user dismisses the decision and the upstream restores its files;
+    // the next tick schedules the item again and the sync completes.
+    let app = routes::create_router(fx.state.clone());
+    let cancel = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri(format!("/api/tasks/{parked_id}/cancel"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(cancel.status(), StatusCode::OK);
+    restore_deleted(&fx, 8);
+    age_last_synced(&fx, 3).await;
+
+    let mut rx = fx.state.task_manager.subscribe();
+    scheduler_tick(&fx.state).await;
+    let rows = item_task_rows(&fx).await;
+    let resumed = rows
+        .iter()
+        .find(|r| r.id != baseline_id && r.id != parked_id)
+        .expect("scheduling resumes once the decision is settled");
+    let event = wait_for_task_completed(&mut rx, &resumed.id).await;
+    assert_eq!(
+        match &event {
+            TaskEvent::TaskCompleted { status, .. } => status.as_str(),
+            _ => "",
+        },
+        "success",
+        "the resumed sync completes cleanly"
+    );
+    let awaiting = fx
+        .state
+        .sync_task_repo
+        .find_awaiting_by_item(&fx.item_id)
+        .await
+        .unwrap();
+    assert!(awaiting.is_empty(), "no decision point remains open");
+}
+
+/// A checksum-mismatch park (T9) must not pause scheduling: the item is
+/// still submitted, and its successful run leaves the checksum decision
+/// open for the release flow to settle.
+#[tokio::test]
+async fn scheduler_still_schedules_items_with_checksum_parks() {
+    let fx = fixture(10).await;
+    // Fresh item: last_synced_at is None, so it is due immediately.
+    let checksum_id = stage_checksum_park(&fx).await;
+    let parked_ids = fx
+        .state
+        .sync_task_repo
+        .find_mass_deletion_parked_item_ids()
+        .await
+        .unwrap();
+    assert!(
+        !parked_ids.contains(&fx.item_id),
+        "checksum parks are not part of the scheduling pause"
+    );
+
+    let mut rx = fx.state.task_manager.subscribe();
+    scheduler_tick(&fx.state).await;
+    let rows = item_task_rows(&fx).await;
+    let scheduled = rows
+        .iter()
+        .find(|r| r.id != checksum_id)
+        .expect("the scheduler must submit the checksum-parked item");
+    let event = wait_for_task_completed(&mut rx, &scheduled.id).await;
+    assert_eq!(
+        match &event {
+            TaskEvent::TaskCompleted { status, .. } => status.as_str(),
+            _ => "",
+        },
+        "success"
+    );
+
+    // The checksum decision point survives the scheduled run (T9).
+    let row = fx
+        .state
+        .sync_task_repo
+        .get_by_id(&checksum_id)
+        .await
+        .unwrap()
+        .expect("checksum park row");
+    assert_eq!(row.status, TASK_STATUS_AWAITING_CONFIRMATION);
+    assert_eq!(
+        row.error_category.as_deref(),
+        Some(ERROR_CATEGORY_CHECKSUM_MISMATCH)
+    );
 }

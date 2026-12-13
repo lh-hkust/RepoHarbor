@@ -77,6 +77,26 @@ pub async fn scheduler_tick(state: &AppState) {
             return;
         }
     };
+    // U4b: an item with an open mass-deletion decision point has its
+    // scheduling paused until the user decides — the parked task row stays
+    // the single decision point (a forced sync settles it as confirmed, a
+    // cancel dismisses it, and scheduling then resumes on its own). Without
+    // this gate every tick would re-detect the deletion, park a fresh row,
+    // and send another failure notification; the `last_synced_at` bump the
+    // park performs is only a secondary backstop. Checksum-mismatch parks
+    // (T9) are deliberately absent from this set: they are settled by
+    // release actions, not by re-syncing, and must not block scheduling.
+    let mass_deletion_parked: std::collections::HashSet<String> = match state
+        .sync_task_repo
+        .find_mass_deletion_parked_item_ids()
+        .await
+    {
+        Ok(ids) => ids.into_iter().collect(),
+        Err(e) => {
+            tracing::error!(error = %e, "scheduler: failed to list mass-deletion parked items");
+            return;
+        }
+    };
     let now = chrono::Utc::now();
     let mut git_submitted = 0;
     let mut release_submitted = 0;
@@ -133,6 +153,13 @@ pub async fn scheduler_tick(state: &AppState) {
             continue;
         }
         if state.task_manager.is_item_running(&item.id).await {
+            continue;
+        }
+        if mass_deletion_parked.contains(&item.id) {
+            tracing::debug!(
+                item_id = %item.id,
+                "scheduler: skipping item with open mass-deletion decision"
+            );
             continue;
         }
         let platform = repo_platforms

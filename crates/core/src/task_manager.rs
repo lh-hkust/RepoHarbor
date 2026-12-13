@@ -183,21 +183,38 @@ pub async fn record_release_outcome(
         return Ok(Vec::new());
     }
     let resolution = conflict_resolution(checksum_action, mismatch_count);
-    resolve_awaiting_tasks(task_repo, item_id, &resolution).await
+    // T9 settle path: every awaiting row of the item belongs to this
+    // conflict flow, so nothing is excluded (behavior unchanged).
+    resolve_awaiting_tasks(task_repo, item_id, &resolution, &[]).await
 }
 
 /// Move every outstanding `awaiting_confirmation` task of the item to its
-/// resolved terminal status. Per-task update failures are logged and skipped
-/// so one bad row cannot block the others. Returns the tasks that were
-/// resolved, each carrying the status and the conflict detail written to it.
+/// resolved terminal status, skipping rows whose `error_category` is listed
+/// in `skip_categories` — those decision points belong to another flow and
+/// must stay open for their own settle path (a checksum-mismatch park is
+/// settled by its T9 three-way action or a cancel, never by a clean source
+/// sync succeeding next to it). Per-task update failures are logged and
+/// skipped so one bad row cannot block the others. Returns the tasks that
+/// were resolved, each carrying the status and the conflict detail written
+/// to it.
 pub async fn resolve_awaiting_tasks(
     task_repo: &dyn SyncTaskRepository,
     item_id: &str,
     resolution: &ConflictResolution,
+    skip_categories: &[&str],
 ) -> Result<Vec<SyncTask>, DbError> {
     let awaiting = task_repo.find_awaiting_by_item(item_id).await?;
     let mut resolved = Vec::with_capacity(awaiting.len());
+    let mut skipped = 0usize;
     for mut task in awaiting {
+        if task
+            .error_category
+            .as_deref()
+            .is_some_and(|category| skip_categories.contains(&category))
+        {
+            skipped += 1;
+            continue;
+        }
         let finished_at = task.finished_at.map(|dt| dt.to_rfc3339());
         if let Err(e) = task_repo
             .update_task_status(
@@ -233,6 +250,13 @@ pub async fn resolve_awaiting_tasks(
         task.error_message = resolution.error_message.clone();
         task.error_category = resolution.error_category.map(str::to_string);
         resolved.push(task);
+    }
+    if skipped > 0 {
+        tracing::info!(
+            item_id = %item_id,
+            count = skipped,
+            "task_manager: left awaiting tasks of excluded categories open"
+        );
     }
     Ok(resolved)
 }
@@ -754,19 +778,46 @@ impl InMemoryTaskManager {
         );
         // U4b: dismissing a mass-deletion decision point also clears the
         // item's parked `awaiting_confirmation` mark — the guard state must
-        // not outlive the decision the user just made. Checksum conflicts
+        // not outlive the decision the user just made. Only the guard park
+        // sets that mark: an exception preview parks its task without ever
+        // touching the item, so cancelling one must not overwrite the item's
+        // honest `last_status` (for example a previous success). Clear the
+        // mark only when the item is actually parked; checksum conflicts
         // never park the item, so they keep the previous behavior.
         if task.error_category.as_deref() == Some(ERROR_CATEGORY_MASS_DELETION) {
             let item_db: &dyn SyncItemRepository = &*self.item_repo;
-            if let Err(e) = item_db
-                .update_status(&task.sync_item_id, "cancelled", None, None)
-                .await
-            {
-                tracing::warn!(
-                    error = %e,
+            let item_is_parked = match item_db.get(&task.sync_item_id).await {
+                Ok(Some(item)) => {
+                    item.last_status.as_deref() == Some(TASK_STATUS_AWAITING_CONFIRMATION)
+                }
+                Ok(None) => false,
+                Err(e) => {
+                    tracing::warn!(
+                        error = %e,
+                        task_id = %task_id,
+                        item_id = %task.sync_item_id,
+                        "task_manager: failed to load item before clearing awaiting status"
+                    );
+                    false
+                }
+            };
+            if item_is_parked {
+                if let Err(e) = item_db
+                    .update_status(&task.sync_item_id, TASK_STATUS_CANCELLED, None, None)
+                    .await
+                {
+                    tracing::warn!(
+                        error = %e,
+                        task_id = %task_id,
+                        item_id = %task.sync_item_id,
+                        "task_manager: failed to clear item awaiting status after cancel"
+                    );
+                }
+            } else {
+                tracing::debug!(
                     task_id = %task_id,
                     item_id = %task.sync_item_id,
-                    "task_manager: failed to clear item awaiting status after cancel"
+                    "task_manager: item not parked, keeping last_status after cancel"
                 );
             }
         }
@@ -1624,13 +1675,23 @@ impl InMemoryTaskManagerRef {
                 // previews. The run either applied a confirmed deletion or
                 // finished without the anomaly, so the open decision is
                 // settled, the same way a decision-bearing release run
-                // settles checksum conflicts (T9).
+                // settles checksum conflicts (T9). Checksum-mismatch parks
+                // are excluded: their decision is settled by the T9
+                // three-way action or a cancel, not by a clean source sync
+                // succeeding next to them.
                 let resolution = ConflictResolution {
                     status: "success",
                     error_message: None,
                     error_category: None,
                 };
-                match resolve_awaiting_tasks(task_db, &item_id, &resolution).await {
+                match resolve_awaiting_tasks(
+                    task_db,
+                    &item_id,
+                    &resolution,
+                    &[ERROR_CATEGORY_CHECKSUM_MISMATCH],
+                )
+                .await
+                {
                     Ok(resolved) if !resolved.is_empty() => {
                         tracing::info!(
                             task_id = %task_id,
@@ -2097,8 +2158,12 @@ impl InMemoryTaskManagerRef {
         // paused-looking item is silently wiped by the next timer tick. Only
         // `MassDeletion` is a red line here: other exception kinds stay
         // advisory, exactly as before. A run confirmed with `force` applies
-        // the deletion; every other run is parked by the worker.
-        if !force && changes.iter().any(|c| matches!(c.kind, ChangeKind::Delete)) {
+        // the deletion; every other run is parked by the worker. Mirror-only:
+        // deletions propagate to the dock only in mirror mode (the `apply`
+        // Delete branch is gated on `item.mirror`), so a non-mirror item has
+        // nothing to protect — running the guard there would only interrupt
+        // syncs with false parks.
+        if !force && item.mirror && changes.iter().any(|c| matches!(c.kind, ChangeKind::Delete)) {
             let changes_for_guard = changes.clone();
             let source_dir_guard = source_dir.clone();
             let dest_dir_guard = dest_dir.clone();

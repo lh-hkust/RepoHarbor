@@ -162,6 +162,11 @@ pub trait SyncTaskRepository: Send + Sync {
     /// Outstanding `awaiting_confirmation` tasks of an item — checksum
     /// conflict decision points waiting for the user (T9, ER-06).
     async fn find_awaiting_by_item(&self, item_id: &str) -> Result<Vec<SyncTask>, DbError>;
+    /// Distinct item ids that have an open mass-deletion guard decision
+    /// point: an `awaiting_confirmation` task tagged `mass_deletion` (U4b).
+    /// Checksum-mismatch parks are deliberately not included — T9 keeps
+    /// those items schedulable.
+    async fn find_mass_deletion_parked_item_ids(&self) -> Result<Vec<String>, DbError>;
     async fn delete_by_item(&self, item_id: &str) -> Result<u64, DbError>;
     async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
     async fn count_by_item(&self, item_id: &str) -> Result<i64, DbError>;

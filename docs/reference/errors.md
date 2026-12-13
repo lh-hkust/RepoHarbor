@@ -28,7 +28,7 @@ When `detect_exceptions` identifies issues, the preview response includes an `ex
 
 If exceptions exist, the preview task settles as `awaiting_confirmation` (the exception summary is stored on its `error_message`/`error_category`) instead of `success`, and the details are pushed via the `task_completed` SSE event. The user can review them and decide whether to proceed with execution.
 
-`MassDeletion` is the safety red line beyond the preview: any full sync — scheduled, manual execute or retry — that would apply a mass deletion is parked as `awaiting_confirmation` with `error_category: "mass_deletion"` (nothing is applied, an error-level notification reports the counts) and only a run explicitly confirmed with `force` (`POST /api/sync/execute` with `force: true`) applies it.
+`MassDeletion` is the safety red line beyond the preview: any full sync — scheduled, manual execute or retry — that would apply a mass deletion is parked as `awaiting_confirmation` with `error_category: "mass_deletion"` (nothing is applied, an error-level notification reports the counts) and only a run explicitly confirmed with `force` (`POST /api/sync/execute` with `force: true`) applies it. The guard applies only to mirror items — deletions propagate to the dock only in mirror mode, so non-mirror items are not checked — and while the decision is open the scheduler pauses the item: the first parked row is the single decision point until it is confirmed (`force`) or cancelled.
 
 ## 409 Conflict Scenarios
 
