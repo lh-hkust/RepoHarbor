@@ -1,4 +1,5 @@
 import {
+  Autocomplete,
   Box,
   Button,
   Checkbox,
@@ -22,6 +23,14 @@ import { useConfig } from '../../../context/ConfigContext';
 
 export function SyncContentStep(props: {
   itemType: 'source' | 'release';
+  branch: string;
+  onBranchChange: (v: string) => void;
+  branches: string[];
+  branchLoading: boolean;
+  defaultBranch: string | null;
+  branchError: boolean;
+  branchErrorCategory: string | null;
+  truncated: boolean;
   subdirectory: string;
   onSubdirectoryChange: (v: string) => void;
   sourceExcludeInput: string;
@@ -54,6 +63,14 @@ export function SyncContentStep(props: {
   const { t } = useConfig();
   const {
     itemType,
+    branch,
+    onBranchChange,
+    branches,
+    branchLoading,
+    defaultBranch,
+    branchError,
+    branchErrorCategory,
+    truncated,
     subdirectory,
     onSubdirectoryChange,
     sourceExcludeInput,
@@ -86,6 +103,40 @@ export function SyncContentStep(props: {
   if (itemType === 'source') {
     return (
       <>
+        <Box sx={{ mb: 2 }}>
+          <Autocomplete
+            freeSolo
+            autoSelect
+            aria-label={t('branch')}
+            options={branches}
+            value={branch}
+            onChange={(_, v) => onBranchChange(v || '')}
+            loading={branchLoading}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                label={t('branch')}
+                placeholder={defaultBranch || 'main'}
+                helperText={
+                  branchError
+                    ? branchErrorCategory === 'auth'
+                      ? t('branchErrorAuth')
+                      : branchErrorCategory === 'not_found'
+                        ? t('branchErrorNotFound')
+                        : branchErrorCategory === 'rate_limit'
+                          ? t('branchErrorRateLimit')
+                          : branchErrorCategory === 'network'
+                            ? t('branchErrorNetwork')
+                            : t('branchErrorUnknown')
+                    : truncated
+                      ? t('branchListTruncated')
+                      : undefined
+                }
+              />
+            )}
+          />
+        </Box>
+
         <Box sx={{ mb: 2 }}>
           <FormField label={t('subdirectory')} helpText={t('subdirectoryHint')}>
             <TextField

@@ -223,6 +223,26 @@ describe('AddSyncItemModal', () => {
     expect(screen.getByText('type')).toBeInTheDocument();
   });
 
+  it('previews the resolved storage path under the dock field on the first step', () => {
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    // dock1 naming strategy {owner}/{repo}/{type} with the default repo and
+    // dock selected resolves the primary path up front.
+    expect(screen.getByText(/dockPathPreviewLabel/)).toBeInTheDocument();
+    expect(screen.getByText(/\/repos\/default\/test\/repo\/source/)).toBeInTheDocument();
+  });
+
+  it('shows content descriptions for both sync type options in create mode', () => {
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    expect(screen.getByText(/typeSourceContentHint/)).toBeInTheDocument();
+    expect(screen.getByText(/typeReleaseContentHint/)).toBeInTheDocument();
+  });
+
+  it('hides type content descriptions in edit mode where the type is locked', () => {
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
+    expect(screen.queryByText(/typeSourceContentHint/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/typeReleaseContentHint/)).not.toBeInTheDocument();
+  });
+
   it('renders the same four steps for source and release item types', async () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
@@ -348,13 +368,22 @@ describe('AddSyncItemModal', () => {
     expect(freqDisplay).toBeDefined();
   });
 
+  it('groups the proxy field under a network access label on the execution step', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await navigateToFrequencyStep(user);
+    expect(screen.getByText('networkAccessGroup')).toBeInTheDocument();
+    expect(screen.getByText('proxyField')).toBeInTheDocument();
+  });
+
   it('edit mode loads existing item data', async () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} editItem={mockEditItem} />);
     expect(screen.getByText('editSyncItemTitle')).toBeInTheDocument();
-    expect(screen.getByDisplayValue('develop')).toBeInTheDocument();
-    // Subdirectory moved to the Sync Content step.
+    // Branch and subdirectory live on the Sync Content step.
+    expect(screen.queryByDisplayValue('develop')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    expect(screen.getByDisplayValue('develop')).toBeInTheDocument();
     expect(screen.getByDisplayValue('src/')).toBeInTheDocument();
   });
 
@@ -470,11 +499,24 @@ describe('AddSyncItemModal', () => {
   });
 
   it('loads branches from API on mount', async () => {
+    const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     await waitFor(() => {
       expect(api.listBranches).toHaveBeenCalledWith('repo1');
     });
+    // The branch field lives on the Sync Content step.
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
     expect(screen.getByDisplayValue('main')).toBeInTheDocument();
+  });
+
+  it('renders the branch field beside subdirectory on the sync content step', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    // The Basic Info step holds identity fields only: no branch input there.
+    expect(screen.queryByDisplayValue('main')).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    expect(screen.getByDisplayValue('main')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('src/')).toBeInTheDocument();
   });
 
   it('stepper labels jump directly to completed steps in edit mode', async () => {
@@ -484,7 +526,10 @@ describe('AddSyncItemModal', () => {
     await user.click(screen.getByRole('button', { name: 'stepperNext' }));
     // Jump straight back to the first step via the stepper label.
     await user.click(screen.getByText('stepBasicInfo'));
-    expect(screen.getByDisplayValue('develop')).toBeInTheDocument();
+    // The branch field lives on the Sync Content step, so the first step
+    // shows identity fields only.
+    expect(screen.getByText('selectDock')).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('develop')).not.toBeInTheDocument();
     // In edit mode, jumping forward to any step is allowed.
     await user.click(screen.getByText('stepStorageTarget'));
     expect(screen.getByText('primaryPathLabel')).toBeInTheDocument();

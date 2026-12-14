@@ -83,6 +83,7 @@ export const translations = {
     proxy: 'Proxy',
     proxyField: 'Proxy',
     proxyFieldHint: 'Override the dock default proxy (e.g. http://proxy:8080). Leave empty to use dock default.',
+    networkAccessGroup: 'Network Access',
     mirrorMode: 'Mirror Mode',
     mirrorModeHint: 'Store a full mirror of the repository instead of a shallow copy.',
     localPathOverrideHint: 'Override the local storage path for this sync item.',
@@ -91,6 +92,8 @@ export const translations = {
     frequencyManual: 'Manual (manual sync only)',
     frequencyManualHint: 'Manual: no automatic schedule; sync runs only when triggered.',
     typeSwitchHint: 'Determines what gets synced. The type is fixed after creation.',
+    typeSourceContentHint: 'Syncs all files of the selected branch.',
+    typeReleaseContentHint: 'Syncs release attachments only (no source code).',
     typeLockedHint: 'The type cannot be changed after creation.',
     typeSwitchConfirmTitle: 'Change Sync Type?',
     typeSwitchConfirmMessage: 'Switching the type clears type-specific fields: branch (reset to its default), subdirectory, source exclude rules and mirror mode, release filters (kept versions, platforms, architectures, formats, include/exclude rules and checksum protection). The type cannot be changed after creation.',
@@ -261,7 +264,9 @@ export const translations = {
 
     // Issue 3: Dock selection
     selectDock: 'Select Dock',
-    selectDockHint: 'Choose a dock to associate with this repository',
+    selectDockHint:
+      'Choose a dock to associate with this repository. The storage path is determined by this dock and its naming strategy (previewed in later steps).',
+    dockPathPreviewLabel: 'Storage path preview',
     noDocksAvailable: 'No docks available. Create a dock first in Settings.',
 
     // Issue 5: Add sync item modal
@@ -1889,6 +1894,7 @@ export const translations = {
     proxy: '代理',
     proxyField: '代理',
     proxyFieldHint: '覆盖渡口默认代理（如 http://proxy:8080）。留空则使用渡口默认值。',
+    networkAccessGroup: '网络访问',
     mirrorMode: '镜像模式',
     mirrorModeHint: '存储仓库的完整镜像而非浅拷贝。',
     localPathOverrideHint: '覆盖此同步项的本地存储路径。',
@@ -1897,6 +1903,8 @@ export const translations = {
     frequencyManual: '手动（仅手动同步）',
     frequencyManualHint: '手动：不自动排程，仅在手动触发时同步。',
     typeSwitchHint: '决定同步的内容类型。创建后类型不可更改。',
+    typeSourceContentHint: '同步所选分支的全部文件。',
+    typeReleaseContentHint: '仅同步 Release 附件（不含源码）。',
     typeLockedHint: '类型在创建后不可更改。',
     typeSwitchConfirmTitle: '切换同步类型？',
     typeSwitchConfirmMessage: '切换类型将清空类型相关字段：分支（恢复为默认分支）、子目录、源码排除规则与镜像模式、Release 筛选设置（保留版本数、平台、架构、格式、包含/排除规则与校验和保护）。类型在创建后不可更改。',
@@ -2067,7 +2075,8 @@ export const translations = {
 
     // Issue 3: Dock selection
     selectDock: '选择渡口',
-    selectDockHint: '选择关联到此仓库的渡口',
+    selectDockHint: '选择关联到此仓库的渡口。存储路径由此渡口与命名策略决定（后续步骤有预览）。',
+    dockPathPreviewLabel: '存储路径预览',
     noDocksAvailable: '暂无可用渡口，请先在设置中创建。',
 
     // Issue 5: Add sync item modal

@@ -7,6 +7,7 @@ import {
   MenuItem,
   Select,
   TextField,
+  Typography,
 } from '@mui/material';
 import type { DockListItem, RepositoryListItem } from '../../../domain';
 import { FormField } from '../../shared/FormField';
@@ -22,14 +23,7 @@ export function BasicInfoStep({
   docks,
   dockId,
   onSelectDock,
-  branch,
-  onBranchChange,
-  branches,
-  branchLoading,
-  defaultBranch,
-  branchError,
-  branchErrorCategory,
-  truncated,
+  primaryPath,
 }: {
   repoOptions: RepositoryListItem[];
   selectedRepoId: string | null;
@@ -40,14 +34,7 @@ export function BasicInfoStep({
   docks: DockListItem[];
   dockId: string;
   onSelectDock: (dockId: string) => void;
-  branch: string;
-  onBranchChange: (branch: string) => void;
-  branches: string[];
-  branchLoading: boolean;
-  defaultBranch: string | null;
-  branchError: boolean;
-  branchErrorCategory: string | null;
-  truncated: boolean;
+  primaryPath: string | null;
 }) {
   const { t } = useConfig();
   const selectedRepoObj = repoOptions.find((r) => r.id === selectedRepoId) || null;
@@ -86,6 +73,15 @@ export function BasicInfoStep({
             </Select>
           </FormControl>
         </FormField>
+        {primaryPath && (
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: 'block', mt: 0.5, wordBreak: 'break-all' }}
+          >
+            {t('dockPathPreviewLabel')}: {primaryPath}
+          </Typography>
+        )}
       </Box>
 
       <Box sx={{ mb: 2 }}>
@@ -97,55 +93,27 @@ export function BasicInfoStep({
               </Box>
             </FormControl>
           ) : (
-            <FormControl fullWidth>
-              <Select
-                value={itemType}
-                onChange={(e) => onRequestItemTypeChange(e.target.value as 'source' | 'release')}
-              >
-                <MenuItem value="source">{t('source')}</MenuItem>
-                <MenuItem value="release">{t('releases')}</MenuItem>
-              </Select>
-              <FormHelperText>{t('typeSwitchHint')}</FormHelperText>
-            </FormControl>
+            <>
+              <FormControl fullWidth>
+                <Select
+                  value={itemType}
+                  onChange={(e) => onRequestItemTypeChange(e.target.value as 'source' | 'release')}
+                >
+                  <MenuItem value="source">{t('source')}</MenuItem>
+                  <MenuItem value="release">{t('releases')}</MenuItem>
+                </Select>
+                <FormHelperText>{t('typeSwitchHint')}</FormHelperText>
+              </FormControl>
+              <Typography variant="caption" color="text.secondary">
+                {t('source')}: {t('typeSourceContentHint')}
+              </Typography>
+              <Typography variant="caption" color="text.secondary">
+                {t('releases')}: {t('typeReleaseContentHint')}
+              </Typography>
+            </>
           )}
         </FormField>
       </Box>
-
-      {itemType === 'source' && (
-        <Box sx={{ mb: 2 }}>
-          <Autocomplete
-            freeSolo
-            autoSelect
-            aria-label={t('branch')}
-            options={branches}
-            value={branch}
-            onChange={(_, v) => onBranchChange(v || '')}
-            loading={branchLoading}
-            renderInput={(params) => (
-              <TextField
-                {...params}
-                label={t('branch')}
-                placeholder={defaultBranch || 'main'}
-                helperText={
-                  branchError
-                    ? branchErrorCategory === 'auth'
-                      ? t('branchErrorAuth')
-                      : branchErrorCategory === 'not_found'
-                        ? t('branchErrorNotFound')
-                        : branchErrorCategory === 'rate_limit'
-                          ? t('branchErrorRateLimit')
-                          : branchErrorCategory === 'network'
-                            ? t('branchErrorNetwork')
-                            : t('branchErrorUnknown')
-                    : truncated
-                      ? t('branchListTruncated')
-                      : undefined
-                }
-              />
-            )}
-          />
-        </Box>
-      )}
     </>
   );
 }

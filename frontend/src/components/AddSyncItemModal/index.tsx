@@ -671,6 +671,12 @@ export function AddSyncItemModal({
                   setDockId(v);
                   markDirty();
                 }}
+                primaryPath={primaryPath}
+              />
+            )}
+            {activeStep === 1 && (
+              <SyncContentStep
+                itemType={itemType}
                 branch={branch}
                 onBranchChange={(v) => {
                   setBranch(v);
@@ -682,11 +688,6 @@ export function AddSyncItemModal({
                 branchError={branchError}
                 branchErrorCategory={branchErrorCategory}
                 truncated={truncated}
-              />
-            )}
-            {activeStep === 1 && (
-              <SyncContentStep
-                itemType={itemType}
                 subdirectory={subdirectory}
                 onSubdirectoryChange={(v) => {
                   setSubdirectory(v);

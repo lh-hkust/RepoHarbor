@@ -1,4 +1,12 @@
-import { Box, FormControl, FormHelperText, MenuItem, Select, TextField } from '@mui/material';
+import {
+  Box,
+  FormControl,
+  FormHelperText,
+  MenuItem,
+  Select,
+  TextField,
+  Typography,
+} from '@mui/material';
 import { FormField } from '../../shared/FormField';
 import { useConfig } from '../../../context/ConfigContext';
 import {
@@ -74,17 +82,6 @@ export function ExecutionStep(props: {
       </Box>
 
       <Box sx={{ mb: 2 }}>
-        <FormField label={t('proxyField')} helpText={t('proxyFieldHint')}>
-          <TextField
-            fullWidth
-            placeholder="http://127.0.0.1:7890"
-            value={props.proxy}
-            onChange={(e) => props.onProxyChange(e.target.value)}
-          />
-        </FormField>
-      </Box>
-
-      <Box sx={{ mb: 2 }}>
         <FormField label={t('releaseSyncTimeout')} helpText={t('releaseSyncTimeoutHint')}>
           <TextField
             fullWidth
@@ -93,6 +90,20 @@ export function ExecutionStep(props: {
             placeholder="10"
             value={props.syncTimeoutMinutes}
             onChange={(e) => props.onSyncTimeoutChange(e.target.value)}
+          />
+        </FormField>
+      </Box>
+
+      <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, color: 'text.secondary' }}>
+        {t('networkAccessGroup')}
+      </Typography>
+      <Box sx={{ mb: 2 }}>
+        <FormField label={t('proxyField')} helpText={t('proxyFieldHint')}>
+          <TextField
+            fullWidth
+            placeholder="http://127.0.0.1:7890"
+            value={props.proxy}
+            onChange={(e) => props.onProxyChange(e.target.value)}
           />
         </FormField>
       </Box>
