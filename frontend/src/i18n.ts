@@ -1828,6 +1828,11 @@ export const translations = {
     errorCodePathExists: 'The target path already exists. Enable overwrite or choose another path.',
     errorCodeCrossDock: 'The path overlaps a sync item in another dock. Choose a different path.',
     errorCodeSnapshotInProgress: 'A storage snapshot is being collected. Try again shortly.',
+    errorCodeServerShuttingDown: 'The server is shutting down — try again shortly.',
+    // Recovery action label for the migration_failed code (errorMapping): the
+    // generic path has no dock id, so the action routes to the docks center
+    // instead of the move flow's per-dock deep link (dockDropRecoverAction).
+    errorCodeGoToDocks: 'Open docks',
   },
 
   zh: {
@@ -3652,6 +3657,8 @@ export const translations = {
     errorCodePathExists: '目标路径已存在，请选择覆盖或更换路径。',
     errorCodeCrossDock: '路径与其他渡口下的同步项重叠，请更换路径。',
     errorCodeSnapshotInProgress: '存储快照采集中，请稍后再试。',
+    errorCodeServerShuttingDown: '服务正在关闭，请稍后再试。',
+    errorCodeGoToDocks: '查看渡口',
   },
 } as const;
 

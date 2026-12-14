@@ -51,3 +51,4 @@
 | `cross_dock` | 条目的解析路径与其他渡口的条目重叠 |
 | `path_exists` | 搬文件模式的目标路径已存在且未显式同意 `overwrite` |
 | `snapshot_in_progress` | 已有一次存储快照采集在进行中 |
+| `server_shutting_down` | 服务器正在关机——生命周期操作（暂停/恢复）被拒绝 |

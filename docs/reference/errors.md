@@ -51,3 +51,4 @@ Conflict (409) responses carry a machine-readable `error_code` naming the semant
 | `cross_dock` | The item's resolved path overlaps an item in another dock |
 | `path_exists` | A file-placing move targets an existing path without explicit `overwrite` consent |
 | `snapshot_in_progress` | A storage snapshot collection is already in flight |
+| `server_shutting_down` | The server is shutting down — lifecycle actions (pause/resume) are refused |

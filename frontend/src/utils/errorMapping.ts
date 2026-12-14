@@ -122,6 +122,28 @@ const ERROR_CODE_MESSAGE_KEYS: Record<string, TranslationKey> = {
   path_exists: 'errorCodePathExists',
   cross_dock: 'errorCodeCrossDock',
   snapshot_in_progress: 'errorCodeSnapshotInProgress',
+  server_shutting_down: 'errorCodeServerShuttingDown',
+};
+
+/**
+ * Per-code deviations from the conflict baseline the ten transient guard
+ * codes keep. `migration_failed` is the one exception: it names a terminal
+ * state the user must actively recover from, not a transient wait-it-out
+ * guard, so its generic-path copy aligns with the drag-move flow's triage
+ * (useDockDrop, ER-24) — an error-level toast with a recovery action. The
+ * move flow deep-links the known dock (`/docks/:id`); this generic path has
+ * no dock id, so the action settles for the docks center list page instead.
+ */
+interface ErrorCodeOverride {
+  type: ToastType;
+  action: { labelKey: TranslationKey; route: string };
+}
+
+const ERROR_CODE_OVERRIDES: Record<string, ErrorCodeOverride> = {
+  migration_failed: {
+    type: 'error',
+    action: { labelKey: 'errorCodeGoToDocks', route: '/docks' },
+  },
 };
 
 interface NormalizedErrorInput {
@@ -241,16 +263,20 @@ export function mapApiError(t: TranslateFn, error: unknown): ErrorMapping {
   // A known conflict `error_code` is more precise than any category
   // classification: it maps straight to its own friendly copy while the raw
   // backend text rides along as `detail` (the same two-tier presentation the
-  // category path uses). All ten codes are recoverable-state guards on 409
-  // responses, so the toast type follows the conflict precedent (warning).
+  // category path uses). Ten of the eleven codes are transient recoverable-state
+  // guards on 409 responses, so their toast type follows the conflict
+  // precedent (warning) with no action; `migration_failed` is the terminal
+  // exception and takes its override above (error level + recovery action).
   const codeKey = input.errorCode !== undefined ? ERROR_CODE_MESSAGE_KEYS[input.errorCode] : undefined;
   if (codeKey !== undefined) {
+    const override = input.errorCode !== undefined ? ERROR_CODE_OVERRIDES[input.errorCode] : undefined;
     return {
       category: 'conflict',
       errorCode: input.errorCode,
       message: t(codeKey),
       detail,
-      type: CATEGORY_TOAST_TYPE.conflict,
+      type: override?.type ?? CATEGORY_TOAST_TYPE.conflict,
+      action: override ? { label: t(override.action.labelKey), route: override.action.route } : undefined,
     };
   }
 

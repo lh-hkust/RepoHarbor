@@ -95,13 +95,10 @@ describe('mapApiError', () => {
 });
 
 describe('conflict error_code mapping (Wave O)', () => {
+  // The ten transient guard codes keep the conflict baseline: warning-level
+  // copy, no action. `migration_failed` (the terminal exception) has its own
+  // dedicated test below.
   const codeCases: Array<{ code: string; raw: string; enMessage: string; zhMessage: string }> = [
-    {
-      code: 'migration_failed',
-      raw: 'dock is in the migration_failed state; edit is blocked',
-      enMessage: 'The dock failed to migrate. Recover it from the dock page first, then retry.',
-      zhMessage: '渡口迁移失败，请先在渡口页面恢复后再重试。',
-    },
     {
       code: 'migrating',
       raw: 'dock is migrating; retry once it settles',
@@ -156,6 +153,12 @@ describe('conflict error_code mapping (Wave O)', () => {
       enMessage: 'A storage snapshot is being collected. Try again shortly.',
       zhMessage: '存储快照采集中，请稍后再试。',
     },
+    {
+      code: 'server_shutting_down',
+      raw: 'Server is shutting down',
+      enMessage: 'The server is shutting down — try again shortly.',
+      zhMessage: '服务正在关闭，请稍后再试。',
+    },
   ];
 
   it.each(codeCases)('maps $code to friendly copy with the raw text as detail', ({ code, raw, enMessage, zhMessage }) => {
@@ -167,6 +170,34 @@ describe('conflict error_code mapping (Wave O)', () => {
     expect(mapping.type).toBe('warning');
     expect(mapping.action).toBeUndefined();
     expect(mapApiError(zh, new ApiRequestError(raw, 'conflict', 409, code)).message).toBe(zhMessage);
+  });
+
+  it('maps migration_failed to error-level copy with a docks-center action (move-flow parity, Wave P)', () => {
+    const raw = 'dock is in the migration_failed state; edit is blocked';
+    const mapping = mapApiError(en, new ApiRequestError(raw, 'conflict', 409, 'migration_failed'));
+    expect(mapping.category).toBe('conflict');
+    expect(mapping.errorCode).toBe('migration_failed');
+    expect(mapping.message).toBe('The dock failed to migrate. Recover it from the dock page first, then retry.');
+    expect(mapping.detail).toBe(raw);
+    expect(mapping.type).toBe('error');
+    // The generic path has no dock id, so the action routes to the docks
+    // center list page rather than the move flow's per-dock deep link.
+    expect(mapping.action).toEqual({ label: 'Open docks', route: '/docks' });
+    const zhMapping = mapApiError(zh, new ApiRequestError(raw, 'conflict', 409, 'migration_failed'));
+    expect(zhMapping.message).toBe('渡口迁移失败，请先在渡口页面恢复后再重试。');
+    expect(zhMapping.type).toBe('error');
+    expect(zhMapping.action).toEqual({ label: '查看渡口', route: '/docks' });
+  });
+
+  it('keeps the migration_failed action on the toast payload', () => {
+    const payload = toastError(en, new ApiRequestError(
+      'dock is in the migration_failed state; edit is blocked',
+      'conflict',
+      409,
+      'migration_failed',
+    ));
+    expect(payload.type).toBe('error');
+    expect(payload.action).toEqual({ label: 'Open docks', route: '/docks' });
   });
 
   it('extracts error_code from a plain response-shaped object', () => {
