@@ -164,6 +164,19 @@
 | `GET` | `/api/stats/storage-by-platform` | 按平台获取存储分布 |
 | `GET` | `/api/stats/storage-top-repos` | 获取存储使用量最高的仓库 |
 
+### 统计接口字段说明
+
+- `GET /api/stats/storage`：`docks[].dock_path_size.total_size` 与 `files_count`
+  （以及顶层的 `dock_path_size` 合计）取自该渡口最近一次磁盘扫描快照；该渡口还没有快照时，
+  服务器为本次请求遍历一次渡口目录。`data_source` 为 `db` 表示取自快照，为 `fallback`
+  表示本次遍历所得。同步任务不再更新这些数值。
+- `GET /api/stats/storage-overview`：`snapshot_taken_at` 的类型为 `string` 或 `null`，
+  格式 `YYYY-MM-DD HH:MM:SS`（UTC），表示最近一次完成的磁盘扫描快照的写入时刻；没有快照时
+  为 `null`。`last_snapshot_at` 的含义不变，仍是统计缓存的采集时刻。
+- `GET /api/stats/storage-overview`：`days_until_full` 等于 `disk_available_bytes`
+  所在磁盘的剩余空间，除以该盘上各渡口目录最近 30 天的日增速之和；合计增速不为正、
+  可用空间为 0 或有效快照点少于 3 个时为 `null`。
+
 ## 平台
 
 | 方法 | 路径 | 说明 |

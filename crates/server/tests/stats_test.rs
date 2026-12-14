@@ -1222,3 +1222,447 @@ async fn test_storage_top_repos_invalid_limit() {
     let arr = json.as_array().unwrap();
     assert_eq!(arr.len(), 1);
 }
+
+#[tokio::test]
+async fn test_storage_stats_dock_path_size_taken_from_snapshot() {
+    let state = common::setup_test_state().await;
+
+    let dock_dir = tempfile::tempdir().unwrap();
+    std::fs::write(dock_dir.path().join("file1.txt"), "hello").unwrap();
+
+    let dock = state
+        .dock_repo
+        .create(
+            "snapshot-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
+        .await
+        .unwrap();
+
+    // A stale value in `docks.path_size` that must not be read anymore.
+    state
+        .dock_repo
+        .update_path_size(&dock.id, 111, 2)
+        .await
+        .unwrap();
+
+    // The snapshot value wins over both the stale column and the directory.
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
+    state
+        .storage_snapshot_repo
+        .upsert(StorageSnapshot {
+            id: 0,
+            dock_id: Some(dock.id.clone()),
+            snapshot_date: today.clone(),
+            dock_path_size: 4096,
+            sync_items_size: 0,
+            source_size: 0,
+            release_size: 0,
+            files_count: 7,
+            sync_items_count: 0,
+            created_at: format!("{} 08:00:00", today),
+        })
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state.clone());
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["docks"][0]["dock_path_size"]["total_size"], 4096);
+    assert_eq!(json["docks"][0]["dock_path_size"]["files_count"], 7);
+    assert_eq!(json["dock_path_size"]["total_size"], 4096);
+    assert_eq!(json["dock_path_size"]["files_count"], 7);
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/stats/storage?dock_id={}", dock.id))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["docks"][0]["dock_path_size"]["total_size"], 4096);
+    assert_eq!(json["docks"][0]["dock_path_size"]["files_count"], 7);
+}
+
+#[tokio::test]
+async fn test_storage_stats_fallback_without_snapshot() {
+    let state = common::setup_test_state().await;
+
+    let dock_dir = tempfile::tempdir().unwrap();
+    std::fs::write(dock_dir.path().join("f1.txt"), "hello").unwrap();
+    std::fs::write(dock_dir.path().join("f2.txt"), "world!").unwrap();
+
+    state
+        .dock_repo
+        .create(
+            "fallback-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["dock_path_size"]["files_count"], 2);
+    assert_eq!(json["dock_path_size"]["total_size"], 11);
+}
+
+#[tokio::test]
+async fn test_storage_stats_fallback_does_not_write_back_path_size() {
+    let state = common::setup_test_state().await;
+
+    let dock_dir = tempfile::tempdir().unwrap();
+    std::fs::write(dock_dir.path().join("f1.txt"), "hello").unwrap();
+
+    let dock = state
+        .dock_repo
+        .create(
+            "fallback-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state.clone());
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let dock_after = state.dock_repo.get(&dock.id).await.unwrap().unwrap();
+    assert_eq!(dock_after.path_size, None);
+    assert_eq!(dock_after.path_files_count, None);
+}
+
+async fn write_dock_snapshots(state: &Arc<AppState>, dock_id: &str, sizes: &[(i64, i64)]) {
+    for (days_back, size) in sizes {
+        let date = (chrono::Utc::now().date_naive() - chrono::Duration::days(*days_back))
+            .format("%Y-%m-%d")
+            .to_string();
+        state
+            .storage_snapshot_repo
+            .upsert(StorageSnapshot {
+                id: 0,
+                dock_id: Some(dock_id.to_string()),
+                snapshot_date: date.clone(),
+                dock_path_size: *size,
+                sync_items_size: 0,
+                source_size: 0,
+                release_size: 0,
+                files_count: 0,
+                sync_items_count: 0,
+                created_at: format!("{} 08:00:00", date),
+            })
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn test_storage_overview_days_until_full_positive_growth() {
+    let state = common::setup_test_state().await;
+
+    let dock_dir = tempfile::tempdir().unwrap();
+    let dock = state
+        .dock_repo
+        .create(
+            "trend-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
+        .await
+        .unwrap();
+
+    // Three points: 0 -> 1000 -> 2000 over two calendar days (growth 1000/day).
+    write_dock_snapshots(&state, &dock.id, &[(2, 0), (1, 1000), (0, 2000)]).await;
+
+    state
+        .storage_stats_cache_repo
+        .upsert(StorageStatsCache {
+            disk_available_bytes: 5_000,
+            data_dir_path: dock_dir.path().to_string_lossy().to_string(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-overview")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["days_until_full"], 5);
+}
+
+#[tokio::test]
+async fn test_storage_overview_days_until_full_null_without_growth() {
+    let state = common::setup_test_state().await;
+
+    let dock_dir = tempfile::tempdir().unwrap();
+    let dock = state
+        .dock_repo
+        .create(
+            "flat-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
+        .await
+        .unwrap();
+
+    // Three points with no growth: the last point is not greater than the first.
+    write_dock_snapshots(&state, &dock.id, &[(2, 2000), (1, 2000), (0, 2000)]).await;
+
+    state
+        .storage_stats_cache_repo
+        .upsert(StorageStatsCache {
+            disk_available_bytes: 5_000,
+            data_dir_path: dock_dir.path().to_string_lossy().to_string(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-overview")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(json["days_until_full"].is_null());
+}
+
+#[tokio::test]
+async fn test_storage_overview_days_until_full_null_without_snapshots() {
+    let state = common::setup_test_state().await;
+
+    let dock_dir = tempfile::tempdir().unwrap();
+    state
+        .dock_repo
+        .create(
+            "empty-trend-dock",
+            dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
+        .await
+        .unwrap();
+
+    state
+        .storage_stats_cache_repo
+        .upsert(StorageStatsCache {
+            disk_available_bytes: 5_000,
+            data_dir_path: dock_dir.path().to_string_lossy().to_string(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-overview")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(json["days_until_full"].is_null());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn test_storage_overview_days_until_full_null_on_other_disk() {
+    // Skips silently when the test data dir has no drive prefix or when no
+    // drive other than the data dir drive is available.
+    let state = common::setup_test_state().await;
+
+    let data_drive = match std::path::Path::new(&state.data_dir).components().next() {
+        Some(std::path::Component::Prefix(p)) => p.as_os_str().to_string_lossy().to_lowercase(),
+        _ => return,
+    };
+    let other_drive = (b'C'..=b'Z')
+        .map(|c| format!("{}:\\", c as char))
+        .find(|p| !p[..2].eq_ignore_ascii_case(&data_drive) && std::path::Path::new(p).exists());
+    let Some(other_drive) = other_drive else {
+        return;
+    };
+
+    let dock_root = format!(
+        "{}\\repoharbor-other-disk-{}",
+        other_drive.trim_end_matches('\\'),
+        uuid::Uuid::new_v4()
+    );
+    let dock = state
+        .dock_repo
+        .create("other-disk-dock", &dock_root, "{owner}/{repo}")
+        .await
+        .unwrap();
+
+    // The dock has growth, but it sits on a different volume than the data
+    // dir the cache reports, so it must not be counted.
+    write_dock_snapshots(&state, &dock.id, &[(2, 0), (1, 1000), (0, 2000)]).await;
+
+    state
+        .storage_stats_cache_repo
+        .upsert(StorageStatsCache {
+            disk_available_bytes: 5_000,
+            data_dir_path: state.data_dir.to_string_lossy().to_string(),
+            ..Default::default()
+        })
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-overview")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(json["days_until_full"].is_null());
+}
+
+#[tokio::test]
+async fn test_storage_overview_snapshot_taken_at_with_snapshot() {
+    let state = common::setup_test_state().await;
+
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
+    state
+        .storage_snapshot_repo
+        .upsert(StorageSnapshot {
+            id: 0,
+            dock_id: None,
+            snapshot_date: today.clone(),
+            dock_path_size: 1000,
+            sync_items_size: 0,
+            source_size: 0,
+            release_size: 0,
+            files_count: 0,
+            sync_items_count: 0,
+            created_at: "2026-12-13 08:00:00".to_string(),
+        })
+        .await
+        .unwrap();
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-overview")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["snapshot_taken_at"], "2026-12-13 08:00:00");
+}
+
+#[tokio::test]
+async fn test_storage_overview_snapshot_taken_at_null_without_snapshot() {
+    let state = common::setup_test_state().await;
+
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-overview")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json.get("snapshot_taken_at"),
+        Some(&serde_json::Value::Null)
+    );
+}

@@ -124,6 +124,24 @@ impl StorageSnapshotRepository for StorageSnapshotRepo {
         Ok(rows.into_iter().map(row_to_snapshot).collect())
     }
 
+    async fn latest_snapshot(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Option<StorageSnapshot>, DbError> {
+        // `IS ?` matches both a bound dock id (equality) and a bound NULL
+        // (the global `dock_id IS NULL` rows). Ordering by `snapshot_date`
+        // keeps the query bounded regardless of history length.
+        let stmt = Statement::from_sql_and_values(
+            DatabaseBackend::Sqlite,
+            "SELECT * FROM storage_snapshots WHERE dock_id IS ? ORDER BY snapshot_date DESC LIMIT 1",
+            vec![dock_id
+                .map(|d| Value::String(Some(d.to_string())))
+                .unwrap_or(Value::String(None))],
+        );
+        let row = SnapshotRow::find_by_statement(stmt).one(&self.db).await?;
+        Ok(row.map(row_to_snapshot))
+    }
+
     async fn delete_before_date(&self, date: &str) -> Result<u64, DbError> {
         let stmt = Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
@@ -336,5 +354,61 @@ mod tests {
 
         let has = repo.has_any_snapshot().await.unwrap();
         assert!(has);
+    }
+
+    #[tokio::test]
+    async fn test_latest_snapshot_returns_newest_row_for_dock() {
+        let db = setup_test_db().await;
+        let repo = StorageSnapshotRepo::new(db);
+
+        let old = days_ago(3);
+        let newest = days_ago(1);
+        repo.upsert(make_snapshot(&old, Some("d1"))).await.unwrap();
+        repo.upsert(make_snapshot(&newest, Some("d1")))
+            .await
+            .unwrap();
+
+        let latest = repo.latest_snapshot(Some("d1")).await.unwrap().unwrap();
+        assert_eq!(latest.snapshot_date, newest);
+        assert_eq!(latest.dock_id.as_deref(), Some("d1"));
+    }
+
+    #[tokio::test]
+    async fn test_latest_snapshot_global_ignores_dock_rows() {
+        let db = setup_test_db().await;
+        let repo = StorageSnapshotRepo::new(db);
+
+        let date = days_ago(1);
+        repo.upsert(make_snapshot(&date, Some("d1"))).await.unwrap();
+        repo.upsert(make_snapshot(&date, Some("d2"))).await.unwrap();
+
+        assert!(repo.latest_snapshot(None).await.unwrap().is_none());
+
+        repo.upsert(make_snapshot(&date, None)).await.unwrap();
+        let latest = repo.latest_snapshot(None).await.unwrap().unwrap();
+        assert_eq!(latest.dock_id, None);
+    }
+
+    #[tokio::test]
+    async fn test_latest_snapshot_empty_returns_none() {
+        let db = setup_test_db().await;
+        let repo = StorageSnapshotRepo::new(db);
+
+        assert!(repo.latest_snapshot(Some("d1")).await.unwrap().is_none());
+        assert!(repo.latest_snapshot(None).await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn test_latest_snapshot_not_limited_by_date_window() {
+        let db = setup_test_db().await;
+        let repo = StorageSnapshotRepo::new(db);
+
+        let very_old = days_ago(4000);
+        repo.upsert(make_snapshot(&very_old, Some("d1")))
+            .await
+            .unwrap();
+
+        let latest = repo.latest_snapshot(Some("d1")).await.unwrap().unwrap();
+        assert_eq!(latest.snapshot_date, very_old);
     }
 }

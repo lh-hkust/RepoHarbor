@@ -5,10 +5,11 @@ use axum::{
     Json,
 };
 use chrono::Utc;
-use repoharbor_core::models::ItemFilter;
+use repoharbor_core::models::{Dock, ItemFilter};
 use repoharbor_core::paths;
+use repoharbor_core::repository::StorageSnapshotRepository;
 use serde::{Deserialize, Serialize};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 
@@ -54,6 +55,34 @@ pub struct StorageStatsResponse {
 pub struct StorageStatsQuery {
     pub dock_id: Option<String>,
 }
+
+/// Dock directory usage: (file count, byte size, source).
+/// Prefers the dock's latest disk-scan snapshot ("db"); when the dock has no
+/// snapshot yet, walks the dock root once for this request ("fallback")
+/// without writing the result back to `docks.path_size`.
+async fn dock_path_usage(
+    snapshot_repo: &dyn StorageSnapshotRepository,
+    dock: &Dock,
+) -> (u64, u64, &'static str) {
+    if let Some(s) = snapshot_repo
+        .latest_snapshot(Some(&dock.id))
+        .await
+        .unwrap_or(None)
+    {
+        return (
+            s.files_count.max(0) as u64,
+            s.dock_path_size.max(0) as u64,
+            "db",
+        );
+    }
+    let dock_path = PathBuf::from(&dock.root_path);
+    let (f, s) =
+        tokio::task::spawn_blocking(move || paths::count_files_and_size_unbounded(&dock_path))
+            .await
+            .unwrap_or((0, 0));
+    (f, s, "fallback")
+}
+
 pub async fn get_storage_stats(
     State(state): State<Arc<AppState>>,
     Query(query): Query<StorageStatsQuery>,
@@ -82,35 +111,7 @@ pub async fn get_storage_stats(
             .map(|dt| dt.to_rfc3339());
 
         let (files_count, total_size, data_source) =
-            if let (Some(ps), Some(fc)) = (dock.path_size, dock.path_files_count) {
-                if ps > 0 {
-                    (fc as u64, ps as u64, "db".to_string())
-                } else {
-                    let dock_path = PathBuf::from(&dock.root_path);
-                    let (f, s) = tokio::task::spawn_blocking(move || {
-                        paths::count_files_and_size_unbounded(&dock_path)
-                    })
-                    .await
-                    .unwrap_or((0, 0));
-                    let _ = state
-                        .dock_repo
-                        .update_path_size(&dock.id, s as i64, f as i64)
-                        .await;
-                    (f, s, "fallback".to_string())
-                }
-            } else {
-                let dock_path = PathBuf::from(&dock.root_path);
-                let (f, s) = tokio::task::spawn_blocking(move || {
-                    paths::count_files_and_size_unbounded(&dock_path)
-                })
-                .await
-                .unwrap_or((0, 0));
-                let _ = state
-                    .dock_repo
-                    .update_path_size(&dock.id, s as i64, f as i64)
-                    .await;
-                (f, s, "fallback".to_string())
-            };
+            dock_path_usage(state.storage_snapshot_repo.as_ref(), &dock).await;
 
         let breakdown = state
             .sync_item_repo
@@ -153,7 +154,7 @@ pub async fn get_storage_stats(
             cache_size: 0,
             docks: vec![dock_stats],
             scanned_at: Utc::now().to_rfc3339(),
-            data_source,
+            data_source: data_source.to_string(),
         }));
     }
 
@@ -166,12 +167,12 @@ pub async fn get_storage_stats(
     let docks = state.dock_repo.list().await?;
     let repos = state.git_repo.list().await?;
     let sync_item_repo = state.sync_item_repo.clone();
-    let dock_repo = state.dock_repo.clone();
+    let snapshot_repo = state.storage_snapshot_repo.clone();
 
     let mut tasks = tokio::task::JoinSet::new();
     for dock in docks {
         let sir = sync_item_repo.clone();
-        let dr = dock_repo.clone();
+        let sr = snapshot_repo.clone();
         tasks.spawn(async move {
             let sync_items_count = sir.count_by_dock(&dock.id).await?;
             let items = sir
@@ -187,34 +188,7 @@ pub async fn get_storage_stats(
                 .max()
                 .map(|dt| dt.to_rfc3339());
 
-            let (files_count, size) =
-                if let (Some(ps), Some(fc)) = (dock.path_size, dock.path_files_count) {
-                    if ps > 0 {
-                        (fc as u64, ps as u64)
-                    } else {
-                        let dock_path = PathBuf::from(&dock.root_path);
-                        let (f, s) = tokio::task::spawn_blocking(move || {
-                            paths::count_files_and_size_unbounded(&dock_path)
-                        })
-                        .await
-                        .unwrap_or((0, 0));
-                        if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
-                            tracing::warn!(dock_id = %dock.id, error = %e, "stats: failed to update path_size");
-                        }
-                        (f, s)
-                    }
-                } else {
-                    let dock_path = PathBuf::from(&dock.root_path);
-                    let (f, s) = tokio::task::spawn_blocking(move || {
-                        paths::count_files_and_size_unbounded(&dock_path)
-                    })
-                    .await
-                    .unwrap_or((0, 0));
-                    if let Err(e) = dr.update_path_size(&dock.id, s as i64, f as i64).await {
-                        tracing::warn!(dock_id = %dock.id, error = %e, "stats: failed to update path_size");
-                    }
-                    (f, s)
-                };
+            let (files_count, size, _) = dock_path_usage(sr.as_ref(), &dock).await;
 
             let dock_breakdown = sir.get_storage_breakdown(Some(&dock.id)).await?;
 
@@ -313,29 +287,88 @@ pub struct StorageOverviewResponse {
     pub last_snapshot_at: Option<String>,
     pub snapshot_age_seconds: Option<u64>,
     pub days_until_full: Option<u64>,
+    /// Write time of the newest completed disk-scan snapshot, formatted
+    /// `YYYY-MM-DD HH:MM:SS` (UTC), same format as `last_snapshot_at`;
+    /// `None` when no snapshot exists.
+    pub snapshot_taken_at: Option<String>,
 }
 
+/// `per_dock_trends`: same-disk docks' snapshots from the last 30 days, each
+/// sorted by date ascending. A dock must have at least 3 points to count.
+/// Growth is the merged series' last total minus first total divided by the
+/// calendar days between them. Returns `None` when the data is insufficient,
+/// available space is zero, or the merged growth is not positive.
 fn compute_days_until_full(
-    trend: &[repoharbor_core::models::StorageSnapshot],
+    per_dock_trends: &[Vec<repoharbor_core::models::StorageSnapshot>],
     available: u64,
 ) -> Option<u64> {
-    if trend.len() < 2 || available == 0 {
+    if available == 0 {
         return None;
     }
-    let first = &trend[0];
-    let last = &trend[trend.len() - 1];
-    let first_date = chrono::NaiveDate::parse_from_str(&first.snapshot_date, "%Y-%m-%d").ok()?;
-    let last_date = chrono::NaiveDate::parse_from_str(&last.snapshot_date, "%Y-%m-%d").ok()?;
+    let mut by_date: std::collections::BTreeMap<&str, i64> = std::collections::BTreeMap::new();
+    for trend in per_dock_trends {
+        if trend.len() < 3 {
+            continue;
+        }
+        for snap in trend {
+            *by_date.entry(snap.snapshot_date.as_str()).or_insert(0) += snap.dock_path_size;
+        }
+    }
+    if by_date.len() < 3 {
+        return None;
+    }
+    let first_date = chrono::NaiveDate::parse_from_str(by_date.keys().next()?, "%Y-%m-%d").ok()?;
+    let last_date =
+        chrono::NaiveDate::parse_from_str(by_date.keys().next_back()?, "%Y-%m-%d").ok()?;
     let days = (last_date - first_date).num_days();
     if days <= 0 {
         return None;
     }
-    let daily_avg_growth = (last.dock_path_size - first.dock_path_size) as f64 / days as f64;
-    if daily_avg_growth <= 0.0 {
+    let first_total = *by_date.values().next()?;
+    let last_total = *by_date.values().next_back()?;
+    let growth = (last_total - first_total) as f64 / days as f64;
+    if growth <= 0.0 {
         return None;
     }
-    let result = (available as f64 / daily_avg_growth) as u64;
-    Some(result.min(36500))
+    Some(((available as f64 / growth) as u64).min(36500))
+}
+
+/// Whether two paths are on the same volume (drive).
+/// Windows: compares the drive-letter prefix case-insensitively.
+/// Unix: compares the device number of each path's nearest existing ancestor.
+fn same_volume(a: &Path, b: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        drive_prefix(a).eq_ignore_ascii_case(&drive_prefix(b))
+    }
+    #[cfg(not(windows))]
+    {
+        nearest_existing_dev(a) == nearest_existing_dev(b)
+    }
+}
+
+#[cfg(windows)]
+fn drive_prefix(path: &Path) -> String {
+    match path.components().next() {
+        Some(std::path::Component::Prefix(p)) => p.as_os_str().to_string_lossy().to_lowercase(),
+        _ => String::new(),
+    }
+}
+
+#[cfg(not(windows))]
+fn nearest_existing_dev(path: &Path) -> Option<u64> {
+    use std::os::unix::fs::MetadataExt;
+    let mut current = path.to_path_buf();
+    loop {
+        match std::fs::metadata(&current) {
+            Ok(meta) => return Some(meta.dev()),
+            Err(_) => {
+                if !current.pop() {
+                    return None;
+                }
+            }
+        }
+    }
 }
 
 pub async fn get_storage_overview(
@@ -350,6 +383,14 @@ pub async fn get_storage_overview(
         total_sync_items += state.sync_item_repo.count_by_dock(&d.id).await.unwrap_or(0);
     }
 
+    let snapshot_taken_at = match state.storage_snapshot_repo.latest_snapshot(None).await {
+        Ok(row) => row.map(|s| s.created_at),
+        Err(e) => {
+            tracing::warn!(error = %e, "stats: failed to load latest snapshot");
+            None
+        }
+    };
+
     let response = if let Some(c) = cache {
         let snapshot_age =
             chrono::NaiveDateTime::parse_from_str(&c.collected_at, "%Y-%m-%d %H:%M:%S")
@@ -360,13 +401,24 @@ pub async fn get_storage_overview(
                     (now - dt_utc).num_seconds().max(0) as u64
                 });
 
-        let trend = state
-            .storage_snapshot_repo
-            .query_trend(7, None)
-            .await
-            .unwrap_or_default();
         let disk_available = c.disk_available_bytes.max(0) as u64;
-        let days_until_full = compute_days_until_full(&trend, disk_available);
+        let days_until_full = {
+            let disk_path = Path::new(&c.data_dir_path);
+            let mut per_dock_trends = Vec::new();
+            for d in &docks {
+                if !same_volume(Path::new(&d.root_path), disk_path) {
+                    continue;
+                }
+                per_dock_trends.push(
+                    state
+                        .storage_snapshot_repo
+                        .query_trend(30, Some(&d.id))
+                        .await
+                        .unwrap_or_default(),
+                );
+            }
+            compute_days_until_full(&per_dock_trends, disk_available)
+        };
 
         StorageOverviewResponse {
             total_docks: docks.len(),
@@ -383,6 +435,7 @@ pub async fn get_storage_overview(
             last_snapshot_at: Some(c.collected_at),
             snapshot_age_seconds: snapshot_age,
             days_until_full,
+            snapshot_taken_at: snapshot_taken_at.clone(),
         }
     } else {
         StorageOverviewResponse {
@@ -406,6 +459,7 @@ pub async fn get_storage_overview(
             last_snapshot_at: None,
             snapshot_age_seconds: None,
             days_until_full: None,
+            snapshot_taken_at: snapshot_taken_at.clone(),
         }
     };
 
@@ -794,6 +848,207 @@ pub async fn get_storage_analysis(
             Ok(Json(
                 serde_json::to_value(global).unwrap_or(serde_json::Value::Null),
             ))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use repoharbor_core::models::StorageSnapshot;
+
+    fn days_ago(n: i64) -> String {
+        let date = chrono::Utc::now().date_naive() - chrono::Duration::days(n);
+        date.format("%Y-%m-%d").to_string()
+    }
+
+    fn make_snapshot(date: &str, dock_path_size: i64) -> StorageSnapshot {
+        StorageSnapshot {
+            id: 0,
+            dock_id: None,
+            snapshot_date: date.to_string(),
+            dock_path_size,
+            sync_items_size: 0,
+            source_size: 0,
+            release_size: 0,
+            files_count: 0,
+            sync_items_count: 0,
+            created_at: format!("{} 00:00:00", date),
+        }
+    }
+
+    #[test]
+    fn test_days_until_full_positive_growth() {
+        let trend = vec![
+            make_snapshot(&days_ago(2), 0),
+            make_snapshot(&days_ago(1), 1000),
+            make_snapshot(&days_ago(0), 2000),
+        ];
+        assert_eq!(compute_days_until_full(&[trend], 5000), Some(5));
+    }
+
+    #[test]
+    fn test_days_until_full_insufficient_points_returns_none() {
+        // Empty input.
+        assert_eq!(compute_days_until_full(&[], 5000), None);
+        // A single point.
+        let one = vec![make_snapshot(&days_ago(0), 1000)];
+        assert_eq!(compute_days_until_full(&[one], 5000), None);
+        // Only two points.
+        let two = vec![
+            make_snapshot(&days_ago(1), 1000),
+            make_snapshot(&days_ago(0), 2000),
+        ];
+        assert_eq!(compute_days_until_full(&[two], 5000), None);
+        // Three points all on the same day.
+        let same_day = vec![
+            make_snapshot(&days_ago(0), 1000),
+            make_snapshot(&days_ago(0), 2000),
+            make_snapshot(&days_ago(0), 3000),
+        ];
+        assert_eq!(compute_days_until_full(&[same_day], 5000), None);
+    }
+
+    #[test]
+    fn test_days_until_full_negative_growth_returns_none() {
+        let trend = vec![
+            make_snapshot(&days_ago(2), 2000),
+            make_snapshot(&days_ago(1), 1500),
+            make_snapshot(&days_ago(0), 1000),
+        ];
+        assert_eq!(compute_days_until_full(&[trend], 5000), None);
+    }
+
+    #[test]
+    fn test_days_until_full_available_zero_returns_none() {
+        let trend = vec![
+            make_snapshot(&days_ago(2), 0),
+            make_snapshot(&days_ago(1), 1000),
+            make_snapshot(&days_ago(0), 2000),
+        ];
+        assert_eq!(compute_days_until_full(&[trend], 0), None);
+    }
+
+    #[test]
+    fn test_days_until_full_caps_at_36500() {
+        let trend = vec![
+            make_snapshot(&days_ago(2), 0),
+            make_snapshot(&days_ago(1), 1),
+            make_snapshot(&days_ago(0), 2),
+        ];
+        assert_eq!(compute_days_until_full(&[trend], 1_000_000), Some(36500));
+    }
+
+    #[test]
+    fn test_days_until_full_sums_growth_across_docks() {
+        let dock_a = vec![
+            make_snapshot(&days_ago(2), 0),
+            make_snapshot(&days_ago(1), 1000),
+            make_snapshot(&days_ago(0), 2000),
+        ];
+        let dock_b = vec![
+            make_snapshot(&days_ago(2), 0),
+            make_snapshot(&days_ago(1), 500),
+            make_snapshot(&days_ago(0), 1000),
+        ];
+        // Merged series: 0, 1500, 3000 over 2 days -> growth 1500/day.
+        assert_eq!(compute_days_until_full(&[dock_a, dock_b], 3000), Some(2));
+    }
+
+    #[test]
+    fn test_days_until_full_ignores_dock_with_single_point() {
+        let dock_a = vec![
+            make_snapshot(&days_ago(2), 0),
+            make_snapshot(&days_ago(1), 1000),
+            make_snapshot(&days_ago(0), 2000),
+        ];
+        let dock_b = vec![make_snapshot(&days_ago(1), 500)];
+        assert_eq!(compute_days_until_full(&[dock_a, dock_b], 5000), Some(5));
+    }
+
+    #[test]
+    fn test_same_volume_same_path_is_true() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(same_volume(dir.path(), dir.path()));
+    }
+
+    #[test]
+    fn test_same_volume_child_of_existing_dir_is_true() {
+        let dir = tempfile::tempdir().unwrap();
+        let child = dir.path().join("not-yet-created");
+        assert!(same_volume(dir.path(), &child));
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_same_volume_different_drive_letters_is_false() {
+        assert!(!same_volume(Path::new("C:\\x"), Path::new("Z:\\x")));
+    }
+
+    #[test]
+    fn test_storage_overview_response_field_contract() {
+        let response = StorageOverviewResponse {
+            total_docks: 1,
+            total_repos: 2,
+            total_sync_items: 3,
+            program_data_size: 4,
+            cache_size: 5,
+            disk_total_bytes: 6,
+            disk_used_bytes: 7,
+            disk_available_bytes: 8,
+            data_source: "snapshot".to_string(),
+            data_dir_path: "/data".to_string(),
+            cache_dir_path: "/cache".to_string(),
+            last_snapshot_at: None,
+            snapshot_age_seconds: None,
+            days_until_full: None,
+            snapshot_taken_at: None,
+        };
+        let v = serde_json::to_value(&response).unwrap();
+        let obj = v.as_object().unwrap();
+        let expected = [
+            "total_docks",
+            "total_repos",
+            "total_sync_items",
+            "program_data_size",
+            "cache_size",
+            "disk_total_bytes",
+            "disk_used_bytes",
+            "disk_available_bytes",
+            "data_source",
+            "data_dir_path",
+            "cache_dir_path",
+            "last_snapshot_at",
+            "snapshot_age_seconds",
+            "days_until_full",
+            "snapshot_taken_at",
+        ];
+        assert_eq!(obj.len(), expected.len());
+        for key in &expected {
+            assert!(obj.contains_key(*key), "missing key {key}");
+        }
+        for key in [
+            "total_docks",
+            "total_repos",
+            "total_sync_items",
+            "program_data_size",
+            "cache_size",
+            "disk_total_bytes",
+            "disk_used_bytes",
+            "disk_available_bytes",
+        ] {
+            assert!(v[key].is_number(), "{key} should serialize as a number");
+        }
+        for key in ["data_source", "data_dir_path", "cache_dir_path"] {
+            assert!(v[key].is_string(), "{key} should serialize as a string");
+        }
+        for key in [
+            "last_snapshot_at",
+            "snapshot_age_seconds",
+            "days_until_full",
+            "snapshot_taken_at",
+        ] {
+            assert!(v[key].is_null(), "{key} should serialize as null when None");
         }
     }
 }

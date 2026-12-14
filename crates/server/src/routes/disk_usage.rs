@@ -5,6 +5,7 @@ use axum::{
     Json,
 };
 use repoharbor_core::disk_space;
+use repoharbor_core::models::Dock;
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -50,6 +51,38 @@ pub struct DiskUsageQuery {
     pub dock_id: Option<String>,
 }
 
+/// Pair per-dock disk usage results with the dock list in dock order,
+/// without relying on the completion order of the concurrent measurements.
+/// A dock whose measurement failed (missing from `results`) gets default
+/// usage.
+fn pair_dock_usages(
+    docks: &[Dock],
+    results: &[(String, disk_space::DiskUsage)],
+) -> Vec<DockDiskUsage> {
+    let by_id: std::collections::HashMap<&str, &disk_space::DiskUsage> = results
+        .iter()
+        .map(|(id, usage)| (id.as_str(), usage))
+        .collect();
+    docks
+        .iter()
+        .map(|d| {
+            let usage = by_id
+                .get(d.id.as_str())
+                .copied()
+                .cloned()
+                .unwrap_or_default();
+            DockDiskUsage {
+                dock_id: d.id.clone(),
+                dock_name: d.name.clone(),
+                root_path: d.root_path.clone(),
+                total_bytes: usage.total_bytes,
+                used_bytes: usage.used_bytes,
+                available_bytes: usage.available_bytes,
+            }
+        })
+        .collect()
+}
+
 pub async fn get_disk_usage(
     State(state): State<Arc<AppState>>,
     Query(query): Query<DiskUsageQuery>,
@@ -86,32 +119,23 @@ pub async fn get_disk_usage(
         }));
     }
 
-    let mut dock_usages = Vec::new();
     let mut disk_tasks = tokio::task::JoinSet::new();
     for dock in &docks {
+        let dock_id = dock.id.clone();
         let dock_path = PathBuf::from(&dock.root_path);
         disk_tasks.spawn(async move {
-            tokio::task::spawn_blocking(move || disk_space::get_disk_usage(&dock_path))
+            let usage = tokio::task::spawn_blocking(move || disk_space::get_disk_usage(&dock_path))
                 .await
-                .unwrap_or_default()
+                .unwrap_or_default();
+            (dock_id, usage)
         });
     }
-    let mut disk_results: Vec<disk_space::DiskUsage> = Vec::new();
+    let mut disk_results: Vec<(String, disk_space::DiskUsage)> = Vec::new();
     while let Some(res) = disk_tasks.join_next().await {
         disk_results.push(res.unwrap_or_default());
     }
 
-    for (i, dock) in docks.iter().enumerate() {
-        let usage = disk_results.get(i).cloned().unwrap_or_default();
-        dock_usages.push(DockDiskUsage {
-            dock_id: dock.id.clone(),
-            dock_name: dock.name.clone(),
-            root_path: dock.root_path.clone(),
-            total_bytes: usage.total_bytes,
-            used_bytes: usage.used_bytes,
-            available_bytes: usage.available_bytes,
-        });
-    }
+    let dock_usages = pair_dock_usages(&docks, &disk_results);
 
     let cache_dir = state
         .cache_dir
@@ -248,6 +272,66 @@ pub async fn check_global_disk_space(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn test_dock(id: &str) -> Dock {
+        Dock {
+            id: id.to_string(),
+            name: format!("dock-{id}"),
+            root_path: format!("/tmp/{id}"),
+            naming_strategy: "flat".to_string(),
+            default_proxy: None,
+            default_sync_frequency: None,
+            scheduler_enabled: true,
+            path_size: None,
+            path_files_count: None,
+            group_name: None,
+            created_at: chrono::Utc::now(),
+            migration_state: None,
+            sort_order: None,
+        }
+    }
+
+    fn usage(total: u64, used: u64) -> disk_space::DiskUsage {
+        disk_space::DiskUsage {
+            total_bytes: total,
+            used_bytes: used,
+            available_bytes: total.saturating_sub(used),
+        }
+    }
+
+    #[test]
+    fn test_pair_dock_usages_out_of_order_results() {
+        let docks = vec![test_dock("a"), test_dock("b"), test_dock("c")];
+        // Results arrive in completion order, which differs from dock order.
+        let results = vec![
+            ("c".to_string(), usage(30, 3)),
+            ("a".to_string(), usage(10, 1)),
+            ("b".to_string(), usage(20, 2)),
+        ];
+        let paired = pair_dock_usages(&docks, &results);
+        assert_eq!(paired.len(), 3);
+        assert_eq!(paired[0].dock_id, "a");
+        assert_eq!(paired[0].total_bytes, 10);
+        assert_eq!(paired[1].dock_id, "b");
+        assert_eq!(paired[1].total_bytes, 20);
+        assert_eq!(paired[2].dock_id, "c");
+        assert_eq!(paired[2].total_bytes, 30);
+        assert_eq!(paired[2].available_bytes, 27);
+    }
+
+    #[test]
+    fn test_pair_dock_usages_failed_measurement_uses_default() {
+        let docks = vec![test_dock("a"), test_dock("b")];
+        // Dock "b" has no result (its measurement failed), so it gets 0s.
+        let results = vec![("a".to_string(), usage(10, 1))];
+        let paired = pair_dock_usages(&docks, &results);
+        assert_eq!(paired[0].dock_id, "a");
+        assert_eq!(paired[0].total_bytes, 10);
+        assert_eq!(paired[1].dock_id, "b");
+        assert_eq!(paired[1].total_bytes, 0);
+        assert_eq!(paired[1].used_bytes, 0);
+        assert_eq!(paired[1].available_bytes, 0);
+    }
 
     #[test]
     fn test_disk_usage_info_default() {

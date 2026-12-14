@@ -319,6 +319,12 @@ fn preview_exception_category(exceptions: &[crate::error::SyncException]) -> &'s
     }
 }
 
+/// Walk a directory on the blocking thread pool and return the sum of its
+/// logical file lengths (symbolic links skipped).
+async fn measure_dir_size(dir: PathBuf) -> Result<u64, tokio::task::JoinError> {
+    tokio::task::spawn_blocking(move || crate::paths::count_files_and_size_unbounded(&dir).1).await
+}
+
 /// Runtime of a persisted task row: from its start to its stored finish.
 fn persisted_task_duration_secs(task: &SyncTask) -> u64 {
     task.finished_at
@@ -2253,7 +2259,7 @@ impl InMemoryTaskManagerRef {
         });
 
         let scan_dir = dest_dir.clone();
-        let (files, size) = tokio::task::spawn_blocking(move || {
+        let (_, size) = tokio::task::spawn_blocking(move || {
             crate::paths::count_files_and_size_unbounded(&scan_dir)
         })
         .await
@@ -2278,13 +2284,6 @@ impl InMemoryTaskManagerRef {
             if let Err(e) = item_db.update_commit_date(item_id, date).await {
                 tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to update commit_date");
             }
-        }
-        if let Err(e) = self
-            .dock_repo
-            .update_path_size(&item.dock_id, size as i64, files as i64)
-            .await
-        {
-            tracing::warn!(dock_id = %item.dock_id, error = %e, "task_manager: failed to update path_size");
         }
         Ok(result)
     }
@@ -3212,7 +3211,17 @@ impl InMemoryTaskManagerRef {
                 + result.sync_result.files_deleted) as u64,
         });
 
-        if let Err(e) = item_db.update_status(item_id, "success", None, None).await {
+        let release_size = match measure_dir_size(dest_dir.clone()).await {
+            Ok(size) => Some(size as i64),
+            Err(e) => {
+                tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to measure release dir size");
+                None
+            }
+        };
+        if let Err(e) = item_db
+            .update_status(item_id, "success", None, release_size)
+            .await
+        {
             tracing::warn!(error = %e, item_id = %item_id, "task_manager: failed to update item status to success after release");
         }
         if let Some(date) = &release_date {

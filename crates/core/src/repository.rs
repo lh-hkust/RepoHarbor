@@ -241,6 +241,13 @@ pub trait StorageSnapshotRepository: Send + Sync {
         days: u32,
         dock_id: Option<&str>,
     ) -> Result<Vec<StorageSnapshot>, DbError>;
+    /// Newest row of the dock (`dock_id = Some(id)`) or the newest global row
+    /// (`dock_id = None`). Not limited by any date window; returns `None`
+    /// when no such row exists.
+    async fn latest_snapshot(
+        &self,
+        dock_id: Option<&str>,
+    ) -> Result<Option<StorageSnapshot>, DbError>;
     async fn delete_before_date(&self, date: &str) -> Result<u64, DbError>;
     async fn has_any_snapshot(&self) -> Result<bool, DbError>;
     async fn has_snapshot_for_date(&self, date: &str) -> Result<bool, DbError>;

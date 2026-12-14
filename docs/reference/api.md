@@ -164,6 +164,24 @@ A maximum of 4 concurrent tasks. Excess tasks are queued, with status `current_s
 | `GET` | `/api/stats/storage-by-platform` | Get storage breakdown by platform |
 | `GET` | `/api/stats/storage-top-repos` | Get top repositories by storage usage |
 
+### Statistics field notes
+
+- `GET /api/stats/storage`: `docks[].dock_path_size.total_size` and `files_count`
+  (and the top-level `dock_path_size` totals) come from the dock's most recent
+  disk-scan snapshot; when a dock has no snapshot yet, the server walks the dock
+  directory once for that request. `data_source` is `db` when taken from a
+  snapshot and `fallback` when measured for the request. Sync tasks no longer
+  update these numbers.
+- `GET /api/stats/storage-overview`: `snapshot_taken_at` is a `string` or `null`
+  in `YYYY-MM-DD HH:MM:SS` (UTC) format — the write time of the most recent
+  completed disk-scan snapshot, `null` when no snapshot exists. `last_snapshot_at`
+  keeps its meaning: the stats-cache collection time.
+- `GET /api/stats/storage-overview`: `days_until_full` equals the free space of
+  the disk reported by `disk_available_bytes` divided by the growth rate of the
+  dock directories on that same disk over the last 30 days; it is `null` when
+  the combined growth is not positive, the available space is zero, or fewer
+  than three snapshot points exist.
+
 ## Platforms
 
 | Method | Path | Description |
