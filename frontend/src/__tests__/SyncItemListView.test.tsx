@@ -91,15 +91,17 @@ const items: SyncItem[] = [
 
 function renderListView(initialUrl = '/repositories', props: { filter?: string | null } = {}) {
   // H22: the filters live in the URL, so the view renders inside a real
-  // MemoryRouter; a location probe exposes the current search string and a
-  // back trigger for history-semantics assertions.
+  // MemoryRouter; a location probe exposes the current search string and
+  // back/forward triggers for history-semantics assertions.
   let search = '';
   let goBack = () => {};
+  let navigateTo: (url: string) => void = () => {};
   const LocationProbe = () => {
     const location = useLocation();
     const navigate = useNavigate();
     search = location.search;
     goBack = () => navigate(-1);
+    navigateTo = (url: string) => navigate(url);
     return null;
   };
   return {
@@ -133,6 +135,7 @@ function renderListView(initialUrl = '/repositories', props: { filter?: string |
     ),
     getSearch: () => search,
     goBack: () => goBack(),
+    navigateTo: (url: string) => navigateTo(url),
   };
 }
 
@@ -161,12 +164,11 @@ async function settleSearchDebounce() {
 }
 
 /**
- * Types into the search box keystroke by keystroke through fireEvent. Under
- * vitest fake timers the async userEvent APIs hang inside RTL's
- * asyncWrapper (its microtask drain advances the clock only through the
- * jest global, which vitest does not define), so fake-timer typing goes
- * through the synchronous event path instead — each change still fires the
- * same React onChange the real input path fires.
+ * Types into the search box keystroke by keystroke through fireEvent. These
+ * suites predate the fake-timers jest shim in src/test-setup.ts — the async
+ * userEvent path now completes under fake timers (the probe case in the
+ * search suite proves it) — but migrating them onto userEvent is tracked
+ * separately; each change event fires the same React onChange either way.
  */
 function typeIntoSearchBox(text: string) {
   const input = screen.getByPlaceholderText('searchItems');
@@ -193,6 +195,24 @@ describe('SyncItemListView search semantics', () => {
     typeIntoSearchBox('hello-world');
     await settleSearchDebounce();
     // Search preserves the current (size desc) ordering: alpha (200) before zeta (100).
+    expect(cardLabels()).toEqual(['alpha', 'zeta']);
+  });
+
+  it('completes async userEvent typing under fake timers', async () => {
+    const user = userEvent.setup({
+      advanceTimers: (delay: number) => vi.advanceTimersByTime(delay),
+    });
+    renderListView();
+
+    // The async userEvent path previously hung inside RTL's asyncWrapper:
+    // its setTimeout(0) microtask drain is released only through the jest
+    // global that src/test-setup.ts now shims (the advanceTimers option
+    // covers userEvent's own inter-key waits). Completing this await is the
+    // direct proof — without the shim the call hangs and the test times out.
+    await user.type(screen.getByPlaceholderText('searchItems'), 'hello');
+
+    expect(screen.getByPlaceholderText('searchItems')).toHaveValue('hello');
+    await settleSearchDebounce();
     expect(cardLabels()).toEqual(['alpha', 'zeta']);
   });
 
@@ -335,6 +355,30 @@ describe('SyncItemListView URL filter sync (H22)', () => {
     // state and the pending query never lands.
     await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS * 2); });
     expect(getSearch()).not.toContain('q=');
+  });
+
+  it('drops the pending search write when the q param changes externally', async () => {
+    vi.useFakeTimers();
+    const { getSearch, navigateTo } = renderListView();
+
+    // A typed query leaves its 300ms write pending.
+    const searchBox = typeIntoSearchBox('hello');
+    expect(getSearch()).not.toContain('q=');
+
+    // An external navigation (back/forward, deep link) changes q before the
+    // debounce window closes.
+    act(() => navigateTo('/repositories?q=deep'));
+
+    // The URL value wins: the input re-syncs to it immediately and the
+    // queued keystrokes are cancelled.
+    expect(searchBox).toHaveValue('deep');
+
+    // Twice the debounce window later the stale word never landed: the URL
+    // keeps the externally set value and the box still echoes it.
+    await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS * 2); });
+    expect(getSearch()).toContain('q=deep');
+    expect(getSearch()).not.toContain('q=hello');
+    expect(searchBox).toHaveValue('deep');
   });
 
   it('pre-filters the list from the q param on entry', () => {

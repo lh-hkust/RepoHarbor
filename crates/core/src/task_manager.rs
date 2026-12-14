@@ -3596,6 +3596,24 @@ mod tests {
     }
 
     #[test]
+    fn test_resolve_mass_deletion_threshold_1_and_100_pass_through() {
+        let mut map = HashMap::new();
+        map.insert(
+            "mass_deletion_threshold_percent".to_string(),
+            "1".to_string(),
+        );
+        let settings = Settings::from_map(&map).unwrap();
+        assert_eq!(resolve_mass_deletion_threshold_percent(&settings), 1);
+
+        map.insert(
+            "mass_deletion_threshold_percent".to_string(),
+            "100".to_string(),
+        );
+        let settings = Settings::from_map(&map).unwrap();
+        assert_eq!(resolve_mass_deletion_threshold_percent(&settings), 100);
+    }
+
+    #[test]
     fn test_resolve_mass_deletion_threshold_80_returns_80() {
         let mut map = HashMap::new();
         map.insert(
