@@ -391,6 +391,10 @@ fn build_settings_pairs(settings: &ConfigSettings) -> Vec<(String, String)> {
         "anomaly_threshold_percent".to_string(),
         settings.anomaly_threshold_percent.to_string(),
     ));
+    pairs.push((
+        "mass_deletion_threshold_percent".to_string(),
+        settings.mass_deletion_threshold_percent.to_string(),
+    ));
 
     pairs
 }
@@ -663,6 +667,10 @@ impl ConfigRepository for ConfigRepo {
                     .get("anomaly_threshold_percent")
                     .and_then(|v| v.parse().ok())
                     .unwrap_or(10.0),
+                mass_deletion_threshold_percent: settings_map
+                    .get("mass_deletion_threshold_percent")
+                    .and_then(|v| v.parse().ok())
+                    .unwrap_or(50),
             },
             root_directories: root_dirs,
             folder_groups,

@@ -118,6 +118,7 @@ mod tests {
             webhook_url: None,
             webhook_payload_template: None,
             anomaly_threshold_percent: 10.0,
+            mass_deletion_threshold_percent: 50,
             max_concurrent_release_syncs: None,
             cache_dir_path: None,
             cache_cleanup_interval: 0,

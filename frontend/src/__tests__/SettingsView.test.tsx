@@ -51,6 +51,7 @@ const { mockSettings, mockDocks, mockTab, mockPlatforms } = vi.hoisted(() => ({
     api_quota_threshold: 80,
     disk_space_threshold_gb: 1,
     default_landing_page: 'dashboard',
+    mass_deletion_threshold_percent: 50,
   },
   mockDocks: [
     { id: 'dock1', name: 'Default', root_path: '/repos/default', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null },
@@ -479,6 +480,36 @@ describe('Keyboard shortcuts', () => {
 
     await new Promise(r => setTimeout(r, 200));
     expect(api.updateSettings).not.toHaveBeenCalled();
+  });
+});
+
+describe('Mass deletion threshold field', () => {
+  it('renders the mass deletion threshold label, help text and value on the sync tab', async () => {
+    mockTab.value = 'sync';
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('massDeletionThreshold')).toBeInTheDocument());
+    expect(screen.getByText('settingsHelpMassDeletionThreshold')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getByDisplayValue('50')).toBeInTheDocument());
+  });
+
+  it('saving the sync tab sends mass_deletion_threshold_percent in the payload', async () => {
+    mockTab.value = 'sync';
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByDisplayValue('50')).toBeInTheDocument());
+    const thresholdInput = screen.getByDisplayValue('50') as HTMLInputElement;
+    fireEvent.change(thresholdInput, { target: { value: '65' } });
+    await waitFor(() => expect(thresholdInput.value).toBe('65'));
+
+    fireEvent.keyDown(document.body, { key: 's', ctrlKey: true });
+
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalled());
+    expect(api.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ mass_deletion_threshold_percent: 65 })
+    );
   });
 });
 

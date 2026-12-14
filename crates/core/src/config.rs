@@ -109,6 +109,11 @@ pub struct ConfigSettings {
         default = "default_anomaly_threshold"
     )]
     pub anomaly_threshold_percent: f64,
+    #[serde(
+        rename = "massDeletionThresholdPercent",
+        default = "default_mass_deletion_threshold"
+    )]
+    pub mass_deletion_threshold_percent: u32,
 }
 fn default_cache_ttl() -> u32 {
     crate::models::Settings::default().cache_ttl_days
@@ -136,6 +141,9 @@ fn default_runtime_config_retention_days() -> u32 {
 }
 fn default_anomaly_threshold() -> f64 {
     crate::models::Settings::default().anomaly_threshold_percent
+}
+fn default_mass_deletion_threshold() -> u32 {
+    crate::models::Settings::default().mass_deletion_threshold_percent
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -813,6 +821,7 @@ pub fn config_to_settings(config: &Config) -> Settings {
         webhook_url: config.settings.webhook_url.clone(),
         webhook_payload_template: config.settings.webhook_payload_template.clone(),
         anomaly_threshold_percent: config.settings.anomaly_threshold_percent,
+        mass_deletion_threshold_percent: config.settings.mass_deletion_threshold_percent,
         max_concurrent_release_syncs: config.settings.max_concurrent_release_syncs,
         cache_dir_path: None,
         cache_cleanup_interval: 0,

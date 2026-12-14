@@ -92,7 +92,7 @@ fn test_detect_mass_deletion() {
         std::fs::write(d.path().join(format!("f{}.txt", i)), "x").unwrap();
     }
     let changes = compare_trees(s.path(), d.path(), &[], None);
-    let exc = detect_exceptions(&changes, s.path(), d.path());
+    let exc = detect_exceptions(&changes, s.path(), d.path(), 50);
     assert!(exc
         .iter()
         .any(|e| matches!(e, SyncException::MassDeletion { .. })));
@@ -107,8 +107,65 @@ fn test_no_mass_deletion_under_threshold() {
     }
     std::fs::write(d.path().join("old.txt"), "x").unwrap();
     let changes = compare_trees(s.path(), d.path(), &[], None);
-    let exc = detect_exceptions(&changes, s.path(), d.path());
+    let exc = detect_exceptions(&changes, s.path(), d.path(), 50);
     assert!(!exc
+        .iter()
+        .any(|e| matches!(e, SyncException::MassDeletion { .. })));
+}
+
+/// A deletion ratio just below, exactly at and just above the default 50
+/// threshold: only the strictly-above case flags, so the configurable
+/// boundary keeps the exact semantics of the old `ratio > 0.5` check.
+#[test]
+fn test_detect_mass_deletion_threshold_boundaries() {
+    for (deleted, adds, expected_mass_deletion) in
+        [(49, 51, false), (50, 50, false), (51, 49, true)]
+    {
+        let s = tempfile::tempdir().unwrap();
+        let d = tempfile::tempdir().unwrap();
+        for i in 0..adds {
+            std::fs::write(s.path().join(format!("new{i}.txt")), "x").unwrap();
+        }
+        for i in 0..deleted {
+            std::fs::write(d.path().join(format!("gone{i}.txt")), "x").unwrap();
+        }
+        let changes = compare_trees(s.path(), d.path(), &[], None);
+        assert_eq!(changes.len(), 100, "fixture must yield exactly 100 changes");
+        let exc = detect_exceptions(&changes, s.path(), d.path(), 50);
+        let flagged = exc
+            .iter()
+            .any(|e| matches!(e, SyncException::MassDeletion { .. }));
+        assert_eq!(
+            flagged,
+            expected_mass_deletion,
+            "deleted {deleted}/100 must {} at threshold 50",
+            if expected_mass_deletion {
+                "flag"
+            } else {
+                "pass"
+            }
+        );
+    }
+}
+
+#[test]
+fn test_detect_mass_deletion_respects_custom_threshold() {
+    // 30% deletions: below the default 50 (passes) but above 20 (flags).
+    let s = tempfile::tempdir().unwrap();
+    let d = tempfile::tempdir().unwrap();
+    for i in 0..7 {
+        std::fs::write(s.path().join(format!("new{i}.txt")), "x").unwrap();
+    }
+    for i in 0..3 {
+        std::fs::write(d.path().join(format!("gone{i}.txt")), "x").unwrap();
+    }
+    let changes = compare_trees(s.path(), d.path(), &[], None);
+    let lenient = detect_exceptions(&changes, s.path(), d.path(), 50);
+    assert!(!lenient
+        .iter()
+        .any(|e| matches!(e, SyncException::MassDeletion { .. })));
+    let strict = detect_exceptions(&changes, s.path(), d.path(), 20);
+    assert!(strict
         .iter()
         .any(|e| matches!(e, SyncException::MassDeletion { .. })));
 }

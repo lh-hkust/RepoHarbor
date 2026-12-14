@@ -1242,3 +1242,119 @@ async fn scheduler_still_schedules_items_with_checksum_parks() {
         Some(ERROR_CATEGORY_CHECKSUM_MISMATCH)
     );
 }
+
+/// The guard reads its threshold from the settings, not a hardcoded
+/// constant: a deletion ratio between the default and a raised threshold
+/// applies, and a ratio above a lowered threshold parks — the value flows
+/// from `PUT /api/settings` (the path the Settings page uses) into the guard
+/// of the very next run.
+#[tokio::test]
+async fn guard_uses_the_configured_mass_deletion_threshold() {
+    let fx = fixture(10).await;
+
+    // Baseline: the first scheduled sync applies the initial content.
+    let (_, first) = run_sync(&fx, TaskSource::Scheduler, false).await;
+    let TaskEvent::TaskCompleted { status, .. } = &first else {
+        panic!("expected a terminal event");
+    };
+    assert_eq!(status, "success");
+
+    let app = routes::create_router(fx.state.clone());
+    let put_threshold = |percent: u32| {
+        Request::builder()
+            .method("PUT")
+            .uri("/api/settings")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::json!({ "mass_deletion_threshold_percent": percent }).to_string(),
+            ))
+            .unwrap()
+    };
+
+    // Raise the threshold to 80.
+    let resp = app.clone().oneshot(put_threshold(80)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // 6 deletes + 2 adds = 8 pending changes, a 75% ratio: above the default
+    // 50 but below the configured 80, so the run applies and the deletions
+    // land on disk (mirror mode propagates deletions on an ungated run).
+    for i in 0..6 {
+        std::fs::remove_file(fx.source.join("content").join(format!("file{i}.txt"))).unwrap();
+    }
+    for i in 0..2 {
+        std::fs::write(
+            fx.source.join("content").join(format!("added{i}.txt")),
+            "added",
+        )
+        .unwrap();
+    }
+    commit_all(&fx.source, "mixed changes");
+    let (_, applied) = run_sync(&fx, TaskSource::Scheduler, false).await;
+    let TaskEvent::TaskCompleted { status, .. } = &applied else {
+        panic!("expected a terminal event");
+    };
+    assert_eq!(
+        status, "success",
+        "a 75% ratio passes the configured 80% threshold"
+    );
+    for i in 0..6 {
+        assert!(
+            !dest_file(&fx, i).exists(),
+            "under the configured threshold the guard steps aside and file {i} is deleted"
+        );
+    }
+    assert!(dest_file(&fx, 6).exists() && dest_file(&fx, 9).exists());
+    for i in 0..2 {
+        assert!(
+            fx.dest.join(format!("added{i}.txt")).exists(),
+            "the accompanying additions must land too"
+        );
+    }
+
+    // Lower the threshold to 70 and stage a 4-of-5 (80%) deletion: the same
+    // flow now parks as a decision point and the files survive.
+    let resp = app.oneshot(put_threshold(70)).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    for i in 6..10 {
+        std::fs::remove_file(fx.source.join("content").join(format!("file{i}.txt"))).unwrap();
+    }
+    std::fs::write(fx.source.join("content").join("one-more.txt"), "more").unwrap();
+    commit_all(&fx.source, "mostly deletions");
+
+    let (parked_id, parked) = run_sync(&fx, TaskSource::Scheduler, false).await;
+    let TaskEvent::TaskCompleted {
+        status,
+        error,
+        category,
+        ..
+    } = &parked
+    else {
+        panic!("expected a terminal event");
+    };
+    assert_eq!(
+        status, TASK_STATUS_AWAITING_CONFIRMATION,
+        "an 80% ratio over the configured 70% threshold parks"
+    );
+    let detail = error.as_deref().unwrap_or_default();
+    assert!(
+        detail.contains("4 of 5"),
+        "counts must be reported: {detail}"
+    );
+    assert!(detail.contains("80%"), "ratio must be reported: {detail}");
+    assert_eq!(category.as_deref(), Some(ERROR_CATEGORY_MASS_DELETION));
+    for i in 6..10 {
+        assert!(
+            dest_file(&fx, i).exists(),
+            "the guard must not delete file {i}"
+        );
+    }
+    let row = fx
+        .state
+        .sync_task_repo
+        .get_by_id(&parked_id)
+        .await
+        .unwrap()
+        .expect("parked task row");
+    assert_eq!(row.status, TASK_STATUS_AWAITING_CONFIRMATION);
+    assert_eq!(row.error_category.as_deref(), Some("mass_deletion"));
+}

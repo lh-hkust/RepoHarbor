@@ -66,6 +66,7 @@ pub struct SettingsResponse {
     pub webhook_configured: bool,
     pub webhook_payload_template: Option<String>,
     pub anomaly_threshold_percent: f64,
+    pub mass_deletion_threshold_percent: u32,
     pub cache_dir_path: Option<String>,
     pub cache_cleanup_interval: u32,
     pub last_cache_cleanup: Option<String>,
@@ -126,6 +127,7 @@ pub async fn get_settings(
         webhook_configured: s.webhook_url.is_some(),
         webhook_payload_template: s.webhook_payload_template,
         anomaly_threshold_percent: s.anomaly_threshold_percent,
+        mass_deletion_threshold_percent: s.mass_deletion_threshold_percent,
         cache_dir_path: s.cache_dir_path,
         cache_cleanup_interval: s.cache_cleanup_interval,
         last_cache_cleanup: s.last_cache_cleanup,
@@ -178,6 +180,7 @@ pub struct UpdateSettingsBody {
     pub webhook_url: Option<Option<String>>,
     pub webhook_payload_template: Option<String>,
     pub anomaly_threshold_percent: Option<f64>,
+    pub mass_deletion_threshold_percent: Option<u32>,
     #[serde(default, deserialize_with = "deserialize_nullable_string")]
     pub cache_dir_path: Option<Option<String>>,
     pub cache_cleanup_interval: Option<u32>,
@@ -342,6 +345,14 @@ pub async fn update_settings(
             return Err(ApiError::BadRequest(
                 "anomaly_threshold_percent must not exceed 1000".to_string(),
             ));
+        }
+    }
+    if let Some(v) = body.mass_deletion_threshold_percent {
+        if !(1..=100).contains(&v) {
+            return Err(ApiError::BadRequestField {
+                field: "mass_deletion_threshold_percent".to_string(),
+                reason: "must be between 1 and 100".to_string(),
+            });
         }
     }
 
@@ -526,6 +537,9 @@ pub async fn update_settings(
     }
     if let Some(v) = body.anomaly_threshold_percent {
         batch.push(("anomaly_threshold_percent".to_string(), v.to_string()));
+    }
+    if let Some(v) = body.mass_deletion_threshold_percent {
+        batch.push(("mass_deletion_threshold_percent".to_string(), v.to_string()));
     }
     let mut cache_dir_changed = false;
     match body.cache_dir_path {
@@ -1049,6 +1063,7 @@ mod tests {
             webhook_configured: false,
             webhook_payload_template: None,
             anomaly_threshold_percent: 10.0,
+            mass_deletion_threshold_percent: 50,
             cache_dir_path: None,
             cache_cleanup_interval: 0,
             last_cache_cleanup: None,

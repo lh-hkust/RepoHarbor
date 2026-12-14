@@ -101,6 +101,50 @@ async fn test_update_settings_persists_scheduled_checksum_action() {
 }
 
 #[tokio::test]
+async fn test_get_settings_returns_mass_deletion_threshold_default() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/settings")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["mass_deletion_threshold_percent"].as_u64().unwrap(),
+        50
+    );
+}
+
+#[tokio::test]
+async fn test_update_settings_persists_mass_deletion_threshold() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"mass_deletion_threshold_percent": 75}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let settings = state.settings.read().unwrap();
+    assert_eq!(settings.mass_deletion_threshold_percent, 75);
+}
+
+#[tokio::test]
 async fn test_update_unrelated_setting_preserves_scheduled_checksum_action_default() {
     let state = common::setup_test_state().await;
     let app = routes::create_router(state.clone());
@@ -852,6 +896,58 @@ async fn update_settings_invalid_log_rotation_size_returns_400() {
         .unwrap();
     let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
     assert_eq!(json["field"].as_str().unwrap(), "log_rotation_size_mb");
+}
+
+#[tokio::test]
+async fn update_settings_invalid_mass_deletion_threshold_returns_400() {
+    for invalid in [0u32, 101] {
+        let state = common::setup_test_state().await;
+        let app = routes::create_router(state);
+
+        let req = Request::builder()
+            .method("PUT")
+            .uri("/api/settings")
+            .header("content-type", "application/json")
+            .body(Body::from(
+                serde_json::json!({"mass_deletion_threshold_percent": invalid}).to_string(),
+            ))
+            .unwrap();
+
+        let resp = app.oneshot(req).await.unwrap();
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+        assert_eq!(
+            json["field"].as_str().unwrap(),
+            "mass_deletion_threshold_percent"
+        );
+        assert!(
+            json["reason"].as_str().unwrap().contains("1")
+                && json["reason"].as_str().unwrap().contains("100"),
+            "reason should explain valid range, got {:?}",
+            json["reason"].as_str()
+        );
+    }
+}
+
+#[tokio::test]
+async fn update_settings_valid_mass_deletion_threshold_returns_200() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"mass_deletion_threshold_percent": 100}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
 }
 
 #[tokio::test]

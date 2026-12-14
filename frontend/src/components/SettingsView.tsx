@@ -282,6 +282,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       { key: 'scheduler_interval', label: t('schedulerInterval'), tab: 'sync', elementId: 'setting-scheduler-interval' },
       { key: 'cache_ttl_days', label: t('cacheTtl'), tab: 'sync', elementId: 'setting-cache-ttl' },
       { key: 'pause_timeout_hours', label: t('pauseTimeout'), tab: 'sync', elementId: 'setting-pause-timeout' },
+      { key: 'mass_deletion_threshold_percent', label: t('massDeletionThreshold'), tab: 'sync', elementId: 'setting-mass-deletion-threshold' },
       { key: 'git_path', label: t('gitPath'), tab: 'sync', elementId: 'setting-git-path' },
       { key: 'default_proxy', label: t('defaultProxy'), tab: 'sync', elementId: 'setting-default-proxy' },
       { key: 'disk_space_threshold', label: t('diskSpaceThreshold'), tab: 'sync', elementId: 'setting-disk-space-threshold' },
@@ -635,6 +636,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         default_proxy: settings.default_proxy,
         cache_ttl_days: settings.cache_ttl_days,
         pause_timeout_hours: settings.pause_timeout_hours,
+        mass_deletion_threshold_percent: settings.mass_deletion_threshold_percent,
         git_path: settings.git_path,
         scheduled_checksum_action: settings.scheduled_checksum_action,
         disk_space_threshold_gb: settings.disk_space_threshold_gb,
@@ -1114,6 +1116,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     const defaults: Partial<Settings> = {
       cache_ttl_days: 7,
       pause_timeout_hours: 24,
+      mass_deletion_threshold_percent: 50,
       scheduled_checksum_action: 'pause',
       disk_space_threshold_gb: 1,
       llm_api_format: 'openai',
@@ -1679,6 +1682,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <MenuItem value="keep_existing">{t('keepExisting')}</MenuItem>
                   </Select>
                 </FormField>
+                <FormField id="setting-mass-deletion-threshold" label={t('massDeletionThreshold')} helpText={t('settingsHelpMassDeletionThreshold')}>
+                  <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} inputProps={{ min: 1, max: 100 }} value={settings.mass_deletion_threshold_percent ?? 50} onChange={e => { setSettings({ ...settings, mass_deletion_threshold_percent: safeNumber(e.target.value, settings.mass_deletion_threshold_percent ?? 50) }); markDirty('sync'); }} />
+                </FormField>
                 <FormField id="setting-disk-space-threshold" label={t('diskSpaceThreshold')} helpText={t('diskSpaceThresholdHint')}>
                   <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => { setSettings({ ...settings, disk_space_threshold_gb: safeNumber(e.target.value, settings.disk_space_threshold_gb ?? 1) }); markDirty('sync'); }} />
                 </FormField>
@@ -2214,6 +2220,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   scheduler_interval_secs: { tab: 'sync', label: t('schedulerInterval') },
                   cache_ttl_days: { tab: 'sync', label: t('cacheTtl') },
                   pause_timeout_hours: { tab: 'sync', label: t('pauseTimeout') },
+                  mass_deletion_threshold_percent: { tab: 'sync', label: t('massDeletionThreshold') },
                   git_path: { tab: 'sync', label: t('gitPath') },
                   default_proxy: { tab: 'sync', label: t('defaultProxy') },
                   disk_space_threshold_gb: { tab: 'sync', label: t('diskSpaceThreshold') },

@@ -6,7 +6,8 @@ import type { TranslationKey } from '../i18n';
 /**
  * U4a: the shared exception formatter is the single point where MassDeletion
  * counts become visible — the confirm dialog, the batch failure reasons and
- * the toasts all render through it.
+ * the toasts all render through it. The LicenseTypeChange backfill covers
+ * the same surface for the license type transition and its file.
  */
 const templates: Record<string, string> = {
   exceptionMassDeletion: 'Mass Deletion Warning',
@@ -56,6 +57,38 @@ describe('formatSyncException (U4a)', () => {
     expect(formatSyncException(unavailable, t)).toBe('Source Unavailable: git remote unreachable');
     const license: SyncException = { kind: 'LicenseTypeChange' };
     expect(formatSyncException(license, t)).toBe('License Type Change');
+  });
+});
+
+describe('formatSyncException LicenseTypeChange (u4a backfill)', () => {
+  it('renders the type transition and the affected file', () => {
+    const exception: SyncException = {
+      kind: 'LicenseTypeChange',
+      old_type: 'MIT',
+      new_type: 'Apache-2.0',
+      file: 'LICENSE.txt',
+    };
+    expect(formatSyncException(exception, t)).toBe('License Type Change: MIT → Apache-2.0 (LICENSE.txt)');
+  });
+
+  it('omits the file part when the file is missing', () => {
+    const exception: SyncException = { kind: 'LicenseTypeChange', old_type: 'MIT', new_type: 'Unknown' };
+    expect(formatSyncException(exception, t)).toBe('License Type Change: MIT → Unknown');
+  });
+
+  it('falls back to the bare label when the types are missing', () => {
+    const exception: SyncException = { kind: 'LicenseTypeChange', file: 'LICENSE.txt' };
+    expect(formatSyncException(exception, t)).toBe('License Type Change');
+  });
+
+  it('renders the delete-kind transition where both types are unknown', () => {
+    const exception: SyncException = {
+      kind: 'LicenseTypeChange',
+      old_type: 'Unknown',
+      new_type: 'Unknown',
+      file: 'LICENSE',
+    };
+    expect(formatSyncException(exception, t)).toBe('License Type Change: Unknown → Unknown (LICENSE)');
   });
 });
 

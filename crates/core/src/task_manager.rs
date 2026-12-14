@@ -391,6 +391,16 @@ pub fn resolve_sync_timeout(settings: &Settings) -> Option<std::time::Duration> 
     }
 }
 
+/// Resolve the mass-deletion guard threshold percent from settings, falling
+/// back to 50 when the stored value is outside 1-100 (the default keeps the
+/// pre-configuration behavior of parking deletions above half the tree).
+pub fn resolve_mass_deletion_threshold_percent(settings: &Settings) -> u32 {
+    match settings.mass_deletion_threshold_percent {
+        v if (1..=100).contains(&v) => v,
+        _ => 50,
+    }
+}
+
 /// Check if a sync error is transient and should be retried.
 pub fn is_retryable_error(e: &crate::error::SyncError) -> bool {
     matches!(
@@ -2163,13 +2173,18 @@ impl InMemoryTaskManagerRef {
         // safety line the preview flow surfaces as exceptions, otherwise a
         // paused-looking item is silently wiped by the next timer tick. Only
         // `MassDeletion` is a red line here: other exception kinds stay
-        // advisory, exactly as before. A run confirmed with `force` applies
+        // advisory, exactly as before. The threshold comes from the same
+        // settings both detection paths read, so the guard and the preview
+        // exceptions never disagree. A run confirmed with `force` applies
         // the deletion; every other run is parked by the worker. Mirror-only:
         // deletions propagate to the dock only in mirror mode (the `apply`
         // Delete branch is gated on `item.mirror`), so a non-mirror item has
         // nothing to protect — running the guard there would only interrupt
         // syncs with false parks.
         if !force && item.mirror && changes.iter().any(|c| matches!(c.kind, ChangeKind::Delete)) {
+            let threshold_percent = resolve_mass_deletion_threshold_percent(
+                &read_settings_poison_aware(&self.settings),
+            );
             let changes_for_guard = changes.clone();
             let source_dir_guard = source_dir.clone();
             let dest_dir_guard = dest_dir.clone();
@@ -2178,6 +2193,7 @@ impl InMemoryTaskManagerRef {
                     &changes_for_guard,
                     &source_dir_guard,
                     &dest_dir_guard,
+                    threshold_percent,
                 )
             })
             .await
@@ -2535,11 +2551,14 @@ impl InMemoryTaskManagerRef {
         if cancel_token.is_cancelled() {
             return Err(crate::error::SyncError::Other(anyhow::anyhow!("cancelled")));
         }
+        let threshold_percent =
+            resolve_mass_deletion_threshold_percent(&read_settings_poison_aware(&self.settings));
         let exceptions = tokio::task::spawn_blocking(move || {
             crate::sync::detect_exceptions(
                 &changes_for_exceptions,
                 &source_dir_clone2,
                 &dest_dir_clone2,
+                threshold_percent,
             )
         })
         .await

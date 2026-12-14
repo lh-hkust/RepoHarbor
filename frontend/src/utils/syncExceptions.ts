@@ -8,7 +8,9 @@ type Translate = (key: TranslationKey) => string;
  * shared by the single-row confirm dialog, the batch failure reasons and
  * their toasts. The MassDeletion variant renders its counts so the warning
  * is actionable (how much is about to be deleted) instead of a bare type
- * label the user cannot act on.
+ * label the user cannot act on. The LicenseTypeChange variant renders the
+ * type transition and the affected file for the same reason: a bare
+ * "License Type Change" label gives the user nothing to inspect.
  */
 export function formatSyncException(exception: SyncException, t: Translate): string {
   const desc = (typeof exception.description === 'string' ? exception.description : '') || (typeof exception.message === 'string' ? exception.message : '') || '';
@@ -37,6 +39,15 @@ export function formatSyncException(exception: SyncException, t: Translate): str
         .replace('{total}', String(total))
         .replace('{percent}', percent);
       return `${typeLabel}: ${detail}`;
+    }
+  }
+  if (exception.kind === 'LicenseTypeChange') {
+    const oldType = typeof exception.old_type === 'string' ? exception.old_type : null;
+    const newType = typeof exception.new_type === 'string' ? exception.new_type : null;
+    const file = typeof exception.file === 'string' ? exception.file : null;
+    if (oldType !== null && newType !== null) {
+      const filePart = file !== null ? ` (${file})` : '';
+      return `${typeLabel}: ${oldType} → ${newType}${filePart}`;
     }
   }
   return desc ? `${typeLabel}: ${desc}` : typeLabel;

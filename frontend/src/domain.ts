@@ -226,6 +226,7 @@ export interface Settings {
   gitlab_instances?: string[];
   llm_api_key_set?: boolean;
   max_concurrent_release_syncs?: number;
+  mass_deletion_threshold_percent?: number;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }

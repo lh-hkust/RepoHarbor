@@ -358,6 +358,8 @@ pub struct Settings {
     pub webhook_payload_template: Option<String>,
     #[serde(default = "default_anomaly_threshold")]
     pub anomaly_threshold_percent: f64,
+    #[serde(default = "default_mass_deletion_threshold")]
+    pub mass_deletion_threshold_percent: u32,
     pub cache_dir_path: Option<String>,
     #[serde(default = "default_cache_cleanup_interval")]
     pub cache_cleanup_interval: u32,
@@ -385,6 +387,9 @@ fn default_runtime_config_retention_days() -> u32 {
 }
 fn default_anomaly_threshold() -> f64 {
     10.0
+}
+fn default_mass_deletion_threshold() -> u32 {
+    50
 }
 fn default_cache_cleanup_interval() -> u32 {
     0
@@ -543,6 +548,7 @@ impl Settings {
                 .get("anomaly_threshold_percent")
                 .and_then(|v| v.parse().ok())
                 .unwrap_or(10.0),
+            mass_deletion_threshold_percent: parse_u32("mass_deletion_threshold_percent", 50)?,
             cache_dir_path: parse("cache_dir_path")?,
             cache_cleanup_interval: parse_u32("cache_cleanup_interval", 0)?,
             last_cache_cleanup: parse("last_cache_cleanup")?,
@@ -599,6 +605,7 @@ impl Default for Settings {
             webhook_url: None,
             webhook_payload_template: None,
             anomaly_threshold_percent: 10.0,
+            mass_deletion_threshold_percent: 50,
             cache_dir_path: None,
             cache_cleanup_interval: 0,
             last_cache_cleanup: None,
@@ -686,6 +693,47 @@ mod settings_tests {
     fn test_settings_default_runtime_config_retention_days() {
         let s = Settings::default();
         assert_eq!(s.runtime_config_retention_days, 14);
+    }
+
+    #[test]
+    fn test_settings_default_mass_deletion_threshold() {
+        let s = Settings::default();
+        assert_eq!(s.mass_deletion_threshold_percent, 50);
+    }
+
+    #[test]
+    fn test_from_map_parses_mass_deletion_threshold() {
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "mass_deletion_threshold_percent".to_string(),
+            "80".to_string(),
+        );
+        let s = Settings::from_map(&map).unwrap();
+        assert_eq!(s.mass_deletion_threshold_percent, 80);
+    }
+
+    #[test]
+    fn test_from_map_mass_deletion_threshold_absent_defaults_50() {
+        let map = std::collections::HashMap::new();
+        let s = Settings::from_map(&map).unwrap();
+        assert_eq!(s.mass_deletion_threshold_percent, 50);
+    }
+
+    #[test]
+    fn test_from_map_invalid_mass_deletion_threshold_returns_error() {
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "mass_deletion_threshold_percent".to_string(),
+            "abc".to_string(),
+        );
+        let result = Settings::from_map(&map);
+        assert!(result.is_err());
+        let err = result.unwrap_err();
+        assert!(
+            matches!(err, SyncException::SettingsParse { ref field, .. } if field == "mass_deletion_threshold_percent"),
+            "expected SettingsParse for mass_deletion_threshold_percent, got {:?}",
+            err
+        );
     }
 
     #[test]

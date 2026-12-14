@@ -343,10 +343,15 @@ fn progress_step(total: u64) -> u64 {
     one_percent.max(10)
 }
 
+/// Detect preview exceptions: a mass deletion is flagged when the deleted
+/// ratio strictly exceeds `threshold_percent` (1-100, callers pass the
+/// settings-resolved value), and a license file type change is flagged from
+/// the changed files themselves.
 pub fn detect_exceptions(
     changes: &[PreviewChange],
     source: &Path,
     dest: &Path,
+    threshold_percent: u32,
 ) -> Vec<SyncException> {
     let mut exceptions = Vec::new();
     let deleted_count = changes
@@ -356,7 +361,8 @@ pub fn detect_exceptions(
     let total_count = changes.len();
     if total_count > 0 {
         let ratio = deleted_count as f64 / total_count as f64;
-        if ratio > 0.5 {
+        let threshold = threshold_percent as f64 / 100.0;
+        if ratio > threshold {
             let deleted_files: Vec<String> = changes
                 .iter()
                 .filter(|c| matches!(c.kind, ChangeKind::Delete))
