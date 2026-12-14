@@ -9,6 +9,7 @@
 
 ### 新增
 
+- 冲突 409 全站呈现为友好双语提示（Wave O）：前端消费 Wave N 铺就的全站 `error_code` 词汇表——全部十个冲突码（`migration_failed` / `migrating` / `migration_in_progress` / `migration_state` / `not_migration_failed` / `sync_running` / `path_conflict` / `path_exists` / `cross_dock` / `snapshot_in_progress`）在通用 `toastError` 兜底（一切非拖放流共用的路径：条目创建/编辑/删除、渡口编辑、发起同步、清理缓存、存储操作）中以 code 优先各自映射为可行动的本地化文案——同步运行中提示稍后再试、渡口迁移失败指明先到渡口页面恢复、路径冲突建议更换路径、快照采集提示等待；原始后端消息保留为括号内的详情后缀，友好标题与原始技术文本双呈现——此前这些冲突 409 落入通用冲突文案，原始英文串（"sync_in_progress"、"Dock is in {} state…"）作为唯一可辨识信息直抵中文界面用户；未知 code 与无 code 的旧版 409 保持既有 category 驱动映射零变化，拖放移动流保留其 ER-24 专用分诊文案
 - 同步异常域打磨（Wave L）：大量删除阈值成为可配置项——`mass_deletion_threshold_percent`（百分比，1-100，默认 50）经设置 API 范围校验、DB 设置仓库与配置导入导出全链贯通（与 `anomaly_threshold_percent` 完全同链），预览异常检测与全量同步守卫两条检测路径解析同一设置值，确认面与守卫因此永不失配：删除占比严格高于配置阈值即挂起（默认 50 保持既有行为），介于配置值与旧的硬编码 50% 之间的占比现在按配置如实放行或挂起；预览检出的许可证类型变更同时补上细节渲染——「旧 → 新」许可证类型迁移连同受影响文件——出现在一切格式化同步异常的表面（单行确认对话框、批量失败 reason 及其 toast），不再只是一行无从检查的「许可证类型变更」标签
 - 存储：新增磁盘行组件，逐盘显示已用 / 总量、剩余空间、RepoHarbor 占用、预计满盘天数与近 7 天增量，并带渡口子行
 - `GET /api/stats/storage-overview` 新增 `snapshot_taken_at`（T1）：最近一次完成的磁盘扫描快照的写入时刻（`YYYY-MM-DD HH:MM:SS`，UTC；没有快照时为 `null`），客户端可据此显示「数据采集于 …」——此前被当作「最近快照」展示的时间实际是统计缓存的刷新时间（`last_snapshot_at`，含义未变）

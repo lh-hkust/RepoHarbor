@@ -94,6 +94,114 @@ describe('mapApiError', () => {
   });
 });
 
+describe('conflict error_code mapping (Wave O)', () => {
+  const codeCases: Array<{ code: string; raw: string; enMessage: string; zhMessage: string }> = [
+    {
+      code: 'migration_failed',
+      raw: 'dock is in the migration_failed state; edit is blocked',
+      enMessage: 'The dock failed to migrate. Recover it from the dock page first, then retry.',
+      zhMessage: '渡口迁移失败，请先在渡口页面恢复后再重试。',
+    },
+    {
+      code: 'migrating',
+      raw: 'dock is migrating; retry once it settles',
+      enMessage: 'The dock is migrating. Wait for the migration to finish, then retry.',
+      zhMessage: '渡口迁移进行中，请等待迁移完成后再重试。',
+    },
+    {
+      code: 'migration_in_progress',
+      raw: 'another dock migration already holds the migration lock',
+      enMessage: 'Another dock migration is already in progress. Try again shortly.',
+      zhMessage: '已有渡口迁移正在进行，请稍后再试。',
+    },
+    {
+      code: 'migration_state',
+      raw: 'dock migration state blocks deletion',
+      enMessage: 'The dock is migrating or failed to migrate, so this operation is blocked.',
+      zhMessage: '渡口迁移中或迁移失败时，无法执行此操作。',
+    },
+    {
+      code: 'not_migration_failed',
+      raw: 'dock is not in the migration_failed state; recovery refused',
+      enMessage: 'The dock is not in a failed migration state — there is nothing to recover.',
+      zhMessage: '该渡口当前没有待恢复的迁移失败状态。',
+    },
+    {
+      code: 'sync_running',
+      raw: 'sync task 42 is still running',
+      enMessage: 'A sync is already running — try again shortly.',
+      zhMessage: '同步进行中，请稍后再试。',
+    },
+    {
+      code: 'path_conflict',
+      raw: 'resolved path conflict across docks',
+      enMessage: 'The path conflicts with an existing repository path. Choose a different one.',
+      zhMessage: '路径与现有仓库路径冲突，请更换路径。',
+    },
+    {
+      code: 'path_exists',
+      raw: 'target path already exists; overwrite not consented',
+      enMessage: 'The target path already exists. Enable overwrite or choose another path.',
+      zhMessage: '目标路径已存在，请选择覆盖或更换路径。',
+    },
+    {
+      code: 'cross_dock',
+      raw: 'resolved path overlaps an item in another dock',
+      enMessage: 'The path overlaps a sync item in another dock. Choose a different path.',
+      zhMessage: '路径与其他渡口下的同步项重叠，请更换路径。',
+    },
+    {
+      code: 'snapshot_in_progress',
+      raw: 'a storage snapshot collection is already in flight',
+      enMessage: 'A storage snapshot is being collected. Try again shortly.',
+      zhMessage: '存储快照采集中，请稍后再试。',
+    },
+  ];
+
+  it.each(codeCases)('maps $code to friendly copy with the raw text as detail', ({ code, raw, enMessage, zhMessage }) => {
+    const mapping = mapApiError(en, new ApiRequestError(raw, 'conflict', 409, code));
+    expect(mapping.category).toBe('conflict');
+    expect(mapping.errorCode).toBe(code);
+    expect(mapping.message).toBe(enMessage);
+    expect(mapping.detail).toBe(raw);
+    expect(mapping.type).toBe('warning');
+    expect(mapping.action).toBeUndefined();
+    expect(mapApiError(zh, new ApiRequestError(raw, 'conflict', 409, code)).message).toBe(zhMessage);
+  });
+
+  it('extracts error_code from a plain response-shaped object', () => {
+    const mapping = mapApiError(en, {
+      message: 'Sync in progress',
+      error_category: 'conflict',
+      status: 409,
+      error_code: 'sync_running',
+    });
+    expect(mapping.errorCode).toBe('sync_running');
+    expect(mapping.category).toBe('conflict');
+    expect(mapping.message).toBe('A sync is already running — try again shortly.');
+    expect(mapping.detail).toBe('Sync in progress');
+    expect(mapping.type).toBe('warning');
+  });
+
+  it('keeps the category-driven path for a legacy 409 without a code (zero change)', () => {
+    const mapping = mapApiError(en, new ApiRequestError('Sync in progress', 'conflict', 409));
+    expect(mapping.category).toBe('conflict');
+    expect(mapping.errorCode).toBeUndefined();
+    expect(mapping.message).toBe('The operation conflicts with the current state.');
+    expect(mapping.type).toBe('warning');
+    expect(mapping.detail).toBe('Sync in progress');
+  });
+
+  it('falls back to the category path for an error_code outside the vocabulary', () => {
+    const mapping = mapApiError(en, new ApiRequestError('a novel conflict', 'conflict', 409, 'brand_new_code'));
+    expect(mapping.category).toBe('conflict');
+    expect(mapping.errorCode).toBeUndefined();
+    expect(mapping.message).toBe('The operation conflicts with the current state.');
+    expect(mapping.detail).toBe('a novel conflict');
+    expect(mapping.type).toBe('warning');
+  });
+});
+
 describe('toastError', () => {
   it('composes context prefix, localized category message and detail suffix', () => {
     const payload = toastError(en, new ApiRequestError('network error: connection refused', 'network', 502), 'syncFailed');
@@ -131,6 +239,17 @@ describe('toastError', () => {
   it('omits retryAfter for non-rate-limit payloads', () => {
     const payload = toastError(en, new ApiRequestError('network error: connection refused', 'network', 502));
     expect(payload.retryAfter).toBeUndefined();
+  });
+
+  it('conflict error codes show the friendly title with the raw backend text as detail suffix', () => {
+    const payload = toastError(zh, new ApiRequestError(
+      'sync_in_progress: task 42 still running',
+      'conflict',
+      409,
+      'sync_running',
+    ), 'syncFailed');
+    expect(payload.type).toBe('warning');
+    expect(payload.message).toBe('同步失败: 同步进行中，请稍后再试。（sync_in_progress: task 42 still running）');
   });
 });
 

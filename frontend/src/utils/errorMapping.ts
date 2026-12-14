@@ -10,6 +10,10 @@ import type { TranslationKey } from '../i18n';
  * - SSE task events / core classifier (crates/core/src/error.rs `SyncError::category()`):
  *   network | auth | not_found | git_error | api_rate_limit | disk_space | timeout | unknown
  *
+ * Conflict 409s additionally carry a machine-readable `error_code`
+ * (docs/reference/errors.md); a code in the known vocabulary wins over the
+ * category classification and maps to its own friendly copy.
+ *
  * The raw (usually English) error text is always preserved as `detail` so the
  * original technical information stays reachable as secondary info (UF-19).
  */
@@ -30,6 +34,11 @@ export type ErrorCategory =
 
 export interface ErrorMapping {
   category: ErrorCategory;
+  /**
+   * Machine-readable conflict `error_code` (e.g. `sync_running`) when the
+   * backend supplied one and it is part of the known vocabulary.
+   */
+  errorCode?: string;
   /** Localized user-facing message (no operation prefix, no raw detail). */
   message: string;
   /** Original raw error text, kept as secondary detail. */
@@ -93,22 +102,47 @@ const CATEGORY_TOAST_TYPE: Record<ErrorCategory, ToastType> = {
   rate_limit: 'warning',
 };
 
+/**
+ * Machine-readable `error_code` vocabulary carried by conflict 409s
+ * (docs/reference/errors.md, Wave N). A known code names the semantic cause
+ * precisely, so its dedicated copy replaces the generic conflict message;
+ * the raw backend text stays reachable as `detail`. Unknown codes — and
+ * legacy conflicts without one — keep the category-driven path unchanged.
+ * This is the generic `toastError` fallback for non-move flows; the drag
+ * flow keeps its own `dockDrop*` triage copy (useDockDrop, ER-24).
+ */
+const ERROR_CODE_MESSAGE_KEYS: Record<string, TranslationKey> = {
+  migration_failed: 'errorCodeMigrationFailed',
+  migrating: 'errorCodeMigrating',
+  migration_in_progress: 'errorCodeMigrationInProgress',
+  migration_state: 'errorCodeMigrationState',
+  not_migration_failed: 'errorCodeNotMigrationFailed',
+  sync_running: 'errorCodeSyncRunning',
+  path_conflict: 'errorCodePathConflict',
+  path_exists: 'errorCodePathExists',
+  cross_dock: 'errorCodeCrossDock',
+  snapshot_in_progress: 'errorCodeSnapshotInProgress',
+};
+
 interface NormalizedErrorInput {
   message: string;
   category?: string;
   status?: number;
   aborted?: boolean;
+  errorCode?: string;
 }
 
 function normalizeErrorInput(error: unknown): NormalizedErrorInput {
   if (error === null || error === undefined) return { message: '' };
   if (typeof error === 'string') return { message: error };
   if (error instanceof Error) {
-    const e = error as Error & { errorCategory?: string; status?: number };
+    // ApiRequestError carries the conflict `error_code` (ER-24 / Wave N).
+    const e = error as Error & { errorCategory?: string; status?: number; errorCode?: string };
     return {
       message: e.message || e.name || String(error),
       category: typeof e.errorCategory === 'string' ? e.errorCategory : undefined,
       status: typeof e.status === 'number' ? e.status : undefined,
+      errorCode: typeof e.errorCode === 'string' ? e.errorCode : undefined,
       aborted: e.name === 'AbortError' || e.name === 'TimeoutError',
     };
   }
@@ -121,6 +155,7 @@ function normalizeErrorInput(error: unknown): NormalizedErrorInput {
       errorCategory?: unknown;
       category?: unknown;
       status?: unknown;
+      error_code?: unknown;
     };
     // DOMException (fetch aborts) is not an Error subclass in every runtime.
     const name = typeof o.name === 'string' ? o.name : undefined;
@@ -131,10 +166,12 @@ function normalizeErrorInput(error: unknown): NormalizedErrorInput {
       (v): v is string => typeof v === 'string',
     );
     const status = typeof o.status === 'number' ? o.status : undefined;
+    const errorCode = typeof o.error_code === 'string' ? o.error_code : undefined;
     return {
       message,
       category,
       status,
+      errorCode,
       aborted: name === 'AbortError' || name === 'TimeoutError',
     };
   }
@@ -200,6 +237,22 @@ export function mapApiError(t: TranslateFn, error: unknown): ErrorMapping {
   const input = normalizeErrorInput(error);
   const raw = input.message.trim();
   const detail = raw.length > 0 ? raw : undefined;
+
+  // A known conflict `error_code` is more precise than any category
+  // classification: it maps straight to its own friendly copy while the raw
+  // backend text rides along as `detail` (the same two-tier presentation the
+  // category path uses). All ten codes are recoverable-state guards on 409
+  // responses, so the toast type follows the conflict precedent (warning).
+  const codeKey = input.errorCode !== undefined ? ERROR_CODE_MESSAGE_KEYS[input.errorCode] : undefined;
+  if (codeKey !== undefined) {
+    return {
+      category: 'conflict',
+      errorCode: input.errorCode,
+      message: t(codeKey),
+      detail,
+      type: CATEGORY_TOAST_TYPE.conflict,
+    };
+  }
 
   let category: ErrorCategory;
   if (input.aborted) {

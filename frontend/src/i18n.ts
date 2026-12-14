@@ -1815,6 +1815,19 @@ export const translations = {
     // FB-38 (Wave G): global banner for unread error-severity notifications
     unreadFailureBannerText: 'You have {count} unread failure notification(s)',
     unreadFailureBannerAction: 'View Notifications',
+    // Wave O: friendly copy for the conflict `error_code` vocabulary (the
+    // generic toastError fallback for non-drag flows; the move flow keeps its
+    // own dockDrop* triage copy). Raw backend text rides along as the detail.
+    errorCodeMigrationFailed: 'The dock failed to migrate. Recover it from the dock page first, then retry.',
+    errorCodeMigrating: 'The dock is migrating. Wait for the migration to finish, then retry.',
+    errorCodeMigrationInProgress: 'Another dock migration is already in progress. Try again shortly.',
+    errorCodeMigrationState: 'The dock is migrating or failed to migrate, so this operation is blocked.',
+    errorCodeNotMigrationFailed: 'The dock is not in a failed migration state — there is nothing to recover.',
+    errorCodeSyncRunning: 'A sync is already running — try again shortly.',
+    errorCodePathConflict: 'The path conflicts with an existing repository path. Choose a different one.',
+    errorCodePathExists: 'The target path already exists. Enable overwrite or choose another path.',
+    errorCodeCrossDock: 'The path overlaps a sync item in another dock. Choose a different path.',
+    errorCodeSnapshotInProgress: 'A storage snapshot is being collected. Try again shortly.',
   },
 
   zh: {
@@ -3627,6 +3640,18 @@ export const translations = {
     // FB-38（Wave G）：未读失败通知全局横幅
     unreadFailureBannerText: '有 {count} 条未读失败通知',
     unreadFailureBannerAction: '查看通知',
+    // Wave O：冲突 `error_code` 词汇表的友好文案（非拖放流的通用 toastError
+    // 兜底；move 流保留自己的 dockDrop* 分诊文案）。原始后端文本仍作 detail 附带。
+    errorCodeMigrationFailed: '渡口迁移失败，请先在渡口页面恢复后再重试。',
+    errorCodeMigrating: '渡口迁移进行中，请等待迁移完成后再重试。',
+    errorCodeMigrationInProgress: '已有渡口迁移正在进行，请稍后再试。',
+    errorCodeMigrationState: '渡口迁移中或迁移失败时，无法执行此操作。',
+    errorCodeNotMigrationFailed: '该渡口当前没有待恢复的迁移失败状态。',
+    errorCodeSyncRunning: '同步进行中，请稍后再试。',
+    errorCodePathConflict: '路径与现有仓库路径冲突，请更换路径。',
+    errorCodePathExists: '目标路径已存在，请选择覆盖或更换路径。',
+    errorCodeCrossDock: '路径与其他渡口下的同步项重叠，请更换路径。',
+    errorCodeSnapshotInProgress: '存储快照采集中，请稍后再试。',
   },
 } as const;
 
