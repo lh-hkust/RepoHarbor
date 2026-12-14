@@ -108,7 +108,7 @@
 | Field | Type | Description |
 |-------|------|-------------|
 | `sourceUrl` | string | Source URL (GitHub repo or tree/branch/path URL) |
-| `repoUrl` | string | Base repository URL |
+| `repoUrl` | string | Base repository URL; on import the item is linked to the repository whose URL equals this value (exact match), so repository-scoped task history finds it |
 | `branch` | string | Branch name (empty for release items) |
 | `sourcePath` | string | Subdirectory path within the repo (empty for full repo) |
 | `type` | string | `repo`, `directory`, or `release` |

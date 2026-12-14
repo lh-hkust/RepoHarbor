@@ -209,11 +209,59 @@ impl ConfigRepo {
         let items_modified = is_full || presence.items;
 
         if items_modified {
+            link_sync_items_to_repositories(conn).await?;
             cleanup_orphan_sync_items(conn).await?;
         }
 
         Ok(())
     }
+}
+
+// Import-time twin of the m20261214_backfill_sync_item_repo_id migration:
+// resolve sync_items.repo_id from git_repositories by exact repo_url == url
+// match. Runs after the full-import table wipes (a full import empties
+// git_repositories), so a resolved id always references a surviving
+// repository and the orphan cleanup that follows never deletes a freshly
+// linked item. Exact match reuses the runtime precedent
+// (GitRepoRepository::find_by_url) and the export contract, which writes the
+// canonical git_repositories.url into each item's repo_url; URLs that merely
+// differ in form (trailing slash, ".git" suffix) stay unlinked.
+async fn link_sync_items_to_repositories<C: ConnectionTrait>(conn: &C) -> Result<(), DbError> {
+    let result = conn
+        .execute_unprepared(
+            "UPDATE sync_items SET repo_id = (SELECT id FROM git_repositories WHERE url = sync_items.repo_url) WHERE repo_id IS NULL AND repo_url <> ''",
+        )
+        .await
+        .map_err(DbError::SeaOrm)?;
+
+    if result.rows_affected() > 0 {
+        tracing::debug!(
+            linked_items = result.rows_affected(),
+            "import: linked sync items to repositories by repo_url"
+        );
+    }
+
+    // Items whose repo_url matches no repository keep repo_id NULL on
+    // purpose: a config may legitimately reference repositories that were
+    // not imported alongside it. Log the gap so it stays visible.
+    let unmatched: Vec<sync_item::Model> = sync_item::Entity::find()
+        .filter(sync_item::Column::RepoId.is_null())
+        .filter(sync_item::Column::RepoUrl.ne(""))
+        .all(conn)
+        .await?;
+    if !unmatched.is_empty() {
+        let urls: Vec<String> = unmatched
+            .iter()
+            .map(|m| crate::utils::redact_credentials(&m.repo_url))
+            .collect();
+        tracing::debug!(
+            unmatched_items = unmatched.len(),
+            repo_urls = ?urls,
+            "import: sync items kept unlinked (no repository matches repo_url)"
+        );
+    }
+
+    Ok(())
 }
 
 fn build_settings_pairs(settings: &ConfigSettings) -> Vec<(String, String)> {
@@ -800,12 +848,17 @@ mod tests {
     }
 
     async fn insert_git_repo(db: &DatabaseConnection, id: &str) {
+        insert_git_repo_with_url(db, id, "https://example.com/repo.git").await;
+    }
+
+    async fn insert_git_repo_with_url(db: &DatabaseConnection, id: &str, url: &str) {
         let now = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let active = git_repository::ActiveModel {
             id: Set(id.to_string()),
-            url: Set("https://example.com/repo.git".to_string()),
+            url: Set(url.to_string()),
             protocol: Set("https".to_string()),
-            platform: Set("github".to_string()),
+            platform: Set(crate::platform::detection::detect_platform(url, &[])
+                .unwrap_or_else(|_| "unknown".to_string())),
             owner: Set("owner".to_string()),
             repo: Set("repo".to_string()),
             repo_created_at: Set(None),
@@ -1121,6 +1174,139 @@ mod tests {
         assert_eq!(
             item.item_type, "source",
             "importing a config with the legacy 'repo' item type must write 'source'"
+        );
+    }
+
+    fn make_config_item_with_repo_url(repo_url: &str) -> ConfigItem {
+        ConfigItem {
+            source_url: repo_url.to_string(),
+            repo_url: repo_url.to_string(),
+            branch: "main".to_string(),
+            source_path: String::new(),
+            item_type: "source".to_string(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            destinations: vec![],
+            schedule: None,
+        }
+    }
+
+    fn make_config_with_items(items: Vec<ConfigItem>) -> Config {
+        Config {
+            schema_version: 4,
+            settings: ConfigSettings::default(),
+            root_directories: vec![],
+            folder_groups: vec![],
+            items,
+            llm: ConfigLlm::default(),
+            exported_at: None,
+        }
+    }
+
+    #[tokio::test]
+    async fn import_links_sync_items_to_matching_repositories() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_git_repo_with_url(&db, "repo-1", "https://example.com/linked.git").await;
+
+        let config = make_config_with_items(vec![make_config_item_with_repo_url(
+            "https://example.com/linked.git",
+        )]);
+        let presence = GroupPresence {
+            items: true,
+            ..Default::default()
+        };
+
+        repo.import_config(&config, MergeMode::Incremental, &presence)
+            .await
+            .unwrap();
+
+        let item = sync_item::Entity::find().one(&db).await.unwrap().unwrap();
+        assert_eq!(
+            item.repo_id.as_deref(),
+            Some("repo-1"),
+            "an imported item must link to the repository matching its repo_url"
+        );
+
+        // The repository drawer task filter resolves items through exactly
+        // this repo_id lookup, so the linked item must be visible to it.
+        let visible_ids: Vec<String> = sync_item::Entity::find()
+            .filter(sync_item::Column::RepoId.eq("repo-1"))
+            .all(&db)
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|m| m.id)
+            .collect();
+        assert!(
+            visible_ids.contains(&item.id),
+            "the repository-scoped item lookup must find the linked item"
+        );
+    }
+
+    #[tokio::test]
+    async fn import_keeps_repo_id_null_without_matching_repository() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_git_repo_with_url(&db, "repo-1", "https://example.com/other.git").await;
+
+        let config = make_config_with_items(vec![make_config_item_with_repo_url(
+            "https://example.com/linked.git",
+        )]);
+        let presence = GroupPresence {
+            items: true,
+            ..Default::default()
+        };
+
+        repo.import_config(&config, MergeMode::Incremental, &presence)
+            .await
+            .unwrap();
+
+        assert_eq!(
+            count_sync_items(&db).await,
+            1,
+            "an item without a matching repository must not block the import"
+        );
+        let item = sync_item::Entity::find().one(&db).await.unwrap().unwrap();
+        assert_eq!(
+            item.repo_id, None,
+            "an item whose repo_url matches no repository must keep repo_id NULL"
+        );
+    }
+
+    #[tokio::test]
+    async fn full_import_wipes_repositories_before_linking_items() {
+        let db = setup_test_db().await;
+        let repo = ConfigRepo::new(db.clone());
+
+        insert_git_repo_with_url(&db, "repo-old", "https://example.com/linked.git").await;
+
+        let config = make_config_with_items(vec![make_config_item_with_repo_url(
+            "https://example.com/linked.git",
+        )]);
+
+        repo.import_config(&config, MergeMode::Full, &GroupPresence::all_true())
+            .await
+            .unwrap();
+
+        // A full import empties git_repositories before the linking pass
+        // runs, so the item finds no match and keeps repo_id NULL — a
+        // dangling id would make the orphan cleanup delete the item.
+        assert_eq!(
+            count_sync_items(&db).await,
+            1,
+            "the imported item must survive the orphan cleanup"
+        );
+        let item = sync_item::Entity::find().one(&db).await.unwrap().unwrap();
+        assert_eq!(item.repo_id, None);
+        assert_eq!(
+            git_repository::Entity::find().count(&db).await.unwrap(),
+            0,
+            "full import must still wipe git_repositories"
         );
     }
 

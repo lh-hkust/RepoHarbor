@@ -219,3 +219,89 @@ async fn test_item_type_migration_is_idempotent() {
 
     assert_eq!(item_type_of(&db, "legacy-repo").await, "source");
 }
+
+async fn repo_id_of(db: &DatabaseConnection, id: &str) -> Option<String> {
+    let rows = db
+        .query_all_raw(sea_orm::Statement::from_string(
+            sea_orm::DatabaseBackend::Sqlite,
+            format!("SELECT repo_id FROM sync_items WHERE id = '{id}'"),
+        ))
+        .await
+        .unwrap();
+    rows[0].try_get::<Option<String>>("", "repo_id").unwrap()
+}
+
+const BACKFILL_SQL: &str = "UPDATE sync_items SET repo_id = (SELECT id FROM git_repositories WHERE url = sync_items.repo_url) WHERE repo_id IS NULL AND repo_url <> ''";
+
+#[tokio::test]
+async fn test_backfill_migration_links_legacy_sync_items() {
+    let db = setup_memory_db().await;
+    // Apply everything except the backfill migration: the first 20
+    // migrations end at m20261209_sync_item_type_source.
+    Migrator::up(&db, Some(20)).await.unwrap();
+
+    db.execute_unprepared(
+        "INSERT INTO git_repositories (id, url, owner, repo) VALUES ('repo-1', 'https://example.com/legacy.git', 'owner', 'repo')",
+    )
+    .await
+    .unwrap();
+
+    for (id, repo_url) in [
+        ("legacy-matched", "https://example.com/legacy.git"),
+        ("legacy-unmatched", "https://example.com/other.git"),
+        ("legacy-empty-url", ""),
+    ] {
+        db.execute_unprepared(&format!(
+            "INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, exclude_patterns, current_state, created_at) VALUES ('{id}', '', '{repo_url}', 'main', '', 'source', 0, '[]', 'idle', '2025-01-01 00:00:00')"
+        ))
+        .await
+        .unwrap();
+    }
+
+    Migrator::up(&db, None).await.unwrap();
+
+    assert_eq!(
+        repo_id_of(&db, "legacy-matched").await.as_deref(),
+        Some("repo-1"),
+        "legacy rows whose repo_url matches a repository must be backfilled"
+    );
+    assert_eq!(
+        repo_id_of(&db, "legacy-unmatched").await,
+        None,
+        "legacy rows without a matching repository must stay NULL"
+    );
+    assert_eq!(
+        repo_id_of(&db, "legacy-empty-url").await,
+        None,
+        "rows with an empty repo_url must stay NULL"
+    );
+}
+
+#[tokio::test]
+async fn test_backfill_migration_is_idempotent() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, Some(20)).await.unwrap();
+
+    db.execute_unprepared(
+        "INSERT INTO git_repositories (id, url, owner, repo) VALUES ('repo-1', 'https://example.com/legacy.git', 'owner', 'repo')",
+    )
+    .await
+    .unwrap();
+    db.execute_unprepared(
+        "INSERT INTO sync_items (id, source_url, repo_url, branch, source_path, item_type, mirror, exclude_patterns, current_state, created_at) VALUES ('legacy-matched', '', 'https://example.com/legacy.git', 'main', '', 'source', 0, '[]', 'idle', '2025-01-01 00:00:00')",
+    )
+    .await
+    .unwrap();
+
+    Migrator::up(&db, None).await.unwrap();
+    // Applying the full chain again (or re-running the data UPDATE) must be
+    // a stable no-op, not an error or a value flip.
+    Migrator::up(&db, None).await.unwrap();
+    db.execute_unprepared(BACKFILL_SQL).await.unwrap();
+
+    assert_eq!(
+        repo_id_of(&db, "legacy-matched").await.as_deref(),
+        Some("repo-1"),
+        "the backfill must be idempotent"
+    );
+}

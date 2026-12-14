@@ -108,7 +108,7 @@
 | 字段 | 类型 | 说明 |
 |-------|------|-------------|
 | `sourceUrl` | string | 源 URL（GitHub 仓库或 tree/branch/path URL） |
-| `repoUrl` | string | 基础仓库 URL |
+| `repoUrl` | string | 基础仓库 URL；导入时按该值与仓库 URL 精确匹配，把同步项链接到对应仓库，使按仓库过滤的任务历史能查到它 |
 | `branch` | string | 分支名（Release 项为空） |
 | `sourcePath` | string | 仓库内的子目录路径（完整仓库则为空） |
 | `type` | string | `repo`、`directory` 或 `release` |
