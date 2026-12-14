@@ -77,8 +77,10 @@ function platformItem(platform: string, total_size: number): StorageByPlatformIt
   return { platform, total_size, source_size: 0, release_size: 0, source_count: 0, release_count: 0, repo_count: 1 };
 }
 
-const githubPlatform = platformItem('GitHub', 7_262_500_000);
-const gitlabPlatform = platformItem('GitLab', 311_500_000);
+// Platform identifiers arrive from the API in the raw lowercase form; the
+// component displays them via platformDisplayName.
+const githubPlatform = platformItem('github', 7_262_500_000);
+const gitlabPlatform = platformItem('gitlab', 311_500_000);
 const totalPlatformBytes = 7_262_500_000 + 311_500_000;
 
 function rowsElement(props: Partial<StorageSecondaryRowsProps> = {}) {
@@ -187,7 +189,7 @@ describe('StorageSecondaryRows', () => {
     expect(githubChip.getAttribute('aria-pressed')).toBe('false');
     expect(gitlabChip.getAttribute('aria-pressed')).toBe('false');
     await user.click(githubChip);
-    expect(onPlatformChange).toHaveBeenCalledWith('GitHub');
+    expect(onPlatformChange).toHaveBeenCalledWith('github');
     expect(screen.getByRole('button', { name: githubLabel }).getAttribute('aria-pressed')).toBe('true');
     // Clicking the selected platform again deselects it.
     await user.click(screen.getByRole('button', { name: githubLabel }));

@@ -55,14 +55,15 @@ const docks: DockStorageStats[] = [
 ];
 
 // Ranking rows returned for the "all docks" scope (six repositories, in the
-// backend's default order). dock-2 owns the last three rows.
+// backend's default order). Platform identifiers arrive from the API in the
+// raw lowercase form; the component displays them via platformDisplayName.
 const allRepos: StorageTopRepoItem[] = [
-  { repo_id: 'repo-morluto-rea', repo_owner: 'morluto', repo_name: 'rea', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'GitHub', storage_size: 6_300_000_000, sync_items_count: 2, source_count: 0, release_count: 0 },
-  { repo_id: 'repo-rpamis-comet', repo_owner: 'rpamis', repo_name: 'comet', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'GitHub', storage_size: 772_300_000, sync_items_count: 1, source_count: 0, release_count: 0 },
-  { repo_id: 'repo-acme-widgets', repo_owner: 'acme', repo_name: 'widgets', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'GitLab', storage_size: 213_400_000, sync_items_count: 1, source_count: 0, release_count: 0 },
-  { repo_id: 'repo-acme-gadgets', repo_owner: 'acme', repo_name: 'gadgets', dock_id: 'dock-2', dock_name: 'Archive', platform: 'GitHub', storage_size: 150_200_000, sync_items_count: 1, source_count: 0, release_count: 0 },
-  { repo_id: 'repo-acme-tools', repo_owner: 'acme', repo_name: 'tools', dock_id: 'dock-2', dock_name: 'Archive', platform: 'GitLab', storage_size: 98_100_000, sync_items_count: 1, source_count: 0, release_count: 0 },
-  { repo_id: 'repo-acme-utils', repo_owner: 'acme', repo_name: 'utils', dock_id: 'dock-2', dock_name: 'Archive', platform: 'GitHub', storage_size: 40_000_000, sync_items_count: 1, source_count: 0, release_count: 0 },
+  { repo_id: 'repo-morluto-rea', repo_owner: 'morluto', repo_name: 'rea', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'github', storage_size: 6_300_000_000, sync_items_count: 2, source_count: 0, release_count: 0 },
+  { repo_id: 'repo-rpamis-comet', repo_owner: 'rpamis', repo_name: 'comet', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'github', storage_size: 772_300_000, sync_items_count: 1, source_count: 0, release_count: 0 },
+  { repo_id: 'repo-acme-widgets', repo_owner: 'acme', repo_name: 'widgets', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'gitlab', storage_size: 213_400_000, sync_items_count: 1, source_count: 0, release_count: 0 },
+  { repo_id: 'repo-acme-gadgets', repo_owner: 'acme', repo_name: 'gadgets', dock_id: 'dock-2', dock_name: 'Archive', platform: 'github', storage_size: 150_200_000, sync_items_count: 1, source_count: 0, release_count: 0 },
+  { repo_id: 'repo-acme-tools', repo_owner: 'acme', repo_name: 'tools', dock_id: 'dock-2', dock_name: 'Archive', platform: 'gitlab', storage_size: 98_100_000, sync_items_count: 1, source_count: 0, release_count: 0 },
+  { repo_id: 'repo-acme-utils', repo_owner: 'acme', repo_name: 'utils', dock_id: 'dock-2', dock_name: 'Archive', platform: 'github', storage_size: 40_000_000, sync_items_count: 1, source_count: 0, release_count: 0 },
 ];
 
 const dock2Repos = allRepos.filter((repo) => repo.dock_id === 'dock-2');
@@ -176,13 +177,14 @@ describe('StorageRepoRanking', () => {
 
   it('narrows rows by platform without changing shares', async () => {
     const onPlatformChange = vi.fn();
-    renderRanking({ platform: 'GitLab', onPlatformChange });
+    renderRanking({ platform: 'gitlab', onPlatformChange });
 
     await screen.findByText('acme/widgets');
     expect(screen.getByText('acme/tools')).toBeTruthy();
     expect(screen.queryByText('morluto/rea')).toBeNull();
     expect(screen.queryByText('acme/gadgets')).toBeNull();
 
+    // The raw 'gitlab' identifier is displayed as the canonical 'GitLab' name.
     expect(
       screen.getByText(t('storageRankingFilteredByPlatform').replace('{platform}', 'GitLab')),
     ).toBeTruthy();
@@ -199,7 +201,7 @@ describe('StorageRepoRanking', () => {
 
   it('keeps the platform hint and clear button when the platform filter hides all rows', async () => {
     const onPlatformChange = vi.fn();
-    const { rerender } = renderRanking({ platform: 'Bitbucket', onPlatformChange });
+    const { rerender } = renderRanking({ platform: 'bitbucket', onPlatformChange });
 
     // No repository belongs to Bitbucket, so the dataset is non-empty but every
     // row is hidden: the platform-filtered hint and the clear entry appear

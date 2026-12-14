@@ -33,7 +33,7 @@ import type {
   StorageTopRepoItem,
 } from '../../domain';
 import { EmptyState, SectionHeader } from '../shared';
-import { formatSize } from '../../utils/format';
+import { formatSize, platformDisplayName } from '../../utils/format';
 import { pctInt, repoShare } from '../../utils/storageMetrics';
 import { logger } from '../../utils/logger';
 
@@ -331,7 +331,7 @@ export function StorageRepoRanking({
               {platform && (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                   <Typography variant="caption" color="text.secondary">
-                    {t('storageRankingFilteredByPlatform').replace('{platform}', platform)}
+                    {t('storageRankingFilteredByPlatform').replace('{platform}', platformDisplayName(platform))}
                   </Typography>
                   {onPlatformChange && (
                     <Button size="small" onClick={() => onPlatformChange(null)}>
@@ -354,7 +354,7 @@ export function StorageRepoRanking({
             {platform && (
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1 }}>
                 <Typography variant="caption" color="text.secondary">
-                  {t('storageRankingFilteredByPlatform').replace('{platform}', platform)}
+                  {t('storageRankingFilteredByPlatform').replace('{platform}', platformDisplayName(platform))}
                 </Typography>
                 {onPlatformChange && (
                   <Button size="small" onClick={() => onPlatformChange(null)}>
@@ -450,7 +450,7 @@ export function StorageRepoRanking({
                             sx={{ display: 'block' }}
                           >
                             {t('storageRepoMeta')
-                              .replace('{platform}', repo.platform)
+                              .replace('{platform}', platformDisplayName(repo.platform))
                               .replace('{dock}', repo.dock_name)
                               .replace('{count}', String(repo.sync_items_count))}
                           </Typography>
@@ -529,7 +529,7 @@ export function StorageRepoRanking({
                         {rowIsOpen && (
                           <Typography variant="caption" color="text.secondary">
                             {t('storageRepoMeta')
-                              .replace('{platform}', repo.platform)
+                              .replace('{platform}', platformDisplayName(repo.platform))
                               .replace('{dock}', repo.dock_name)
                               .replace('{count}', String(repo.sync_items_count))}
                           </Typography>

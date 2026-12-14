@@ -407,8 +407,8 @@ export function StorageTrendPanel({
             </Box>
 
             {/* Two chart blocks side by side from md up, stacked below. */}
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', rowGap: 2 }}>
-              <Box data-testid="trend-size-card" sx={{ width: '100%', md: { width: '50%' }, pr: { xs: 0, md: 1 } }}>
+            <Box sx={{ display: 'flex', flexWrap: 'wrap', alignItems: 'stretch', rowGap: 2, columnGap: { xs: 0, md: 2 } }}>
+              <Box data-testid="trend-size-card" sx={{ flexGrow: 1, flexShrink: 1, flexBasis: { xs: '100%', md: '0%' }, minWidth: 0 }}>
                 <SectionHeader title={t('storageTrendSizeTitle')} mb={1} />
                 <ResponsiveContainer width="100%" height={240}>
                   <AreaChart data={chartRows} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>
@@ -503,7 +503,7 @@ export function StorageTrendPanel({
                   </Box>
                 </Box>
               </Box>
-              <Box data-testid="trend-count-card" sx={{ width: '100%', md: { width: '50%' }, pl: { xs: 0, md: 1 } }}>
+              <Box data-testid="trend-count-card" sx={{ flexGrow: 1, flexShrink: 1, flexBasis: { xs: '100%', md: '0%' }, minWidth: 0 }}>
                 <SectionHeader title={t('storageTrendCountTitle')} mb={1} />
                 <ResponsiveContainer width="100%" height={240}>
                   <AreaChart data={chartRows} margin={{ top: 10, right: 20, bottom: 10, left: 10 }}>

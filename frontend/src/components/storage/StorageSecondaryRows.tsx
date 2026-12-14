@@ -16,7 +16,7 @@ import type {
   StorageOverview,
 } from '../../domain';
 import type { TranslationKey } from '../../i18n';
-import { formatSize } from '../../utils/format';
+import { formatSize, platformDisplayName } from '../../utils/format';
 import { buildDiskLayout, pct1, pctInt } from '../../utils/storageMetrics';
 import { StorageCacheActions } from './StorageCacheActions';
 
@@ -235,7 +235,7 @@ export function StorageSecondaryRows({
   } else if (platforms.length === 1) {
     platformContent = (
       <Typography variant="body2">
-        {t('storagePlatformSingle').replace('{platform}', platforms[0].platform)}
+        {t('storagePlatformSingle').replace('{platform}', platformDisplayName(platforms[0].platform))}
       </Typography>
     );
   } else {
@@ -247,7 +247,7 @@ export function StorageSecondaryRows({
           {sorted.map((item) => {
             const selected = effectivePlatform === item.platform;
             const label = t('storagePlatformChip')
-              .replace('{platform}', item.platform)
+              .replace('{platform}', platformDisplayName(item.platform))
               .replace('{size}', formatSize(item.total_size))
               .replace('{pct}', pctInt(total > 0 ? item.total_size / total : 0) ?? '');
             return (
