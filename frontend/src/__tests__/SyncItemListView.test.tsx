@@ -164,17 +164,17 @@ async function settleSearchDebounce() {
 }
 
 /**
- * Types into the search box keystroke by keystroke through fireEvent. These
- * suites predate the fake-timers jest shim in src/test-setup.ts — the async
- * userEvent path now completes under fake timers (the probe case in the
- * search suite proves it) — but migrating them onto userEvent is tracked
- * separately; each change event fires the same React onChange either way.
+ * Types into the search box keystroke by keystroke through userEvent. The
+ * async path survives fake timers through two cooperating layers: the jest
+ * shim in src/test-setup.ts releases RTL's asyncWrapper microtask drain,
+ * and the setup's advanceTimers option covers userEvent's inter-key waits.
  */
-function typeIntoSearchBox(text: string) {
+async function typeIntoSearchBox(text: string) {
   const input = screen.getByPlaceholderText('searchItems');
-  for (let i = 1; i <= text.length; i++) {
-    fireEvent.change(input, { target: { value: text.slice(0, i) } });
-  }
+  const user = userEvent.setup({
+    advanceTimers: (delay: number) => vi.advanceTimersByTime(delay),
+  });
+  await user.type(input, text);
   return input;
 }
 
@@ -192,7 +192,7 @@ describe('SyncItemListView search semantics', () => {
     renderListView();
 
     expect(screen.getAllByTestId('sync-item-card')).toHaveLength(4);
-    typeIntoSearchBox('hello-world');
+    await typeIntoSearchBox('hello-world');
     await settleSearchDebounce();
     // Search preserves the current (size desc) ordering: alpha (200) before zeta (100).
     expect(cardLabels()).toEqual(['alpha', 'zeta']);
@@ -219,7 +219,7 @@ describe('SyncItemListView search semantics', () => {
   it('matches items by repository owner (case-insensitive)', async () => {
     renderListView();
 
-    typeIntoSearchBox('OCTO');
+    await typeIntoSearchBox('OCTO');
     await settleSearchDebounce();
     expect(cardLabels()).toEqual(['alpha', 'zeta']);
   });
@@ -227,7 +227,7 @@ describe('SyncItemListView search semantics', () => {
   it('matches items by dock name', async () => {
     renderListView();
 
-    typeIntoSearchBox('Mirror Hub');
+    await typeIntoSearchBox('Mirror Hub');
     await settleSearchDebounce();
     expect(cardLabels()).toEqual(['release-item']);
   });
@@ -235,7 +235,7 @@ describe('SyncItemListView search semantics', () => {
   it('does not match a release item by its hidden branch key', async () => {
     renderListView();
 
-    typeIntoSearchBox('main');
+    await typeIntoSearchBox('main');
     await settleSearchDebounce();
     expect(screen.queryAllByTestId('sync-item-card')).toHaveLength(0);
   });
@@ -243,14 +243,14 @@ describe('SyncItemListView search semantics', () => {
   it('still matches by branch and source_path', async () => {
     renderListView();
 
-    typeIntoSearchBox('zeta');
+    await typeIntoSearchBox('zeta');
     await settleSearchDebounce();
     expect(cardLabels()).toEqual(['zeta']);
 
     // Clearing takes effect immediately (no debounce window on empty);
     // the next query settles again before the list re-filters.
     clearSearchBox();
-    typeIntoSearchBox('packages/core');
+    await typeIntoSearchBox('packages/core');
     await settleSearchDebounce();
     expect(screen.queryAllByTestId('sync-item-card')).toHaveLength(0);
   });
@@ -285,7 +285,7 @@ describe('SyncItemListView URL filter sync (H22)', () => {
 
     // Typing echoes in the input but leaves the URL (and the list filter)
     // untouched until the debounce window closes.
-    const searchBox = typeIntoSearchBox('hello');
+    const searchBox = await typeIntoSearchBox('hello');
     expect(getSearch()).not.toContain('q=');
     expect(searchBox).toHaveValue('hello');
     expect(cardLabels()).toHaveLength(4);
@@ -306,7 +306,7 @@ describe('SyncItemListView URL filter sync (H22)', () => {
 
     // A single change pins the write to one exact clock tick, so the window
     // boundary is precise: one millisecond short keeps the URL untouched.
-    typeIntoSearchBox('h');
+    await typeIntoSearchBox('h');
     await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 1); });
     expect(getSearch()).not.toContain('q=');
 
@@ -318,7 +318,7 @@ describe('SyncItemListView URL filter sync (H22)', () => {
     vi.useFakeTimers();
     const { getSearch } = renderListView();
 
-    typeIntoSearchBox('hello');
+    await typeIntoSearchBox('hello');
     await settleSearchDebounce();
     expect(getSearch()).toContain('q=hello');
 
@@ -335,7 +335,7 @@ describe('SyncItemListView URL filter sync (H22)', () => {
 
     // The typed query never reached the URL; the clear must not let the
     // pending write land afterwards either.
-    typeIntoSearchBox('hello');
+    await typeIntoSearchBox('hello');
     const searchBox = clearSearchBox();
     expect(getSearch()).not.toContain('q=');
     expect(searchBox).toHaveValue('');
@@ -348,7 +348,7 @@ describe('SyncItemListView URL filter sync (H22)', () => {
     vi.useFakeTimers();
     const { getSearch, unmount } = renderListView();
 
-    typeIntoSearchBox('hello');
+    await typeIntoSearchBox('hello');
     unmount();
 
     // The debounce timer died with the view: the URL keeps its pre-typing
@@ -362,7 +362,7 @@ describe('SyncItemListView URL filter sync (H22)', () => {
     const { getSearch, navigateTo } = renderListView();
 
     // A typed query leaves its 300ms write pending.
-    const searchBox = typeIntoSearchBox('hello');
+    const searchBox = await typeIntoSearchBox('hello');
     expect(getSearch()).not.toContain('q=');
 
     // An external navigation (back/forward, deep link) changes q before the

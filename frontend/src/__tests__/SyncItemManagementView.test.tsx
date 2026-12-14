@@ -244,18 +244,17 @@ async function settleSearchDebounce() {
 }
 
 /**
- * Types into the search box keystroke by keystroke through fireEvent. Under
- * vitest fake timers the async userEvent APIs hang inside RTL's
- * asyncWrapper (its microtask drain advances the clock only through the
- * jest global, which vitest does not define), so fake-timer typing goes
- * through the synchronous event path instead — each change still fires the
- * same React onChange the real input path fires.
+ * Types into the search box keystroke by keystroke through userEvent. The
+ * async path survives fake timers through two cooperating layers: the jest
+ * shim in src/test-setup.ts releases RTL's asyncWrapper microtask drain,
+ * and the setup's advanceTimers option covers userEvent's inter-key waits.
  */
-function typeIntoSearchBox(text: string) {
+async function typeIntoSearchBox(text: string) {
   const input = screen.getByPlaceholderText('searchItems');
-  for (let i = 1; i <= text.length; i++) {
-    fireEvent.change(input, { target: { value: text.slice(0, i) } });
-  }
+  const user = userEvent.setup({
+    advanceTimers: (delay: number) => vi.advanceTimersByTime(delay),
+  });
+  await user.type(input, text);
   return input;
 }
 
@@ -282,7 +281,7 @@ describe('SyncItemManagementView search semantics', () => {
   it('matches rows by repository name shown in the first column', async () => {
     renderManagementView();
 
-    typeIntoSearchBox('hello-world');
+    await typeIntoSearchBox('hello-world');
     await settleSearchDebounce();
     // Search preserves the current (size desc) ordering: alpha (200) before zeta (100).
     expect(rowLabels()).toEqual(['octocat/hello-world|alpha', 'octocat/hello-world|zeta']);
@@ -291,7 +290,7 @@ describe('SyncItemManagementView search semantics', () => {
   it('matches rows by repository owner (case-insensitive)', async () => {
     renderManagementView();
 
-    typeIntoSearchBox('OCTO');
+    await typeIntoSearchBox('OCTO');
     await settleSearchDebounce();
     expect(rowLabels()).toHaveLength(2);
   });
@@ -299,7 +298,7 @@ describe('SyncItemManagementView search semantics', () => {
   it('matches rows by dock name', async () => {
     renderManagementView();
 
-    typeIntoSearchBox('Mirror Hub');
+    await typeIntoSearchBox('Mirror Hub');
     await settleSearchDebounce();
     expect(rowLabels()).toEqual(['alibaba/fastjson|release']);
   });
@@ -307,7 +306,7 @@ describe('SyncItemManagementView search semantics', () => {
   it('does not match a release row by its hidden branch key', async () => {
     renderManagementView();
 
-    typeIntoSearchBox('main');
+    await typeIntoSearchBox('main');
     await settleSearchDebounce();
     expect(screen.queryAllByTestId('sync-item-row')).toHaveLength(0);
   });
@@ -431,7 +430,7 @@ describe('SyncItemManagementView URL filter sync (H22)', () => {
     // Typing echoes in the input but leaves the URL (and the row filter)
     // untouched until the debounce window closes — five keystrokes produce
     // no navigation at all.
-    const searchBox = typeIntoSearchBox('hello');
+    const searchBox = await typeIntoSearchBox('hello');
     expect(mockRouter.searchParams.get('q')).toBeNull();
     expect(searchBox).toHaveValue('hello');
     expect(rowLabels()).toHaveLength(4);
@@ -458,7 +457,7 @@ describe('SyncItemManagementView URL filter sync (H22)', () => {
 
     // A single change pins the write to one exact clock tick, so the window
     // boundary is precise: one millisecond short keeps the URL untouched.
-    typeIntoSearchBox('h');
+    await typeIntoSearchBox('h');
     await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 1); });
     expect(mockRouter.searchParams.get('q')).toBeNull();
     expect(replaceWriteCount()).toBe(0);
@@ -474,7 +473,7 @@ describe('SyncItemManagementView URL filter sync (H22)', () => {
 
     // The typed query never reached the URL; the clear must not let the
     // pending write land afterwards either.
-    typeIntoSearchBox('hello');
+    await typeIntoSearchBox('hello');
     const searchBox = clearSearchBox();
     expect(mockRouter.searchParams.get('q')).toBeNull();
     expect(searchBox).toHaveValue('');
@@ -488,7 +487,7 @@ describe('SyncItemManagementView URL filter sync (H22)', () => {
     vi.useFakeTimers();
     const view = renderManagementView();
 
-    typeIntoSearchBox('hello');
+    await typeIntoSearchBox('hello');
     view.unmount();
 
     // The debounce timer died with the view: the URL keeps its pre-typing
