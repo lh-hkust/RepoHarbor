@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
 ### Added
 
 - Conflict 409s now surface as friendly bilingual toasts app-wide (Wave O): the frontend consumes the site-wide `error_code` vocabulary (Wave N) — all ten conflict codes (`migration_failed` / `migrating` / `migration_in_progress` / `migration_state` / `not_migration_failed` / `sync_running` / `path_conflict` / `path_exists` / `cross_dock` / `snapshot_in_progress`) map, code-first, to their own actionable localized copy through the generic `toastError` fallback used by every non-drag flow (item create/edit/delete, dock edit, sync start, cache clear, storage actions): a running sync asks to retry shortly, a failed dock migration points to recovery from the dock page first, path conflicts suggest choosing a different path, a snapshot collection asks to wait; the raw backend message is preserved as the parenthesized detail suffix, so the friendly title and the original technical text render together — previously these conflict 409s fell back to the generic conflict copy and the raw English strings ("sync_in_progress", "Dock is in {} state…") reached Chinese-UI users as the only distinguishing detail; unknown codes and legacy codeless 409s keep the category-driven mapping unchanged, and the drag-move flow keeps its own ER-24 triage copy
@@ -764,7 +766,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.1...v1.0.0

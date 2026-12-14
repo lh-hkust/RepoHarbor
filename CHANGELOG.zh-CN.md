@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-15
+
 ### 新增
 
 - 冲突 409 全站呈现为友好双语提示（Wave O）：前端消费 Wave N 铺就的全站 `error_code` 词汇表——全部十个冲突码（`migration_failed` / `migrating` / `migration_in_progress` / `migration_state` / `not_migration_failed` / `sync_running` / `path_conflict` / `path_exists` / `cross_dock` / `snapshot_in_progress`）在通用 `toastError` 兜底（一切非拖放流共用的路径：条目创建/编辑/删除、渡口编辑、发起同步、清理缓存、存储操作）中以 code 优先各自映射为可行动的本地化文案——同步运行中提示稍后再试、渡口迁移失败指明先到渡口页面恢复、路径冲突建议更换路径、快照采集提示等待；原始后端消息保留为括号内的详情后缀，友好标题与原始技术文本双呈现——此前这些冲突 409 落入通用冲突文案，原始英文串（"sync_in_progress"、"Dock is in {} state…"）作为唯一可辨识信息直抵中文界面用户；未知 code 与无 code 的旧版 409 保持既有 category 驱动映射零变化，拖放移动流保留其 ER-24 专用分诊文案
@@ -684,8 +686,8 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...HEAD
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/lh-hkust/RepoHarbor/compare/v0.11.1...v1.0.0
