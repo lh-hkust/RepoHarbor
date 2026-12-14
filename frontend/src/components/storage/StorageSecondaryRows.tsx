@@ -250,15 +250,28 @@ export function StorageSecondaryRows({
               .replace('{platform}', platformDisplayName(item.platform))
               .replace('{size}', formatSize(item.total_size))
               .replace('{pct}', pctInt(total > 0 ? item.total_size / total : 0) ?? '');
+            // The colors are spelled out in `sx` instead of `color="primary"`:
+            // the global theme override of `MuiChip.colorPrimary` paints the
+            // background of outlined chips in the accent color as well, which
+            // put the accent-colored label on an accent-colored pill. The
+            // unselected chip takes the theme's accent text color (the
+            // readable text variant of the primary color in both color modes)
+            // on a transparent background; the selected chip the primary color
+            // with the contrast text color the theme pairs with it.
             return (
               <Chip
                 key={item.platform}
                 label={label}
                 clickable
-                color="primary"
                 variant={selected ? 'filled' : 'outlined'}
                 aria-pressed={selected}
                 onClick={() => handlePlatformClick(item.platform)}
+                sx={(theme) => ({
+                  bgcolor: selected ? theme.palette.primary.main : 'transparent',
+                  color: selected ? theme.palette.primary.contrastText : theme.palette.custom.accentText,
+                  borderColor: selected ? theme.palette.primary.main : theme.palette.custom.accentText,
+                  '&:hover': { bgcolor: selected ? theme.palette.primary.main : theme.palette.action.hover },
+                })}
               />
             );
           })}

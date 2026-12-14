@@ -52,8 +52,13 @@ describe('tourList', () => {
     const tour = tourList.find((candidate) => candidate.id === 'tour-storage-stats');
 
     expect(tour).toBeDefined();
-    expect(tour?.version).toBe(1);
+    // Version 2: the copy describes the redesigned overview, so the tour is
+    // offered again to users who saw version 1.
+    expect(tour?.version).toBe(2);
     expect(tour?.route).toBe('/storage-stats');
+    // Gated on a dock existing: without one the page shows its full-page
+    // empty state and the platform and ranking anchors never mount.
+    expect(tour?.when).toBeInstanceOf(Function);
     // No centered step: the page's first visit lands in its initial data
     // load, where no anchor is mounted, and a centered step would show —
     // and burn — the one-time tour there. The first and last stops share
@@ -200,9 +205,22 @@ describe('selectDueTour', () => {
   });
 
   it('does not start the storage stats tour once its version was seen', () => {
-    const seen = (id: string) => (id === 'tour-storage-stats' ? 1 : 0);
+    const seen = (id: string) => (id === 'tour-storage-stats' ? 2 : 0);
 
     expect(selectDueTour(tourList, '/storage-stats', seen, true, ctx)).toBeNull();
+  });
+
+  it('starts the storage stats tour again for a user who saw version 1', () => {
+    const seen = (id: string) => (id === 'tour-storage-stats' ? 1 : 0);
+
+    expect(selectDueTour(tourList, '/storage-stats', seen, true, ctx)).toMatchObject({
+      id: 'tour-storage-stats',
+      version: 2,
+    });
+  });
+
+  it('does not start the storage stats tour without any dock', () => {
+    expect(selectDueTour(tourList, '/storage-stats', neverSeen, true, { hasDocks: false })).toBeNull();
   });
 
   it('starts the dock bar tour on the docks page when a dock exists', () => {

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderWithTheme } from '../../test-utils';
+import { renderWithTheme, testTheme } from '../../test-utils';
 import { translations } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
 import type { DiskUsageResponse, Settings, StorageByPlatformItem, StorageOverview } from '../../domain';
@@ -11,6 +11,18 @@ import { StorageSecondaryRows } from '../../components/storage/StorageSecondaryR
 import type { StorageSecondaryRowsProps } from '../../components/storage/StorageSecondaryRows';
 
 const t = (key: TranslationKey) => translations.en[key];
+
+/** A hex color of the theme as jsdom reports it through getComputedStyle. */
+function rgb(hex: string): string {
+  const value = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${(value >> 16) & 255}, ${(value >> 8) & 255}, ${value & 255})`;
+}
+
+/** Label color and background of an element, to tell a readable chip from an invisible one. */
+function colors(element: HTMLElement) {
+  const style = getComputedStyle(element);
+  return { color: style.color, background: style.backgroundColor };
+}
 
 // Baseline data from the task book: dock on D:, sync cache and program data
 // on C:, so the cache disk differs from the dock disk.
@@ -188,12 +200,40 @@ describe('StorageSecondaryRows', () => {
     const gitlabChip = screen.getByRole('button', { name: gitlabLabel });
     expect(githubChip.getAttribute('aria-pressed')).toBe('false');
     expect(gitlabChip.getAttribute('aria-pressed')).toBe('false');
+    // pctInt() supplies the only percent sign of a chip label.
+    expect(githubLabel).toBe(`GitHub ${formatSize(7_262_500_000)} · 96%`);
+    expect(githubLabel.match(/%/g)).toHaveLength(1);
     await user.click(githubChip);
     expect(onPlatformChange).toHaveBeenCalledWith('github');
     expect(screen.getByRole('button', { name: githubLabel }).getAttribute('aria-pressed')).toBe('true');
     // Clicking the selected platform again deselects it.
     await user.click(screen.getByRole('button', { name: githubLabel }));
     expect(onPlatformChange).toHaveBeenCalledWith(null);
+  });
+
+  it('keeps the platform chip label readable in both selection states', async () => {
+    const user = userEvent.setup();
+    renderRows({ onPlatformChange: vi.fn() });
+    const chipName = /^GitHub /;
+
+    // Unselected: not color="primary" (its theme override paints outlined
+    // chips in the accent color), a transparent background and the theme's
+    // accent text color for the label.
+    const unselected = screen.getByRole('button', { name: chipName });
+    expect(unselected.classList.contains('MuiChip-colorPrimary')).toBe(false);
+    expect(colors(unselected).color).toBe(rgb(testTheme.palette.custom.accentText));
+    expect(colors(unselected).background).not.toBe(colors(unselected).color);
+    expect(colors(unselected).background).not.toBe(rgb(testTheme.palette.primary.main));
+
+    // Selected: the primary color as the background with the contrast color
+    // the theme pairs with it, so the label stays readable.
+    await user.click(unselected);
+    const selected = screen.getByRole('button', { name: chipName });
+    expect(selected.getAttribute('aria-pressed')).toBe('true');
+    expect(colors(selected)).toEqual({
+      color: rgb(testTheme.palette.primary.contrastText),
+      background: rgb(testTheme.palette.primary.main),
+    });
   });
 
   it('shows the platform empty state', () => {

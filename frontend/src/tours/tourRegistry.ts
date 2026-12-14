@@ -85,18 +85,25 @@ export const tourList: TourDefinition[] = [
     ],
   },
   {
-    // Feature tour of the storage statistics page: what the numbers cover,
-    // where the platform split and the top repositories live, and how the
-    // trend view is narrowed with the range buttons of its tab. Every step
-    // carries a target, so the tour stays pending — and unrecorded — through
-    // the page's initial data load, while its anchors are not mounted yet;
-    // the page announces its readiness once its data has landed and the tour
-    // starts complete then. The first and the last stop share the tabs
-    // anchor: the tabs sit at the top of the page content, so they stand in
-    // for the page itself.
+    // Feature tour of the storage statistics page: what the page shows, where
+    // the platform line and the repository ranking live, and how the trend
+    // view is narrowed with the range buttons of its tab. Version 2: the copy
+    // describes the redesigned overview (disk rows, repository ranking and
+    // secondary rows), so users who saw version 1 are offered the tour again.
+    // Every step carries a target, so the tour stays pending — and
+    // unrecorded — through the page's initial data load, while its anchors
+    // are not mounted yet; the page announces its readiness once its data has
+    // landed and the tour starts complete then. The first and the last stop
+    // share the tabs anchor: the tabs sit at the top of the page content, so
+    // they stand in for the page itself. Gated on a dock existing: without
+    // one the page shows a full-page empty state, so the platform and the
+    // ranking anchors never mount although the page still announces that it
+    // is ready — the tour would start on the tabs anchor alone and be
+    // recorded as seen in that truncated form.
     id: 'tour-storage-stats',
-    version: 1,
+    version: 2,
     route: '/storage-stats',
+    when: (ctx) => ctx.hasDocks,
     steps: [
       {
         target: '[data-tour="storage-stats-tabs"]',
