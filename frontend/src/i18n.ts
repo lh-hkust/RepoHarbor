@@ -266,6 +266,8 @@ export const translations = {
     // Issue 3: Dock selection
     selectDock: 'Select Dock',
     selectDockHint:
+      'Choose a dock to associate with this repository. The storage path is determined by this dock and its naming strategy.',
+    selectDockHintWizard:
       'Choose a dock to associate with this repository. The storage path is determined by this dock and its naming strategy (previewed in later steps).',
     dockPathPreviewLabel: 'Storage path preview',
     noDocksAvailable: 'No docks available. Create a dock first in Settings.',
@@ -2079,7 +2081,9 @@ export const translations = {
 
     // Issue 3: Dock selection
     selectDock: '选择渡口',
-    selectDockHint: '选择关联到此仓库的渡口。存储路径由此渡口与命名策略决定（后续步骤有预览）。',
+    selectDockHint: '选择关联到此仓库的渡口。存储路径由此渡口与命名策略决定。',
+    selectDockHintWizard:
+      '选择关联到此仓库的渡口。存储路径由此渡口与命名策略决定（后续步骤有预览）。',
     dockPathPreviewLabel: '存储路径预览',
     noDocksAvailable: '暂无可用渡口，请先在设置中创建。',
 

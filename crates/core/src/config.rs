@@ -1743,6 +1743,7 @@ destinations = []
             notif_email_digest: Some(false),
             runtime_config_retention_days: 14,
             anomaly_threshold_percent: 50.0,
+            mass_deletion_threshold_percent: 75,
             ..Default::default()
         });
 
@@ -1754,6 +1755,7 @@ destinations = []
         assert_eq!(settings.notif_email_digest, Some(false));
         assert_eq!(settings.runtime_config_retention_days, 14);
         assert_eq!(settings.anomaly_threshold_percent, 50.0);
+        assert_eq!(settings.mass_deletion_threshold_percent, 75);
     }
 
     #[test]

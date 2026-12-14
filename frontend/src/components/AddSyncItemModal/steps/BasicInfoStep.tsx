@@ -58,7 +58,7 @@ export function BasicInfoStep({
       </Box>
 
       <Box sx={{ mb: 2 }}>
-        <FormField label={t('selectDock')} helpText={t('selectDockHint')}>
+        <FormField label={t('selectDock')} helpText={t('selectDockHintWizard')}>
           <FormControl fullWidth>
             <Select
               value={dockId}

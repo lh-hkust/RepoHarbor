@@ -3578,6 +3578,35 @@ mod tests {
     }
 
     #[test]
+    fn test_resolve_mass_deletion_threshold_out_of_range_falls_back_50() {
+        let mut map = HashMap::new();
+        map.insert(
+            "mass_deletion_threshold_percent".to_string(),
+            "0".to_string(),
+        );
+        let settings = Settings::from_map(&map).unwrap();
+        assert_eq!(resolve_mass_deletion_threshold_percent(&settings), 50);
+
+        map.insert(
+            "mass_deletion_threshold_percent".to_string(),
+            "101".to_string(),
+        );
+        let settings = Settings::from_map(&map).unwrap();
+        assert_eq!(resolve_mass_deletion_threshold_percent(&settings), 50);
+    }
+
+    #[test]
+    fn test_resolve_mass_deletion_threshold_80_returns_80() {
+        let mut map = HashMap::new();
+        map.insert(
+            "mass_deletion_threshold_percent".to_string(),
+            "80".to_string(),
+        );
+        let settings = Settings::from_map(&map).unwrap();
+        assert_eq!(resolve_mass_deletion_threshold_percent(&settings), 80);
+    }
+
+    #[test]
     fn test_is_cache_expired_within_ttl() {
         let now = Utc::now();
         let paused_at = now - chrono::Duration::days(3);

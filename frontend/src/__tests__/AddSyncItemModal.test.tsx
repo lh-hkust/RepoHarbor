@@ -231,6 +231,33 @@ describe('AddSyncItemModal', () => {
     expect(screen.getByText(/\/repos\/default\/test\/repo\/source/)).toBeInTheDocument();
   });
 
+  it('refreshes the first-step path preview after the branch changes on the content step', async () => {
+    // jsdom lacks scrollIntoView, which MUI Autocomplete calls when its
+    // options list is interacted with.
+    Element.prototype.scrollIntoView = vi.fn();
+    const user = userEvent.setup();
+    // A dock whose naming strategy interpolates {branch} keeps the preview
+    // dependent on live wizard state.
+    const branchDocks: DockListItem[] = mockDocks.map((d) =>
+      d.id === 'dock1' ? { ...d, naming_strategy: '{owner}/{repo}/{branch}/{type}' } : d,
+    );
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} docks={branchDocks} />);
+    // Step 0 previews the path with the default branch before any pick.
+    expect(screen.getByText(/\/repos\/default\/test\/repo\/main\/source/)).toBeInTheDocument();
+
+    // Pick another branch on the sync content step.
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    await user.click(screen.getByDisplayValue('main'));
+    await user.click(await screen.findByRole('option', { name: 'develop' }));
+
+    // Returning to step 0 recomputes the preview with the new branch.
+    await user.click(screen.getByText('stepBasicInfo'));
+    expect(screen.getByText(/\/repos\/default\/test\/repo\/develop\/source/)).toBeInTheDocument();
+    expect(
+      screen.queryByText(/\/repos\/default\/test\/repo\/main\/source/),
+    ).not.toBeInTheDocument();
+  });
+
   it('shows content descriptions for both sync type options in create mode', () => {
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     expect(screen.getByText(/typeSourceContentHint/)).toBeInTheDocument();
@@ -374,6 +401,13 @@ describe('AddSyncItemModal', () => {
     await navigateToFrequencyStep(user);
     expect(screen.getByText('networkAccessGroup')).toBeInTheDocument();
     expect(screen.getByText('proxyField')).toBeInTheDocument();
+    // The sync timeout stays above the group title in the DOM: it belongs to
+    // the execution policy block, not the network access group.
+    const timeoutLabel = screen.getByText('releaseSyncTimeout');
+    const groupTitle = screen.getByText('networkAccessGroup');
+    expect(
+      timeoutLabel.compareDocumentPosition(groupTitle) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).not.toBe(0);
   });
 
   it('edit mode loads existing item data', async () => {
