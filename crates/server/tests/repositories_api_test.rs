@@ -2,7 +2,10 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use repoharbor_core::models::NewSyncItem;
 use repoharbor_server::routes;
+use repoharbor_server::state::AppState;
+use sea_orm::ConnectionTrait;
 use tower::ServiceExt;
 
 // === POST /api/repositories — create repository ===
@@ -246,6 +249,186 @@ async fn test_create_repository_duplicate_url_returns_existing() {
         .unwrap();
     let json2: serde_json::Value = serde_json::from_slice(&body2).unwrap();
     assert_eq!(json2["id"].as_str().unwrap(), first_id);
+}
+
+// === POST /api/repositories — orphaned sync items relink on create ===
+
+/// Insert a sync item row shaped like an imported-but-unlinked item:
+/// `repo_url` set, `repo_id` NULL. Items created through the repository
+/// layer start with an empty `repo_url`, so the row is rewired with raw
+/// SQL afterwards (the import path is the only writer of `repo_url`).
+async fn seed_unlinked_item(state: &AppState, dock_id: &str, repo_url: &str) -> String {
+    let item = state
+        .sync_item_repo
+        .create(NewSyncItem {
+            repo_id: String::new(),
+            dock_id: dock_id.to_string(),
+            item_type: "source".to_string(),
+            branch: "main".to_string(),
+            source_path: String::new(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
+            sync_timeout_seconds: None,
+        })
+        .await
+        .unwrap();
+    state
+        .db
+        .execute_unprepared(&format!(
+            "UPDATE sync_items SET repo_url = '{repo_url}', repo_id = NULL WHERE id = '{}'",
+            item.id
+        ))
+        .await
+        .unwrap();
+    item.id
+}
+
+#[tokio::test]
+async fn test_create_repository_links_orphaned_sync_items_by_exact_repo_url() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state.clone());
+
+    let dock = state
+        .dock_repo
+        .create("test-dock", "C:/tmp/test", "flat")
+        .await
+        .unwrap();
+    let url = "https://github.com/octocat/hello-world";
+    let matching_id = seed_unlinked_item(&state, &dock.id, url).await;
+    let differing_id =
+        seed_unlinked_item(&state, &dock.id, "https://github.com/octocat/other-repo").await;
+
+    let body = serde_json::json!({"url": url}).to_string();
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/repositories")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    let repo_id = json["id"].as_str().unwrap().to_string();
+
+    let matching = state
+        .sync_item_repo
+        .get(&matching_id)
+        .await
+        .unwrap()
+        .expect("seeded item should exist");
+    assert_eq!(
+        matching.repo_id, repo_id,
+        "item whose repo_url equals the created repository url should be linked"
+    );
+
+    let differing = state
+        .sync_item_repo
+        .get(&differing_id)
+        .await
+        .unwrap()
+        .expect("seeded item should exist");
+    assert_eq!(
+        differing.repo_id, "",
+        "item whose repo_url differs should stay unlinked (exact match only)"
+    );
+}
+
+#[tokio::test]
+async fn test_create_repository_duplicate_url_leaves_orphans_unlinked() {
+    let state = common::setup_test_state().await;
+
+    let url = "https://github.com/octocat/hello-world";
+    // Created through the repository layer directly, so the POST below
+    // takes the find_by_url early return instead of the create path.
+    let existing = state.git_repo.create(url, &[]).await.unwrap();
+
+    let dock = state
+        .dock_repo
+        .create("test-dock", "C:/tmp/test", "flat")
+        .await
+        .unwrap();
+    let orphan_id = seed_unlinked_item(&state, &dock.id, url).await;
+
+    let app = routes::create_router(state.clone());
+    let body = serde_json::json!({"url": url}).to_string();
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/repositories")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["id"].as_str().unwrap(), existing.id);
+
+    let orphan = state
+        .sync_item_repo
+        .get(&orphan_id)
+        .await
+        .unwrap()
+        .expect("seeded item should exist");
+    assert_eq!(
+        orphan.repo_id, "",
+        "the existing-repository early return must not link orphaned items"
+    );
+}
+
+#[tokio::test]
+async fn test_create_repository_without_matching_items_creates_normally() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state.clone());
+
+    let body = serde_json::json!({"url": "https://github.com/octocat/hello-world"}).to_string();
+    let response = app
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/repositories")
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert!(json["id"].is_string());
+    assert_eq!(json["platform"].as_str().unwrap(), "github");
+    assert_eq!(json["owner"].as_str().unwrap(), "octocat");
+    assert_eq!(json["repo"].as_str().unwrap(), "hello-world");
+
+    let items = state.sync_item_repo.list_all().await.unwrap();
+    assert!(
+        items.is_empty(),
+        "no matching items exist, so creation must leave the sync items table untouched"
+    );
 }
 
 // === GET /api/repositories/:id/branches — list branches ===

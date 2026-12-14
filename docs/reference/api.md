@@ -29,7 +29,7 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | Method | Path | Description |
 |--------|------|-------------|
 | `GET` | `/api/repositories` | List all repositories (optional: `?dock_id=...`). Returns aggregate fields: `sync_item_count`, `dock_names`, `aggregated_status`, `has_dirty_items` |
-| `POST` | `/api/repositories` | Create a repository from a URL (body: `{ "url": "https://github.com/owner/repo" }`) |
+| `POST` | `/api/repositories` | Create a repository from a URL (body: `{ "url": "https://github.com/owner/repo" }`). Creating a new repository also links sync items whose `repo_url` exactly equals the new repository's url and whose `repo_id` is still NULL (import leftovers; best-effort, never fails the creation). A url that already exists returns the existing repository without relinking. |
 | `GET` | `/api/repositories/:id` | Get repository details |
 | `GET` | `/api/repositories/:id/delete-preview` | Preview the impact of deleting a repository. Returns sync_items, sync_tasks, dock_repository associations that will be cascade-deleted, plus a list of local files |
 | `DELETE` | `/api/repositories/:id` | Delete a repository. Cascade-deletes associated sync_items, sync_tasks, dock_repository records, and the repository itself. Optional `?delete_files=true` to also delete locally synced files |

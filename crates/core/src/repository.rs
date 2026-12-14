@@ -60,6 +60,9 @@ pub trait SyncItemRepository: Send + Sync {
     async fn delete(&self, id: &str) -> Result<(), DbError>;
     async fn delete_by_dock(&self, dock_id: &str) -> Result<u64, DbError>;
     async fn delete_by_repo(&self, repo_id: &str) -> Result<u64, DbError>;
+    /// Links still-unlinked sync items to one repository by exact
+    /// `repo_url` match; see the implementing repo for the scenario.
+    async fn link_items_to_repo(&self, repo_url: &str, repo_id: &str) -> Result<u64, DbError>;
     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError>;
     async fn move_item(
         &self,

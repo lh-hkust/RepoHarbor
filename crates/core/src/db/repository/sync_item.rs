@@ -418,6 +418,33 @@ impl SyncItemRepository for SyncItemRepo {
         Ok(result.rows_affected)
     }
 
+    /// Links still-unlinked sync items to one repository by exact
+    /// `repo_url` match: `UPDATE sync_items SET repo_id = ? WHERE
+    /// repo_id IS NULL AND repo_url = ?`.
+    ///
+    /// FB-27 leftover scenario: a full import wipes `git_repositories`
+    /// while its items honestly keep `repo_id` NULL, and nothing relinked
+    /// them until the next import or migration ran. When a repository is
+    /// (re-)created for that same url, this claims the orphaned rows at
+    /// once so the drawer's repository-filtered task queries see them
+    /// immediately. Exact match only — same key as the import-side linker
+    /// and the m20261214 migration, so url forms that differ by a
+    /// trailing slash or a ".git" suffix stay unlinked. Idempotent: rows
+    /// already linked, or matched by nothing, are never touched. Returns
+    /// the number of rows linked.
+    async fn link_items_to_repo(&self, repo_url: &str, repo_id: &str) -> Result<u64, DbError> {
+        let result = sync_item::Entity::update_many()
+            .col_expr(
+                sync_item::Column::RepoId,
+                Expr::value(Option::<String>::Some(repo_id.to_string())),
+            )
+            .filter(sync_item::Column::RepoId.is_null())
+            .filter(sync_item::Column::RepoUrl.eq(repo_url))
+            .exec(&self.db)
+            .await?;
+        Ok(result.rows_affected)
+    }
+
     async fn count_by_dock(&self, dock_id: &str) -> Result<i64, DbError> {
         let count = sync_item::Entity::find()
             .filter(sync_item::Column::DockId.eq(dock_id))

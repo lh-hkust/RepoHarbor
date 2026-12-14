@@ -29,7 +29,7 @@
 | 方法 | 路径 | 说明 |
 |--------|------|-------------|
 | `GET` | `/api/repositories` | 列出所有仓库（可选：`?dock_id=...`）。返回聚合字段：`sync_item_count`、`dock_names`、`aggregated_status`、`has_dirty_items` |
-| `POST` | `/api/repositories` | 从 URL 创建仓库（请求体：`{ "url": "https://github.com/owner/repo" }`） |
+| `POST` | `/api/repositories` | 从 URL 创建仓库（请求体：`{ "url": "https://github.com/owner/repo" }`）。新建仓库时会顺带把 `repo_url` 与新仓库 url 精确相等且 `repo_id` 仍为 NULL 的同步项即时补链（导入遗留场景；尽力而为，绝不让创建本身失败）。URL 已存在时直接返回既有仓库、不做补链。 |
 | `GET` | `/api/repositories/:id` | 获取仓库详情 |
 | `GET` | `/api/repositories/:id/delete-preview` | 预览删除仓库的影响。返回将被级联删除的 sync_items、sync_tasks、dock_repository 关联，以及本地文件列表 |
 | `DELETE` | `/api/repositories/:id` | 删除仓库。级联删除关联的 sync_items、sync_tasks、dock_repository 记录和仓库本身。可选 `?delete_files=true` 同时删除本地同步文件 |

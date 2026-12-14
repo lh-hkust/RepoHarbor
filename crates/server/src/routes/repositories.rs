@@ -11,6 +11,7 @@ use repoharbor_core::paths;
 use repoharbor_core::repository::{
     DockRepository, GitRepoRepository, SyncItemRepository, SyncTaskRepository,
 };
+use repoharbor_core::utils::redact_credentials;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -83,7 +84,30 @@ pub async fn create_repository(
     if let Some(existing) = db.find_by_url(url).await? {
         return Ok(Json(existing));
     }
-    Ok(Json(db.create(url, &state.gitlab_instances).await?))
+    let repo = db.create(url, &state.gitlab_instances).await?;
+
+    // FB-27 leftover scenario: a full import wipes git_repositories while
+    // its items honestly keep repo_id NULL, so re-creating a repository
+    // should claim those orphaned items right away instead of waiting for
+    // the next import or migration. Best-effort only — linking is an
+    // enhancement and never a reason to fail the creation itself.
+    match state.sync_item_repo.link_items_to_repo(url, &repo.id).await {
+        Ok(linked_items) if linked_items > 0 => tracing::info!(
+            repo_id = %repo.id,
+            repo_url = %redact_credentials(url),
+            linked_items,
+            "repositories: linked orphaned sync items to the created repository"
+        ),
+        Ok(_) => {}
+        Err(e) => tracing::warn!(
+            error = %e,
+            repo_id = %repo.id,
+            repo_url = %redact_credentials(url),
+            "repositories: failed to link orphaned sync items to the created repository"
+        ),
+    }
+
+    Ok(Json(repo))
 }
 
 pub async fn list_repositories(
