@@ -455,6 +455,7 @@ export interface StorageOverview {
   data_dir_path: string;
   cache_dir_path: string;
   last_snapshot_at: string | null;
+  snapshot_taken_at?: string | null;
   snapshot_age_seconds: number | null;
   days_until_full: number | null;
 }
