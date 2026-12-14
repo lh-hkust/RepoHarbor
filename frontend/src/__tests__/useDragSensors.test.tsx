@@ -15,7 +15,7 @@ type SensorDescriptorLike = {
 };
 
 function useDragSensorDescriptors(): SensorDescriptorLike[] {
-  const { result } = renderHook(() => useDragSensors());
+  const { result } = renderHook(useDragSensors);
   return result.current as unknown as SensorDescriptorLike[];
 }
 

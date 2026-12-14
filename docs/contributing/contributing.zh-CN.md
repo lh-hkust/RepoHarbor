@@ -261,6 +261,7 @@ function parseSource(url: string, rootId: string): SyncItem {
 
 **手动（PR 前运行）：**
 
+- [ ] 一键运行全部检查：`./scripts/check.sh`（fmt、前端构建/测试/lint、clippy、测试；Windows 上若未设置 `CARGO_BUILD_JOBS`，脚本会把 cargo 并行度限制为 4）
 - [ ] `cargo test`
 - [ ] `npm ci && npm run build`（如果前端有变更）
 - [ ] 检查 `git diff --staged` 中的密钥、调试语句、被注释掉的代码

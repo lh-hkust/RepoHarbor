@@ -9,6 +9,7 @@
 - Tests: `cargo test`
 - Formatting: `cargo fmt`
 - Lint: `cargo clippy -- -D warnings`
+- Check all (fmt + frontend + clippy + tests): `./scripts/check.sh`
 
 ### Default Port
 **8427** (mnemonic: "HARB" on phone keypad). See docs/explanation/design-philosophy.md for rationale.

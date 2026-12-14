@@ -261,6 +261,7 @@ Before creating any commit, verify:
 
 **Manual (run before PR):**
 
+- [ ] Run all checks at once: `./scripts/check.sh` (fmt, frontend build/test/lint, clippy, tests; on Windows, the script caps cargo parallelism at 4 if `CARGO_BUILD_JOBS` is unset)
 - [ ] `cargo test`
 - [ ] `npm ci && npm run build` (if frontend changed)
 - [ ] Review `git diff --staged` for secrets, debug statements, commented-out code
