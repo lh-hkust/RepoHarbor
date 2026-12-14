@@ -9,6 +9,7 @@
 
 ### 新增
 
+- 存储：新增磁盘行组件，逐盘显示已用 / 总量、剩余空间、RepoHarbor 占用、预计满盘天数与近 7 天增量，并带渡口子行
 - `GET /api/stats/storage-overview` 新增 `snapshot_taken_at`（T1）：最近一次完成的磁盘扫描快照的写入时刻（`YYYY-MM-DD HH:MM:SS`，UTC；没有快照时为 `null`），客户端可据此显示「数据采集于 …」——此前被当作「最近快照」展示的时间实际是统计缓存的刷新时间（`last_snapshot_at`，含义未变）
 - 存储：新增前端存储指标推导模块（盘占用、预计满盘、按日历天数的日均、占比、新鲜度）并补充可选字段 `snapshot_taken_at`
 - 一键仓库检查脚本：`./scripts/check.sh` 按固定顺序运行格式化、前端构建/测试/lint、clippy 与 Rust 测试，任一失败即停止；Windows 上若未设置 `CARGO_BUILD_JOBS`，脚本会把 cargo 并行度限制为 4

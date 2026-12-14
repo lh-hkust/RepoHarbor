@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Storage: add the disk rows component showing used / total, free space, RepoHarbor usage per disk, days until full and the last 7 days growth, with dock sub-rows
 - `GET /api/stats/storage-overview` gained `snapshot_taken_at` (T1): the write time of the most recent completed disk-scan snapshot (`YYYY-MM-DD HH:MM:SS` UTC, `null` when no snapshot exists), so the client can show when the displayed numbers were actually collected — previously the value surfaced as "recent snapshot" was the stats-cache refresh time (`last_snapshot_at`, whose meaning is unchanged)
 - Storage: add the frontend storage metrics module (disk usage, days until full, calendar-day averages, share, freshness) and the optional `snapshot_taken_at` field
 - One-shot repository check script: `./scripts/check.sh` runs fmt, frontend build/test/lint, clippy and Rust tests in a fixed order and stops at the first failure; on Windows, if `CARGO_BUILD_JOBS` is unset, the script caps cargo parallelism at 4
