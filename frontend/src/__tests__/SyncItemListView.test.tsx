@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, act } from '@testing-library/react';
+import { screen, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { RefObject } from 'react';
@@ -142,6 +142,7 @@ function cardLabels(): string[] {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.clearAllMocks();
 });
 
@@ -149,50 +150,88 @@ beforeEach(() => {
   mockMatchMedia();
 });
 
+// The search box debounces its URL write-back by 300ms (the URL stays the
+// filter's single source of truth; only the write is throttled), so typing
+// tests run under fake timers and settle the debounce before asserting.
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** Settles the search box debounce so the pending q write-back lands. */
+async function settleSearchDebounce() {
+  await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS); });
+}
+
+/**
+ * Types into the search box keystroke by keystroke through fireEvent. Under
+ * vitest fake timers the async userEvent APIs hang inside RTL's
+ * asyncWrapper (its microtask drain advances the clock only through the
+ * jest global, which vitest does not define), so fake-timer typing goes
+ * through the synchronous event path instead — each change still fires the
+ * same React onChange the real input path fires.
+ */
+function typeIntoSearchBox(text: string) {
+  const input = screen.getByPlaceholderText('searchItems');
+  for (let i = 1; i <= text.length; i++) {
+    fireEvent.change(input, { target: { value: text.slice(0, i) } });
+  }
+  return input;
+}
+
+/** Clears the search box (the value becoming empty is the clear path). */
+function clearSearchBox() {
+  const input = screen.getByPlaceholderText('searchItems');
+  fireEvent.change(input, { target: { value: '' } });
+  return input;
+}
+
 describe('SyncItemListView search semantics', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+
   it('matches items by repository name', async () => {
-    const user = userEvent.setup();
     renderListView();
 
     expect(screen.getAllByTestId('sync-item-card')).toHaveLength(4);
-    await user.type(screen.getByPlaceholderText('searchItems'), 'hello-world');
+    typeIntoSearchBox('hello-world');
+    await settleSearchDebounce();
     // Search preserves the current (size desc) ordering: alpha (200) before zeta (100).
     expect(cardLabels()).toEqual(['alpha', 'zeta']);
   });
 
   it('matches items by repository owner (case-insensitive)', async () => {
-    const user = userEvent.setup();
     renderListView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'OCTO');
+    typeIntoSearchBox('OCTO');
+    await settleSearchDebounce();
     expect(cardLabels()).toEqual(['alpha', 'zeta']);
   });
 
   it('matches items by dock name', async () => {
-    const user = userEvent.setup();
     renderListView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'Mirror Hub');
+    typeIntoSearchBox('Mirror Hub');
+    await settleSearchDebounce();
     expect(cardLabels()).toEqual(['release-item']);
   });
 
   it('does not match a release item by its hidden branch key', async () => {
-    const user = userEvent.setup();
     renderListView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'main');
+    typeIntoSearchBox('main');
+    await settleSearchDebounce();
     expect(screen.queryAllByTestId('sync-item-card')).toHaveLength(0);
   });
 
   it('still matches by branch and source_path', async () => {
-    const user = userEvent.setup();
     renderListView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'zeta');
+    typeIntoSearchBox('zeta');
+    await settleSearchDebounce();
     expect(cardLabels()).toEqual(['zeta']);
 
-    await user.clear(screen.getByPlaceholderText('searchItems'));
-    await user.type(screen.getByPlaceholderText('searchItems'), 'packages/core');
+    // Clearing takes effect immediately (no debounce window on empty);
+    // the next query settles again before the list re-filters.
+    clearSearchBox();
+    typeIntoSearchBox('packages/core');
+    await settleSearchDebounce();
     expect(screen.queryAllByTestId('sync-item-card')).toHaveLength(0);
   });
 });
@@ -220,30 +259,82 @@ describe('SyncItemListView sort semantics', () => {
 });
 
 describe('SyncItemListView URL filter sync (H22)', () => {
-  it('syncs the search query to the URL as q while typing', async () => {
-    const user = userEvent.setup();
+  it('holds the q param during typing and lands one write when the debounce elapses', async () => {
+    vi.useFakeTimers();
     const { getSearch, goBack } = renderListView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'hello');
+    // Typing echoes in the input but leaves the URL (and the list filter)
+    // untouched until the debounce window closes.
+    const searchBox = typeIntoSearchBox('hello');
+    expect(getSearch()).not.toContain('q=');
+    expect(searchBox).toHaveValue('hello');
+    expect(cardLabels()).toHaveLength(4);
 
+    await settleSearchDebounce();
     expect(getSearch()).toContain('q=hello');
-    // Typing navigates with replace semantics: no per-keystroke history
-    // entries exist, so back cannot step into an intermediate query — the
-    // single replaced entry stays current.
+    expect(cardLabels()).toEqual(['alpha', 'zeta']);
+    // The whole typed word collapsed into one replace navigation: no
+    // per-keystroke history entries exist, so back cannot step into an
+    // intermediate query — the single replaced entry stays current.
     act(() => goBack());
     expect(getSearch()).toContain('q=hello');
   });
 
-  it('removes the q param when the search is cleared', async () => {
-    const user = userEvent.setup();
+  it('writes q only after the full 300ms debounce has elapsed', async () => {
+    vi.useFakeTimers();
     const { getSearch } = renderListView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'hello');
+    // A single change pins the write to one exact clock tick, so the window
+    // boundary is precise: one millisecond short keeps the URL untouched.
+    typeIntoSearchBox('h');
+    await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 1); });
+    expect(getSearch()).not.toContain('q=');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(getSearch()).toContain('q=h');
+  });
+
+  it('removes the q param when the search is cleared', async () => {
+    vi.useFakeTimers();
+    const { getSearch } = renderListView();
+
+    typeIntoSearchBox('hello');
+    await settleSearchDebounce();
     expect(getSearch()).toContain('q=hello');
 
-    await user.clear(screen.getByPlaceholderText('searchItems'));
+    // Clearing is a terminal state: the param leaves at once instead of
+    // waiting out the debounce window.
+    clearSearchBox();
     expect(getSearch()).not.toContain('q=');
     expect(cardLabels()).toHaveLength(4);
+  });
+
+  it('clearing inside the debounce window flushes at once and drops the pending write', async () => {
+    vi.useFakeTimers();
+    const { getSearch } = renderListView();
+
+    // The typed query never reached the URL; the clear must not let the
+    // pending write land afterwards either.
+    typeIntoSearchBox('hello');
+    const searchBox = clearSearchBox();
+    expect(getSearch()).not.toContain('q=');
+    expect(searchBox).toHaveValue('');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS * 2); });
+    expect(getSearch()).not.toContain('q=');
+  });
+
+  it('drops the pending search write when the view unmounts', async () => {
+    vi.useFakeTimers();
+    const { getSearch, unmount } = renderListView();
+
+    typeIntoSearchBox('hello');
+    unmount();
+
+    // The debounce timer died with the view: the URL keeps its pre-typing
+    // state and the pending query never lands.
+    await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS * 2); });
+    expect(getSearch()).not.toContain('q=');
   });
 
   it('pre-filters the list from the q param on entry', () => {

@@ -11,6 +11,7 @@ import { SyncItemRow } from './SyncItemRow';
 import { BatchProgressDialog } from './BatchProgressDialog';
 import { useBatchOperations } from '../hooks/useBatchOperations';
 import { useUrlState } from '../hooks/useUrlState';
+import { useDebouncedSearchValue } from '../hooks/useDebouncedSearchValue';
 import { EmptyState } from './shared';
 import { SIZE_RANGES } from '../utils/format';
 import { createSyncItemLookup, getSyncItemBranchDisplayValue, sortSyncItems, syncItemMatchesSearch } from '../utils/syncItemFilter';
@@ -78,6 +79,13 @@ export function SyncItemListView({
   // sort and size range stay local state by scope discipline.
   const [urlFilters, setUrlFilters] = useUrlState(FILTER_DEFAULTS);
   const searchQuery = urlFilters.q;
+  // The search box echoes typing locally and writes the q param (still the
+  // filter's single source of truth) once typing pauses for 300ms, so the
+  // list does not re-filter per keystroke; clearing writes back immediately.
+  const [searchInput, setSearchInput] = useDebouncedSearchValue(
+    searchQuery,
+    (value) => setUrlFilters({ q: value }, { replace: true }),
+  );
   const statusFilter = urlFilters.status || 'all';
   const typeFilter = urlFilters.type || 'all';
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -225,8 +233,8 @@ export function SyncItemListView({
         <TextField
           size="small"
           placeholder={t('searchItems')}
-          value={searchQuery}
-          onChange={(e) => setUrlFilters({ q: e.target.value }, { replace: true })}
+          value={searchInput}
+          onChange={(e) => setSearchInput(e.target.value)}
           sx={{ minWidth: 180 }}
         />
         <Collapse id="sync-filters-panel" in={showFilters} sx={{ width: '100%' }}>

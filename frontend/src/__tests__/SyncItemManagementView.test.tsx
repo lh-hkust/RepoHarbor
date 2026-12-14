@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, act } from '@testing-library/react';
+import { screen, act, fireEvent } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { renderWithProviders } from '../test-utils';
@@ -212,6 +212,7 @@ function rowLabels(): string[] {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.useRealTimers();
   vi.clearAllMocks();
   mockRouter.searchParams = new URLSearchParams();
 });
@@ -232,42 +233,82 @@ beforeEach(() => {
   });
 });
 
+// The search box debounces its URL write-back by 300ms (the URL stays the
+// filter's single source of truth; only the write is throttled), so typing
+// tests run under fake timers and settle the debounce before asserting.
+const SEARCH_DEBOUNCE_MS = 300;
+
+/** Settles the search box debounce so the pending q write-back lands. */
+async function settleSearchDebounce() {
+  await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS); });
+}
+
+/**
+ * Types into the search box keystroke by keystroke through fireEvent. Under
+ * vitest fake timers the async userEvent APIs hang inside RTL's
+ * asyncWrapper (its microtask drain advances the clock only through the
+ * jest global, which vitest does not define), so fake-timer typing goes
+ * through the synchronous event path instead — each change still fires the
+ * same React onChange the real input path fires.
+ */
+function typeIntoSearchBox(text: string) {
+  const input = screen.getByPlaceholderText('searchItems');
+  for (let i = 1; i <= text.length; i++) {
+    fireEvent.change(input, { target: { value: text.slice(0, i) } });
+  }
+  return input;
+}
+
+/** Clears the search box (the value becoming empty is the clear path). */
+function clearSearchBox() {
+  const input = screen.getByPlaceholderText('searchItems');
+  fireEvent.change(input, { target: { value: '' } });
+  return input;
+}
+
+/** How many URL writes carried replace navigation (the search write-back). */
+function replaceWriteCount(): number {
+  return mockRouter.setSearchParams.mock.calls.filter(c => c[1]?.replace).length;
+}
+
 describe('SyncItemManagementView search semantics', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+
   it('renders all rows without a query', () => {
     renderManagementView();
     expect(rowLabels()).toHaveLength(4);
   });
 
   it('matches rows by repository name shown in the first column', async () => {
-    const user = userEvent.setup();
     renderManagementView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'hello-world');
+    typeIntoSearchBox('hello-world');
+    await settleSearchDebounce();
     // Search preserves the current (size desc) ordering: alpha (200) before zeta (100).
     expect(rowLabels()).toEqual(['octocat/hello-world|alpha', 'octocat/hello-world|zeta']);
   });
 
   it('matches rows by repository owner (case-insensitive)', async () => {
-    const user = userEvent.setup();
     renderManagementView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'OCTO');
+    typeIntoSearchBox('OCTO');
+    await settleSearchDebounce();
     expect(rowLabels()).toHaveLength(2);
   });
 
   it('matches rows by dock name', async () => {
-    const user = userEvent.setup();
     renderManagementView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'Mirror Hub');
+    typeIntoSearchBox('Mirror Hub');
+    await settleSearchDebounce();
     expect(rowLabels()).toEqual(['alibaba/fastjson|release']);
   });
 
   it('does not match a release row by its hidden branch key', async () => {
-    const user = userEvent.setup();
     renderManagementView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'main');
+    typeIntoSearchBox('main');
+    await settleSearchDebounce();
     expect(screen.queryAllByTestId('sync-item-row')).toHaveLength(0);
   });
 });
@@ -383,19 +424,78 @@ describe('SyncItemManagementView URL filter sync (H22)', () => {
     return { SelectionProbe, getSetSelectedRepo: () => setSelectedRepo };
   }
 
-  it('syncs the search query to the URL as q with replace navigation', async () => {
-    const user = userEvent.setup();
+  it('holds the q param during typing, then lands one replace write when the debounce elapses', async () => {
+    vi.useFakeTimers();
     renderManagementView();
 
-    await user.type(screen.getByPlaceholderText('searchItems'), 'hello');
+    // Typing echoes in the input but leaves the URL (and the row filter)
+    // untouched until the debounce window closes — five keystrokes produce
+    // no navigation at all.
+    const searchBox = typeIntoSearchBox('hello');
+    expect(mockRouter.searchParams.get('q')).toBeNull();
+    expect(searchBox).toHaveValue('hello');
+    expect(rowLabels()).toHaveLength(4);
+
+    await settleSearchDebounce();
     expect(mockRouter.searchParams.get('q')).toBe('hello');
-    // Typing navigates with replace so a query leaves no per-keystroke
-    // history entries; filter selects keep push semantics.
+    expect(rowLabels()).toEqual(['octocat/hello-world|alpha', 'octocat/hello-world|zeta']);
+    // The whole typed word collapsed into exactly one replace navigation,
+    // so no per-keystroke history entries exist.
+    expect(replaceWriteCount()).toBe(1);
     const lastCall = mockRouter.setSearchParams.mock.calls[mockRouter.setSearchParams.mock.calls.length - 1];
     expect(lastCall[1]).toEqual({ replace: true });
 
-    await user.clear(screen.getByPlaceholderText('searchItems'));
+    // Clearing is a terminal state: the param leaves at once instead of
+    // waiting out the debounce window.
+    clearSearchBox();
     expect(mockRouter.searchParams.get('q')).toBeNull();
+    expect(replaceWriteCount()).toBe(2);
+  });
+
+  it('writes q only after the full 300ms debounce has elapsed', async () => {
+    vi.useFakeTimers();
+    renderManagementView();
+
+    // A single change pins the write to one exact clock tick, so the window
+    // boundary is precise: one millisecond short keeps the URL untouched.
+    typeIntoSearchBox('h');
+    await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS - 1); });
+    expect(mockRouter.searchParams.get('q')).toBeNull();
+    expect(replaceWriteCount()).toBe(0);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(mockRouter.searchParams.get('q')).toBe('h');
+    expect(replaceWriteCount()).toBe(1);
+  });
+
+  it('clearing inside the debounce window flushes at once and drops the pending write', async () => {
+    vi.useFakeTimers();
+    renderManagementView();
+
+    // The typed query never reached the URL; the clear must not let the
+    // pending write land afterwards either.
+    typeIntoSearchBox('hello');
+    const searchBox = clearSearchBox();
+    expect(mockRouter.searchParams.get('q')).toBeNull();
+    expect(searchBox).toHaveValue('');
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS * 2); });
+    expect(mockRouter.searchParams.get('q')).toBeNull();
+    expect(replaceWriteCount()).toBe(1);
+  });
+
+  it('drops the pending search write when the view unmounts', async () => {
+    vi.useFakeTimers();
+    const view = renderManagementView();
+
+    typeIntoSearchBox('hello');
+    view.unmount();
+
+    // The debounce timer died with the view: the URL keeps its pre-typing
+    // state and the pending query never lands.
+    await act(async () => { await vi.advanceTimersByTimeAsync(SEARCH_DEBOUNCE_MS * 2); });
+    expect(mockRouter.searchParams.get('q')).toBeNull();
+    expect(replaceWriteCount()).toBe(0);
   });
 
   it('pre-filters the list from q, status and type params on entry', () => {

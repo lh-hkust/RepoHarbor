@@ -7,6 +7,7 @@ import { useNotifications } from '../context/NotificationContext';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations, createSyncBatchEntry } from '../hooks/useBatchOperations';
 import { useUrlState } from '../hooks/useUrlState';
+import { useDebouncedSearchValue } from '../hooks/useDebouncedSearchValue';
 import { api } from '../api';
 import { SyncItemTableRow } from './SyncItemTableRow';
 import { AddSyncItemModal } from './AddSyncItemModal';
@@ -49,6 +50,13 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
   // and size range stay local state by scope discipline.
   const [urlFilters, setUrlFilters] = useUrlState(FILTER_DEFAULTS);
   const searchQuery = urlFilters.q;
+  // The search box echoes typing locally and writes the q param (still the
+  // filter's single source of truth) once typing pauses for 300ms, so the
+  // list does not re-filter per keystroke; clearing writes back immediately.
+  const [searchInput, setSearchInput] = useDebouncedSearchValue(
+    searchQuery,
+    (value) => setUrlFilters({ q: value }, { replace: true }),
+  );
   const statusFilter = urlFilters.status || 'all';
   const typeFilter = urlFilters.type || 'all';
   const filterRepoId = urlFilters.repo_id || null;
@@ -327,8 +335,8 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
             <TextField
               size="small"
               placeholder={t('searchItems')}
-              value={searchQuery}
-              onChange={(e) => setUrlFilters({ q: e.target.value }, { replace: true })}
+              value={searchInput}
+              onChange={(e) => setSearchInput(e.target.value)}
               sx={{ flexGrow: 1, minWidth: 180 }}
             />
             <Button
