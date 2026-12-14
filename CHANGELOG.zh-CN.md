@@ -33,6 +33,7 @@
 
 ### 变更
 
+- 全部冲突 409 响应现在携带机器可读的 `error_code`（按成因的语义分类），把 move 端点（ER-24）的机制铺到全站：渡口迁移守卫标注 `migration_failed` / `migrating` / `migration_in_progress` / `migration_state` / `not_migration_failed`，同步运行守卫（条目状态、任务管理器拒绝、编辑/删除/取消/清缓存/重置守卫）标注 `sync_running`，其余守卫标注 `path_conflict`、`cross_dock`、`snapshot_in_progress`——前端与工具可按成因精确分诊任意 409；响应其余字段（含消息）零变化，无 code 的旧版 `Conflict` 响应字节级不变，既有消费者零影响（完全向后兼容）
 - 搜索输入 300ms 防抖回写（M2）：同步项管理页与仓库页同步项列表的搜索框在键入期间由本地值受控——输入即时回显，`q` 参数（仍为筛选唯一真源）经新的 `useDebouncedSearchValue` 钩子在键入停顿 300ms 后一次写入，大列表不再逐键重渲染、逐键重过滤；清空搜索框（值变为空）立即回写、不等防抖窗口；外部 URL 变化（后退/前进、深链）照常回同步输入框并丢弃未决写入，卸载视图时未决写入随之丢弃——`useUrlState` 钩子本体与下拉类筛选（状态/类型/渡口，保持即时回写）均未改动
 
 ### 修复

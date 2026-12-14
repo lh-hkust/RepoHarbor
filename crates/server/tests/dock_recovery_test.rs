@@ -73,12 +73,19 @@ async fn test_recover_migration_failed_dock_clears_state_and_unlocks_editing() {
         .unwrap();
 
     // Before recovery the migration_failed guard rejects every update.
-    let (blocked_status, _) = patch_dock_name(&state, &dock.id, "blocked-rename").await;
+    let (blocked_status, blocked_body) = patch_dock_name(&state, &dock.id, "blocked-rename").await;
     assert_eq!(
         blocked_status,
         StatusCode::CONFLICT,
         "migration_failed dock must reject PATCH with 409 before recovery"
     );
+    let blocked_body = blocked_body.expect("blocked PATCH carries a JSON body");
+    assert_eq!(
+        blocked_body["error_code"].as_str().unwrap(),
+        "migration_failed",
+        "the migration-state guard must triage as migration_failed, got: {blocked_body}"
+    );
+    assert_eq!(blocked_body["error_category"].as_str().unwrap(), "conflict");
 
     let (status, recovered) = post_recover(&state, &dock.id).await;
     assert_eq!(status, StatusCode::OK, "recovery must return 200");

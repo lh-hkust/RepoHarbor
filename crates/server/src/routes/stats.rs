@@ -475,9 +475,10 @@ pub async fn trigger_snapshot(
         .is_ok();
 
     if !acquired {
-        return Err(ApiError::Conflict(
-            "snapshot already in progress".to_string(),
-        ));
+        return Err(ApiError::ConflictCode {
+            code: "snapshot_in_progress",
+            message: "snapshot already in progress".to_string(),
+        });
     }
 
     let task_id = uuid::Uuid::new_v4().to_string();

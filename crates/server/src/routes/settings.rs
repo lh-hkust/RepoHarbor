@@ -709,10 +709,19 @@ pub async fn clear_cache(
         .map_err(|e| match e {
             TaskError::NotFound(m) => ApiError::NotFound(m),
             TaskError::Db(e) => ApiError::Db(e),
-            TaskError::AlreadyRunning(m) => ApiError::Conflict(m),
+            TaskError::AlreadyRunning(m) => ApiError::ConflictCode {
+                code: "sync_running",
+                message: m,
+            },
             TaskError::Internal(m) => ApiError::Internal(m),
-            TaskError::DockMigrationInProgress(m) => ApiError::Conflict(m),
-            TaskError::Conflict(m) => ApiError::Conflict(m),
+            TaskError::DockMigrationInProgress(m) => ApiError::ConflictCode {
+                code: "migration_in_progress",
+                message: m,
+            },
+            TaskError::Conflict(m) => ApiError::ConflictCode {
+                code: "sync_running",
+                message: m,
+            },
         })?;
     Ok(Json(serde_json::json!({
         "status": "ok",
@@ -839,10 +848,10 @@ pub async fn factory_reset(
 ) -> Result<(axum::http::StatusCode, Json<serde_json::Value>), ApiError> {
     let running = state.task_manager.running_count().await;
     if running > 0 {
-        return Err(ApiError::Conflict(format!(
-            "Cannot reset while {} tasks are running",
-            running
-        )));
+        return Err(ApiError::ConflictCode {
+            code: "sync_running",
+            message: format!("Cannot reset while {} tasks are running", running),
+        });
     }
 
     let task_id = uuid::Uuid::new_v4().to_string();

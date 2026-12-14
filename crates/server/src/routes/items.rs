@@ -74,9 +74,10 @@ pub async fn create_item(
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("Dock {} not found", req.dock_id)))?;
     if dock.migration_state.as_deref() == Some("migration_failed") {
-        return Err(ApiError::Conflict(
-            "Dock is in migration_failed state, manual intervention required".into(),
-        ));
+        return Err(ApiError::ConflictCode {
+            code: "migration_failed",
+            message: "Dock is in migration_failed state, manual intervention required".into(),
+        });
     }
 
     let valid_item_types = ["source", "release"];
@@ -184,12 +185,15 @@ pub async fn create_item(
     let conflicts = paths::detect_path_conflicts(&all_docks, &all_repos, &all_items);
     if let Some(c) = conflicts.iter().find(|c| c.item_id == item.id) {
         let _ = SyncItemRepository::delete(db, &item.id).await;
-        return Err(ApiError::Conflict(format!(
-            "Cross-dock path conflict: {} ({}) conflicts with dock {}",
-            c.resolved_path,
-            c.platform,
-            c.dock_id.as_deref().unwrap_or("?")
-        )));
+        return Err(ApiError::ConflictCode {
+            code: "cross_dock",
+            message: format!(
+                "Cross-dock path conflict: {} ({}) conflicts with dock {}",
+                c.resolved_path,
+                c.platform,
+                c.dock_id.as_deref().unwrap_or("?")
+            ),
+        });
     }
 
     Ok(Json(item))
@@ -251,9 +255,10 @@ pub async fn update_item(
             ApiError::NotFound(format!("Dock {} not found", existing_for_check.dock_id))
         })?;
     if dock.migration_state.as_deref() == Some("migration_failed") {
-        return Err(ApiError::Conflict(
-            "Dock is in migration_failed state, manual intervention required".into(),
-        ));
+        return Err(ApiError::ConflictCode {
+            code: "migration_failed",
+            message: "Dock is in migration_failed state, manual intervention required".into(),
+        });
     }
 
     let has_dangerous = patch.has_dangerous_fields();
@@ -308,9 +313,11 @@ pub async fn delete_item(
         .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", id)))?;
 
     if task_mgr.is_item_running(&id).await {
-        return Err(ApiError::Conflict(
-            "Cannot delete sync item: a sync task is still running. Cancel it first.".to_string(),
-        ));
+        return Err(ApiError::ConflictCode {
+            code: "sync_running",
+            message: "Cannot delete sync item: a sync task is still running. Cancel it first."
+                .to_string(),
+        });
     }
 
     let local_path = compute_local_path(dock_repo, git_repo, &item).await.ok();

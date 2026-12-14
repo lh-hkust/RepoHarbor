@@ -679,6 +679,17 @@ async fn test_storage_snapshot_conflict() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::CONFLICT);
+
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["error_code"].as_str().unwrap(),
+        "snapshot_in_progress",
+        "a concurrent snapshot must triage as snapshot_in_progress, got: {json}"
+    );
+    assert_eq!(json["error_category"].as_str().unwrap(), "conflict");
 }
 
 #[tokio::test]

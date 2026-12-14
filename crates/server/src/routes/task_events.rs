@@ -39,10 +39,19 @@ pub async fn cancel_task(
         .map_err(|e| match e {
             TaskError::NotFound(m) => ApiError::NotFound(m),
             TaskError::Db(e) => ApiError::Db(e),
-            TaskError::AlreadyRunning(m) => ApiError::Conflict(m),
+            TaskError::AlreadyRunning(m) => ApiError::ConflictCode {
+                code: "sync_running",
+                message: m,
+            },
             TaskError::Internal(m) => ApiError::BadRequest(m),
-            TaskError::DockMigrationInProgress(m) => ApiError::Conflict(m),
-            TaskError::Conflict(m) => ApiError::Conflict(m),
+            TaskError::DockMigrationInProgress(m) => ApiError::ConflictCode {
+                code: "migration_in_progress",
+                message: m,
+            },
+            TaskError::Conflict(m) => ApiError::ConflictCode {
+                code: "sync_running",
+                message: m,
+            },
         })?;
     Ok(Json(CancelResponse {
         status: if is_awaiting {

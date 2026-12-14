@@ -223,9 +223,10 @@ pub async fn delete_repository(
 
     for item in &items {
         if task_mgr.is_item_running(&item.id).await {
-            return Err(ApiError::Conflict(
-                "Cannot delete: sync tasks are still running".into(),
-            ));
+            return Err(ApiError::ConflictCode {
+                code: "sync_running",
+                message: "Cannot delete: sync tasks are still running".into(),
+            });
         }
     }
 

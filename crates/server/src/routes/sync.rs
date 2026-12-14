@@ -29,7 +29,10 @@ pub async fn preview(
             .await?
             .ok_or_else(|| ApiError::NotFound(format!("Item {} not found", item_id)))?;
         if item.current_state != "idle" && item.current_state != "error" {
-            return Err(ApiError::Conflict("sync_in_progress".to_string()));
+            return Err(ApiError::ConflictCode {
+                code: "sync_running",
+                message: "sync_in_progress".to_string(),
+            });
         }
     }
     let mut results = Vec::new();
@@ -39,7 +42,10 @@ pub async fn preview(
             .submit_preview(item_id.clone(), TaskSource::Manual)
             .await
             .map_err(|e| match e {
-                TaskError::AlreadyRunning(_) => ApiError::Conflict("sync_in_progress".to_string()),
+                TaskError::AlreadyRunning(_) => ApiError::ConflictCode {
+                    code: "sync_running",
+                    message: "sync_in_progress".to_string(),
+                },
                 TaskError::NotFound(m) => ApiError::NotFound(m),
                 _ => ApiError::BadRequest(e.to_string()),
             })?;
@@ -88,7 +94,10 @@ pub async fn execute(
         .await?
         .ok_or_else(|| ApiError::NotFound("Item not found".into()))?;
     if item.current_state != "idle" {
-        return Err(ApiError::Conflict("sync_in_progress".to_string()));
+        return Err(ApiError::ConflictCode {
+            code: "sync_running",
+            message: "sync_in_progress".to_string(),
+        });
     }
     let _checksum_action = match q.checksum_action.as_deref() {
         None => None,
@@ -109,7 +118,10 @@ pub async fn execute(
         .submit_with_force(cached.item_id.clone(), TaskSource::Manual, req.force)
         .await;
     let task_id = result.map_err(|e| match e {
-        TaskError::AlreadyRunning(_) => ApiError::Conflict("sync_in_progress".to_string()),
+        TaskError::AlreadyRunning(_) => ApiError::ConflictCode {
+            code: "sync_running",
+            message: "sync_in_progress".to_string(),
+        },
         TaskError::NotFound(m) => ApiError::NotFound(m),
         _ => ApiError::BadRequest(e.to_string()),
     })?;

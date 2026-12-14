@@ -34,3 +34,20 @@ If exceptions exist, the preview task settles as `awaiting_confirmation` (the ex
 
 - Initiating a sync on an item that is already syncing: `{ "error": "Sync in progress", "category": "conflict" }`
 - Initiating a sync during a dock migration: `{ "error": "Dock migration in progress", "category": "conflict" }`
+
+### Conflict Error Codes
+
+Conflict (409) responses carry a machine-readable `error_code` naming the semantic cause, so clients can triage precisely instead of parsing the message. The field is optional (legacy conflicts may omit it); every other response field, including the message, is unchanged.
+
+| Code | Meaning |
+|-------|---------|
+| `migration_failed` | The dock is in the terminal `migration_failed` state (edit/create/repo-add/move guard) — recover it first |
+| `migrating` | The dock is currently migrating; retry once it settles |
+| `migration_in_progress` | Another dock-migration request already holds the migration lock |
+| `migration_state` | The dock's migration state blocks the operation (e.g. deleting a migrating or failed dock) |
+| `not_migration_failed` | Recovery refused: the dock is not in the `migration_failed` state |
+| `sync_running` | A sync task is active (item mid-sync, task manager refusal, or tasks in flight blocking edit/delete/cancel/cache-clear/reset) |
+| `path_conflict` | Adding the repository would produce duplicate resolved paths across docks/items |
+| `cross_dock` | The item's resolved path overlaps an item in another dock |
+| `path_exists` | A file-placing move targets an existing path without explicit `overwrite` consent |
+| `snapshot_in_progress` | A storage snapshot collection is already in flight |

@@ -58,6 +58,22 @@ async fn test_preview_409_conflict() {
 
     let resp = app.oneshot(req).await.unwrap();
     assert_eq!(resp.status(), StatusCode::CONFLICT);
+
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["error_code"].as_str().unwrap(),
+        "sync_running",
+        "a mid-sync item must triage as sync_running, got: {json}"
+    );
+    assert_eq!(json["error_category"].as_str().unwrap(), "conflict");
+    assert_eq!(
+        json["error"].as_str().unwrap(),
+        "sync_in_progress",
+        "the message stays byte-identical to the legacy conflict response"
+    );
 }
 
 #[tokio::test]

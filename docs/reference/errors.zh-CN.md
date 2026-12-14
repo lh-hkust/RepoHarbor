@@ -34,3 +34,20 @@
 
 - 对正在同步的项发起同步：`{ "error": "Sync in progress", "category": "conflict" }`
 - 在 dock 迁移期间发起同步：`{ "error": "Dock migration in progress", "category": "conflict" }`
+
+### 冲突错误码
+
+冲突（409）响应携带机器可读的 `error_code`，标明成因的语义分类，客户端可据此精确分诊而无需解析消息文本。该字段为可选（旧版冲突响应可能缺失）；响应其余字段（含消息）零变化。
+
+| 错误码 | 含义 |
+|-------|------|
+| `migration_failed` | 渡口处于终态 `migration_failed`（编辑/创建/加仓库/迁移守卫）——需先恢复 |
+| `migrating` | 渡口正在迁移中；待其落定后重试 |
+| `migration_in_progress` | 已有其他渡口迁移请求持有迁移锁 |
+| `migration_state` | 渡口的迁移状态阻止该操作（如删除迁移中或迁移失败的渡口） |
+| `not_migration_failed` | 恢复被拒：渡口不处于 `migration_failed` 状态 |
+| `sync_running` | 有同步任务在运行（条目同步中、任务管理器拒绝、或有任务运行阻止编辑/删除/取消/清缓存/重置） |
+| `path_conflict` | 添加该仓库会在渡口/条目间产生重复的解析路径 |
+| `cross_dock` | 条目的解析路径与其他渡口的条目重叠 |
+| `path_exists` | 搬文件模式的目标路径已存在且未显式同意 `overwrite` |
+| `snapshot_in_progress` | 已有一次存储快照采集在进行中 |

@@ -259,14 +259,16 @@ pub async fn update_dock(
 
     if let Some(state_str) = existing.migration_state.as_deref() {
         if state_str == "migration_failed" {
-            return Err(ApiError::Conflict(
-                "Dock is in migration_failed state, manual intervention required".into(),
-            ));
+            return Err(ApiError::ConflictCode {
+                code: "migration_failed",
+                message: "Dock is in migration_failed state, manual intervention required".into(),
+            });
         }
         if state_str == "migrating" {
-            return Err(ApiError::Conflict(
-                "Dock is currently migrating, please wait".into(),
-            ));
+            return Err(ApiError::ConflictCode {
+                code: "migrating",
+                message: "Dock is currently migrating, please wait".into(),
+            });
         }
     }
 
@@ -351,9 +353,10 @@ pub async fn update_dock(
             e.into_inner()
         });
         if locks.contains(&id) {
-            return Err(ApiError::Conflict(
-                "Dock is already being migrated by another request".into(),
-            ));
+            return Err(ApiError::ConflictCode {
+                code: "migration_in_progress",
+                message: "Dock is already being migrated by another request".into(),
+            });
         }
         locks.insert(id.clone());
     }
@@ -381,11 +384,14 @@ pub async fn update_dock(
     }
     if !running_item_ids.is_empty() {
         drop(lock_guard);
-        return Err(ApiError::Conflict(format!(
-            "Cannot edit dock: {} sync task(s) still running: {}",
-            running_item_ids.len(),
-            running_item_ids.join(", ")
-        )));
+        return Err(ApiError::ConflictCode {
+            code: "sync_running",
+            message: format!(
+                "Cannot edit dock: {} sync task(s) still running: {}",
+                running_item_ids.len(),
+                running_item_ids.join(", ")
+            ),
+        });
     }
 
     let all_repos = GitRepoRepository::list(git_repo).await?;
@@ -852,14 +858,16 @@ pub async fn recover_dock(
     match existing.migration_state.as_deref() {
         Some("migration_failed") => {}
         Some("migrating") => {
-            return Err(ApiError::Conflict(
-                "Dock is currently migrating, please wait".into(),
-            ));
+            return Err(ApiError::ConflictCode {
+                code: "migrating",
+                message: "Dock is currently migrating, please wait".into(),
+            });
         }
         _ => {
-            return Err(ApiError::Conflict(
-                "Dock is not in migration_failed state, nothing to recover".into(),
-            ));
+            return Err(ApiError::ConflictCode {
+                code: "not_migration_failed",
+                message: "Dock is not in migration_failed state, nothing to recover".into(),
+            });
         }
     }
 
@@ -1116,10 +1124,10 @@ pub async fn delete_dock(
 
     if let Some(state_str) = dock.migration_state.as_deref() {
         if state_str == "migrating" || state_str == "migration_failed" {
-            return Err(ApiError::Conflict(format!(
-                "Dock is in {} state, cannot delete",
-                state_str
-            )));
+            return Err(ApiError::ConflictCode {
+                code: "migration_state",
+                message: format!("Dock is in {} state, cannot delete", state_str),
+            });
         }
     }
 
@@ -1140,10 +1148,13 @@ pub async fn delete_dock(
         }
     }
     if !running_items.is_empty() {
-        return Err(ApiError::Conflict(format!(
-            "Cannot delete dock: {} sync task(s) still running. Cancel them first.",
-            running_items.len()
-        )));
+        return Err(ApiError::ConflictCode {
+            code: "sync_running",
+            message: format!(
+                "Cannot delete dock: {} sync task(s) still running. Cancel them first.",
+                running_items.len()
+            ),
+        });
     }
 
     let delete_files = q.delete_files.unwrap_or(false);
@@ -1431,14 +1442,17 @@ pub async fn add_repo_to_dock(
     let all_docks = DockRepository::list(dock_db).await?;
     let conflicts = paths::detect_path_conflicts(&all_docks, &all_repos, &all_items);
     if !conflicts.is_empty() {
-        return Err(ApiError::Conflict(format!(
-            "Path conflict detected: {}",
-            conflicts
-                .iter()
-                .map(|c| format!("{} ({})", c.resolved_path, c.platform))
-                .collect::<Vec<_>>()
-                .join(", ")
-        )));
+        return Err(ApiError::ConflictCode {
+            code: "path_conflict",
+            message: format!(
+                "Path conflict detected: {}",
+                conflicts
+                    .iter()
+                    .map(|c| format!("{} ({})", c.resolved_path, c.platform))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        });
     }
 
     repo_db.add_to_dock(&dock_id, &req.repo_id).await?;
@@ -1564,11 +1578,14 @@ pub async fn remove_repo_from_dock(
         }
     }
     if !running_items.is_empty() {
-        return Err(ApiError::Conflict(format!(
-            "Cannot remove repository: {} sync task(s) still running: {}",
-            running_items.len(),
-            running_items.join(", ")
-        )));
+        return Err(ApiError::ConflictCode {
+            code: "sync_running",
+            message: format!(
+                "Cannot remove repository: {} sync task(s) still running: {}",
+                running_items.len(),
+                running_items.join(", ")
+            ),
+        });
     }
 
     for item in &items {
