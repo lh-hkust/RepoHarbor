@@ -10,9 +10,15 @@ import { normalizeItemType } from '../domain';
 import { SyncItemRow } from './SyncItemRow';
 import { BatchProgressDialog } from './BatchProgressDialog';
 import { useBatchOperations } from '../hooks/useBatchOperations';
+import { useUrlState } from '../hooks/useUrlState';
 import { EmptyState } from './shared';
 import { SIZE_RANGES } from '../utils/format';
 import { createSyncItemLookup, getSyncItemBranchDisplayValue, sortSyncItems, syncItemMatchesSearch } from '../utils/syncItemFilter';
+
+// H22: URL-synced filter defaults. Keys stay short (`q`/`status`/`type`) and
+// do not collide with the repositories route's existing params (`search`,
+// `filter`, `open`), so no prefix is needed.
+const FILTER_DEFAULTS: { q: string; status: string; type: string } = { q: '', status: 'all', type: 'all' };
 
 interface SyncItemListViewProps {
   syncItems: SyncItem[];
@@ -67,9 +73,13 @@ export function SyncItemListView({
   const [syncSortBy, setSyncSortBy] = useState<'size' | 'name'>('size');
   const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
   const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('all');
-  const [typeFilter, setTypeFilter] = useState<string>('all');
+  // H22: the three list filters sync to the URL (shareable views, back/forward
+  // keeps them). Selecting the "all" option writes '' so the param is removed;
+  // sort and size range stay local state by scope discipline.
+  const [urlFilters, setUrlFilters] = useUrlState(FILTER_DEFAULTS);
+  const searchQuery = urlFilters.q;
+  const statusFilter = urlFilters.status || 'all';
+  const typeFilter = urlFilters.type || 'all';
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showFilters, setShowFilters] = useState(false);
   const [expandedRows, setExpandedRows] = useState<Set<string>>(new Set());
@@ -216,7 +226,7 @@ export function SyncItemListView({
           size="small"
           placeholder={t('searchItems')}
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onChange={(e) => setUrlFilters({ q: e.target.value }, { replace: true })}
           sx={{ minWidth: 180 }}
         />
         <Collapse id="sync-filters-panel" in={showFilters} sx={{ width: '100%' }}>
@@ -249,7 +259,7 @@ export function SyncItemListView({
             <Select
               size="small"
               value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              onChange={(e) => setUrlFilters({ status: e.target.value === 'all' ? '' : e.target.value })}
               sx={{ minWidth: 120 }}
             >
               <MenuItem value="all">{t('allStatuses')}</MenuItem>
@@ -263,7 +273,7 @@ export function SyncItemListView({
             <Select
               size="small"
               value={typeFilter}
-              onChange={(e) => setTypeFilter(e.target.value)}
+              onChange={(e) => setUrlFilters({ type: e.target.value === 'all' ? '' : e.target.value })}
               sx={{ minWidth: 120 }}
             >
               <MenuItem value="all">{t('allTypes')}</MenuItem>

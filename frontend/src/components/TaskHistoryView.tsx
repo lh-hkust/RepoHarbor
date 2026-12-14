@@ -14,6 +14,7 @@ import { api, isNotFoundError } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
+import { useUrlState } from '../hooks/useUrlState';
 import type { SyncTask } from '../domain';
 import { StatusCell } from './StatusCell';
 import { FileChangesCell } from './FileChangesCell';
@@ -34,6 +35,11 @@ const EXPORT_MAX_ROWS = 5000;
 function shortenTaskId(taskId: string): string {
   return taskId.length > 12 ? `${taskId.slice(0, 12)}…` : taskId;
 }
+
+// H22: URL-synced task filter defaults. The status key keeps the legacy
+// `filter` name so existing /tasks?filter=… deep links keep working;
+// `repo`/`dock` are new keys.
+const TASK_FILTER_DEFAULTS: { filter: string; repo: string; dock: string } = { filter: '', repo: '', dock: '' };
 
 function escapeCsvValue(value: string): string {
   if (value.includes(',') || value.includes('"') || value.includes('\n')) {
@@ -129,9 +135,14 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [statusFilter, setStatusFilter] = useState(searchParams.get('filter') ?? '');
-  const [repoFilter, setRepoFilter] = useState('');
-  const [dockFilter, setDockFilter] = useState('');
+  // H22: status/repo/dock filters sync to the URL (shareable views, and
+  // back/forward or a shared link re-applies them). The status key stays
+  // `filter` for legacy deep links; the "all" options use '' so their params
+  // are removed. task_id keeps its own direct searchParams handling (H17a).
+  const [urlFilters, setUrlFilters] = useUrlState(TASK_FILTER_DEFAULTS);
+  const statusFilter = urlFilters.filter;
+  const repoFilter = urlFilters.repo;
+  const dockFilter = urlFilters.dock;
   const [errorCategoryFilter, setErrorCategoryFilter] = useState('');
   const [taskTypeFilter, setTaskTypeFilter] = useState('');
   const [dateFrom, setDateFrom] = useState('');
@@ -339,7 +350,7 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
       <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <FormControl size="small" sx={{ minWidth: 180 }}>
           <InputLabel>{t('filterByRepo')}</InputLabel>
-          <Select label={t('filterByRepo')} value={repoFilter} onChange={(e) => setRepoFilter(e.target.value)}>
+          <Select label={t('filterByRepo')} value={repoFilter} onChange={(e) => setUrlFilters({ repo: e.target.value })}>
             <MenuItem value="">{t('allRepositories')}</MenuItem>
             {repositories.map(r => (
               <MenuItem key={r.id} value={r.id}>{`${r.owner}/${r.repo}`}</MenuItem>
@@ -348,7 +359,7 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
         </FormControl>
         <FormControl size="small" sx={{ minWidth: 140 }}>
           <InputLabel>{t('filterByDock')}</InputLabel>
-          <Select label={t('filterByDock')} value={dockFilter} onChange={(e) => setDockFilter(e.target.value)}>
+          <Select label={t('filterByDock')} value={dockFilter} onChange={(e) => setUrlFilters({ dock: e.target.value })}>
             <MenuItem value="">{t('allDocks')}</MenuItem>
             {docks.map(d => (
               <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
@@ -357,7 +368,7 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
         </FormControl>
         <FormControl size="small" sx={{ minWidth: 120 }}>
           <InputLabel>{t('status')}</InputLabel>
-          <Select label={t('status')} value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)}>
+          <Select label={t('status')} value={statusFilter} onChange={(e) => setUrlFilters({ filter: e.target.value })}>
             <MenuItem value="">{t('allStatuses')}</MenuItem>
             <MenuItem value="success">{t('statusSuccess')}</MenuItem>
             <MenuItem value="failed">{t('statusFailed')}</MenuItem>

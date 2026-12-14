@@ -78,9 +78,12 @@ const { mockTasks, routerState, taskSubscribers } = vi.hoisted(() => ({
   ] as SyncTask[],
   // H17a: mutable router state so tests can mount /tasks?task_id=… and
   // observe the setSearchParams call the locate chip makes.
+  // H22: rerender replays an applied URL change onto the mounted view so
+  // URL-derived filter state flows in (back/forward, applied updates).
   routerState: {
     searchParams: new URLSearchParams(),
     setSearchParams: vi.fn(),
+    rerender: null as (() => void) | null,
   },
   // H17b: the real useSyncItemOperations chain subscribes to task events
   // through the mocked api.subscribeTaskEvents — capture the handlers so
@@ -218,11 +221,20 @@ const listTasksMock = vi.mocked(api.listTasksFiltered);
  * retry, so every render needs the ProgressProvider the hook reads.
  */
 function renderHistory(onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void = vi.fn()) {
-  return renderWithTheme(
+  const view = renderWithTheme(
     <ProgressProvider>
       <TaskHistoryView onToast={onToast} />
     </ProgressProvider>,
   );
+  // H22: the filters now live in the URL, so the mocked router must apply
+  // updates; the replay re-renders a fresh element (same types, so state is
+  // preserved and React does not bail out on an identical reference).
+  routerState.rerender = () => view.rerender(
+    <ProgressProvider>
+      <TaskHistoryView onToast={onToast} />
+    </ProgressProvider>,
+  );
+  return view;
 }
 
 afterEach(() => {
@@ -244,7 +256,15 @@ afterEach(() => {
 beforeEach(() => {
   mockMatchMedia();
   routerState.searchParams = new URLSearchParams();
-  routerState.setSearchParams = vi.fn();
+  routerState.rerender = null;
+  // H22: act like a real router — apply both setSearchParams forms (plain
+  // URLSearchParams and the updater function useUrlState uses) to the
+  // mutable searchParams and re-render the mounted view.
+  routerState.setSearchParams = vi.fn((init: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams)) => {
+    const next = typeof init === 'function' ? init(routerState.searchParams) : init;
+    routerState.searchParams = next;
+    routerState.rerender?.();
+  });
 });
 
 describe('TaskHistoryView', () => {
@@ -761,6 +781,100 @@ describe('TaskHistoryView', () => {
       const row = screen.getByText('repo-1').closest('tr') as HTMLElement;
       expect(within(row).getByText('repo-1')).toBeInTheDocument();
       expect(within(row).queryByRole('link', { name: 'repo-1' })).toBeNull();
+    });
+  });
+
+  // ---- H22 (Wave K): filters synced to the URL ----
+
+  describe('URL filter sync (H22)', () => {
+    it('queries with the status from the legacy filter param on entry', async () => {
+      routerState.searchParams = new URLSearchParams('filter=failed');
+      renderHistory();
+
+      await waitFor(() => {
+        expect(api.listTasksFiltered).toHaveBeenCalledWith(
+          expect.objectContaining({ status: 'failed' }),
+        );
+      });
+    });
+
+    it('queries with repo and dock params on entry', async () => {
+      routerState.searchParams = new URLSearchParams('repo=r1&dock=dock2');
+      renderHistory();
+
+      await waitFor(() => {
+        expect(api.listTasksFiltered).toHaveBeenCalledWith(
+          expect.objectContaining({ repo_id: 'r1', dock_id: 'dock2' }),
+        );
+      });
+    });
+
+    it('writes the filter param and re-queries when a status is selected', async () => {
+      const user = userEvent.setup();
+      renderHistory();
+      await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+
+      // Filter order: repository, dock, status.
+      await user.click(screen.getAllByRole('combobox')[2]);
+      await user.click(await screen.findByRole('option', { name: 'Failed' }));
+
+      await waitFor(() => {
+        expect(routerState.searchParams.get('filter')).toBe('failed');
+        expect(api.listTasksFiltered).toHaveBeenCalledWith(
+          expect.objectContaining({ status: 'failed' }),
+        );
+      });
+    });
+
+    it('removes the filter param when All statuses is selected', async () => {
+      const user = userEvent.setup();
+      routerState.searchParams = new URLSearchParams('filter=failed');
+      renderHistory();
+      await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+
+      await user.click(screen.getAllByRole('combobox')[2]);
+      await user.click(await screen.findByRole('option', { name: 'All statuses' }));
+
+      await waitFor(() => {
+        expect(routerState.searchParams.get('filter')).toBeNull();
+      });
+      const lastCall = listTasksMock.mock.calls[listTasksMock.mock.calls.length - 1][0];
+      expect(lastCall.status).toBeUndefined();
+    });
+
+    it('re-queries when the URL changes from outside (back/forward)', async () => {
+      renderHistory();
+      await waitFor(() => expect(screen.getByText('repo-0')).toBeInTheDocument());
+
+      // Simulate a back/forward navigation landing on a filtered URL.
+      routerState.searchParams = new URLSearchParams('filter=failed');
+      act(() => routerState.rerender?.());
+
+      await waitFor(() => {
+        expect(api.listTasksFiltered).toHaveBeenCalledWith(
+          expect.objectContaining({ status: 'failed' }),
+        );
+      });
+    });
+
+    it('keeps the task_id deep link working beside URL filters', async () => {
+      const user = userEvent.setup();
+      routerState.searchParams = new URLSearchParams('task_id=task-0&filter=failed');
+      renderHistory();
+
+      await waitFor(() => {
+        expect(api.listTasksFiltered).toHaveBeenCalledWith(
+          expect.objectContaining({ task_id: 'task-0', status: 'failed' }),
+        );
+      });
+      expect(screen.getByText('Task task-0')).toBeInTheDocument();
+
+      await user.click(screen.getByTitle('Show all tasks'));
+      expect(routerState.setSearchParams).toHaveBeenCalledTimes(1);
+      const nextParams = routerState.setSearchParams.mock.calls[0][0] as URLSearchParams;
+      expect(nextParams.get('task_id')).toBeNull();
+      // Clearing the locate chip preserves the URL-synced status filter.
+      expect(nextParams.get('filter')).toBe('failed');
     });
   });
 });

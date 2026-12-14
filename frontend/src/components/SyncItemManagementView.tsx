@@ -1,5 +1,4 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { Box, Typography, Autocomplete, TextField, CircularProgress, Alert, Button, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Checkbox, Select, MenuItem, Collapse, TableSortLabel, Snackbar, FormControl, InputLabel, RadioGroup, FormControlLabel, Radio } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
@@ -7,6 +6,7 @@ import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations, createSyncBatchEntry } from '../hooks/useBatchOperations';
+import { useUrlState } from '../hooks/useUrlState';
 import { api } from '../api';
 import { SyncItemTableRow } from './SyncItemTableRow';
 import { AddSyncItemModal } from './AddSyncItemModal';
@@ -31,16 +31,32 @@ import {
 import type { RepositoryListItem, DockListItem, ItemPatch, SyncItem } from '../domain';
 import { normalizeItemType } from '../domain';
 
+// H22: URL-synced filter defaults. `repo_id`/`dock_id` keep the existing
+// deep-link key names (drawer / drag-drop toast links), so those links now
+// land on a live two-way filter; `q`/`status`/`type` are short keys that do
+// not collide with them.
+const FILTER_DEFAULTS: { q: string; status: string; type: string; repo_id: string | null; dock_id: string | null } = {
+  q: '', status: 'all', type: 'all', repo_id: null, dock_id: null,
+};
+
 export function SyncItemManagementView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t, allSyncItems, allSyncItemsLoading, allSyncItemsError, refreshAllSyncItems, repositories, docks, updateSyncItemState, selectedRepo, setSelectedRepo, refreshSyncItems } = useConfig();
   const { registerActiveTask, unregisterActiveTask, onOperationProgress, onOperationCompleted, acquirePollSlot, releasePollSlot } = useNotifications();
-  const [searchParams] = useSearchParams();
 
-  const [filterRepoId, setFilterRepoId] = useState<string | null>(null);
-  const [filterDockId, setFilterDockId] = useState<string | null>(null);
-  const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
-  const [typeFilter, setTypeFilter] = useState('all');
+  // H22: the five list filters sync to the URL (shareable views, back/forward
+  // keeps them; deep links land on a live filter and user picks write back).
+  // The "all"/empty options write ''/null so their params are removed. Sort
+  // and size range stay local state by scope discipline.
+  const [urlFilters, setUrlFilters] = useUrlState(FILTER_DEFAULTS);
+  const searchQuery = urlFilters.q;
+  const statusFilter = urlFilters.status || 'all';
+  const typeFilter = urlFilters.type || 'all';
+  const filterRepoId = urlFilters.repo_id || null;
+  const filterDockId = urlFilters.dock_id || null;
+  // Marks the repo the user last picked in the page filter: the repo_id deep
+  // link drives the globally selected repository (T18 semantics), but a user
+  // pick narrows only this page's filter, exactly like before.
+  const userRepoPickRef = useRef<string | null>(null);
   const [syncSortBy, setSyncSortBy] = useState<SyncItemSortBy>('size');
   const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
   const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
@@ -60,20 +76,18 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
     refreshAllSyncItems();
   }, [refreshAllSyncItems]);
 
+  // The repo_id deep link (drawer/toast links, back/forward) drives the
+  // globally selected repository, exactly as before — but only when the value
+  // arrived from the URL: the ref holds the repo the user last picked in the
+  // page filter, whose write-back must not touch the global selection.
+  // T18 (IN-30): the dock_id deep link only narrows this page's dock filter
+  // and never touches the globally selected repository — now handled by the
+  // URL state itself.
   useEffect(() => {
-    const repoIdFilter = searchParams.get('repo_id');
-    if (repoIdFilter) {
-      setFilterRepoId(repoIdFilter);
-      setSelectedRepo(repoIdFilter);
+    if (filterRepoId && filterRepoId !== userRepoPickRef.current) {
+      setSelectedRepo(filterRepoId);
     }
-    // T18 (IN-30): a dock deep-link (the "View sync items" action of a
-    // drag-drop result) only narrows this page's dock filter. It never
-    // touches the globally selected repository.
-    const dockIdFilter = searchParams.get('dock_id');
-    if (dockIdFilter) {
-      setFilterDockId(dockIdFilter);
-    }
-  }, [searchParams, setSelectedRepo]);
+  }, [filterRepoId, setSelectedRepo]);
 
   const refreshFn = useCallback(async () => {
     await refreshAllSyncItems();
@@ -290,7 +304,10 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
               options={repositories}
               getOptionLabel={(option: RepositoryListItem) => `${option.owner}/${option.repo}`}
               value={filterRepoObj}
-              onChange={(_e, value) => setFilterRepoId(value?.id || null)}
+              onChange={(_e, value) => {
+                userRepoPickRef.current = value?.id ?? null;
+                setUrlFilters({ repo_id: value?.id ?? null });
+              }}
               renderInput={(params) => (
                 <TextField {...params} placeholder={t('filterByRepo')} size="small" sx={{ minWidth: 200 }} />
               )}
@@ -299,7 +316,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
             <Select
               size="small"
               value={filterDockId || ''}
-              onChange={(e) => setFilterDockId(e.target.value || null)}
+              onChange={(e) => setUrlFilters({ dock_id: e.target.value || null })}
               displayEmpty
               sx={{ minWidth: 140 }}
               renderValue={(value) => value ? (dockMap.get(value as string)?.name || '') : t('allDocks')}
@@ -311,7 +328,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
               size="small"
               placeholder={t('searchItems')}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => setUrlFilters({ q: e.target.value }, { replace: true })}
               sx={{ flexGrow: 1, minWidth: 180 }}
             />
             <Button
@@ -338,7 +355,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
                 <Select
                   size="small"
                   value={statusFilter}
-                  onChange={(e) => setStatusFilter(e.target.value)}
+                  onChange={(e) => setUrlFilters({ status: e.target.value === 'all' ? '' : e.target.value })}
                   sx={{ minWidth: 120 }}
                 >
                   <MenuItem value="all">{t('allStatuses')}</MenuItem>
@@ -352,7 +369,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
                 <Select
                   size="small"
                   value={typeFilter}
-                  onChange={(e) => setTypeFilter(e.target.value)}
+                  onChange={(e) => setUrlFilters({ type: e.target.value === 'all' ? '' : e.target.value })}
                   sx={{ minWidth: 120 }}
                 >
                   <MenuItem value="all">{t('allTypes')}</MenuItem>

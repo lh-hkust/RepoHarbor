@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 export function useUrlState<T extends Record<string, string | null>>(
   defaults: T,
   options?: { prefix?: string }
-): [T, (updates: Partial<T>) => void] {
+): [T, (updates: Partial<T>, navOptions?: { replace?: boolean }) => void] {
   const [searchParams, setSearchParams] = useSearchParams();
   const prefix = options?.prefix ?? '';
 
@@ -17,7 +17,7 @@ export function useUrlState<T extends Record<string, string | null>>(
     return result;
   }, [searchParams, defaults, prefix]);
 
-  const update = useCallback((updates: Partial<T>) => {
+  const update = useCallback((updates: Partial<T>, navOptions?: { replace?: boolean }) => {
     setSearchParams(prev => {
       const next = new URLSearchParams(prev);
       for (const [key, value] of Object.entries(updates)) {
@@ -29,7 +29,7 @@ export function useUrlState<T extends Record<string, string | null>>(
         }
       }
       return next;
-    });
+    }, navOptions?.replace ? { replace: true } : undefined);
   }, [setSearchParams, prefix]);
 
   return [state, update];

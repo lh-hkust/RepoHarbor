@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { renderWithProviders } from '../test-utils';
@@ -93,11 +93,19 @@ vi.mock('../hooks/useSyncItemOperations', () => ({
   }),
 }));
 
-/** Search params are per test: the dock deep-link tests set them before rendering. */
-const mockRouter = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
+/**
+ * Search params are per test: the dock deep-link tests set them before rendering.
+ * H22: the filters live in the URL now, so setSearchParams applies updates to
+ * the mutable params and re-renders the mounted view, like a real router.
+ */
+const mockRouter = vi.hoisted(() => ({
+  searchParams: new URLSearchParams(),
+  setSearchParams: vi.fn(),
+  rerender: null as (() => void) | null,
+}));
 
 vi.mock('react-router-dom', () => ({
-  useSearchParams: () => [mockRouter.searchParams, vi.fn()],
+  useSearchParams: () => [mockRouter.searchParams, mockRouter.setSearchParams],
   useNavigate: () => vi.fn(),
   Link: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
   NavLink: ({ children, to }: { children: ReactNode; to: string }) => <a href={to}>{children}</a>,
@@ -165,14 +173,15 @@ function makeItem(partial: Partial<SyncItem> & Pick<SyncItem, 'id' | 'repo_id' |
 }
 
 const items: SyncItem[] = [
-  makeItem({ id: 'item-s1', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'zeta', storage_size: 100 }),
-  makeItem({ id: 'item-s2', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'alpha', storage_size: 200 }),
-  makeItem({ id: 'item-r1', repo_id: 'repo-fj', dock_id: 'dock-2', item_type: 'release', branch: 'main', storage_size: 50 }),
-  makeItem({ id: 'item-f1', repo_id: 'repo-fj', dock_id: 'dock-1', item_type: 'source', branch: 'beta', storage_size: 300 }),
+  // failed items feed the status filter tests
+  makeItem({ id: 'item-s1', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'zeta', storage_size: 100, last_status: 'failed' }),
+  makeItem({ id: 'item-s2', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'alpha', storage_size: 200, last_status: 'success' }),
+  makeItem({ id: 'item-r1', repo_id: 'repo-fj', dock_id: 'dock-2', item_type: 'release', branch: 'main', storage_size: 50, last_status: 'success' }),
+  makeItem({ id: 'item-f1', repo_id: 'repo-fj', dock_id: 'dock-1', item_type: 'source', branch: 'beta', storage_size: 300, last_status: 'failed' }),
 ];
 
 function renderManagementView(before?: ReactNode) {
-  return renderWithProviders(
+  const view = renderWithProviders(
     <>
       {before}
       <SyncItemManagementView onToast={vi.fn()} />
@@ -186,6 +195,15 @@ function renderManagementView(before?: ReactNode) {
       allSyncItemsError: null,
     },
   });
+  // H22: replayed URL updates re-render a fresh element (same types, so
+  // state is preserved and React does not bail out on an identical ref).
+  mockRouter.rerender = () => view.rerender(
+    <>
+      {before}
+      <SyncItemManagementView onToast={vi.fn()} />
+    </>,
+  );
+  return view;
 }
 
 function rowLabels(): string[] {
@@ -200,6 +218,18 @@ afterEach(() => {
 
 beforeEach(() => {
   mockMatchMedia();
+  // jsdom lacks scrollIntoView, which MUI Autocomplete calls when options
+  // are highlighted; typing into the repo filter needs it.
+  Element.prototype.scrollIntoView = vi.fn();
+  mockRouter.rerender = null;
+  // H22: act like a real router — apply both setSearchParams forms (plain
+  // URLSearchParams and the updater function useUrlState uses) to the
+  // mutable params and re-render the mounted view.
+  mockRouter.setSearchParams = vi.fn((init: URLSearchParams | ((prev: URLSearchParams) => URLSearchParams)) => {
+    const next = typeof init === 'function' ? init(mockRouter.searchParams) : init;
+    mockRouter.searchParams = next;
+    mockRouter.rerender?.();
+  });
 });
 
 describe('SyncItemManagementView search semantics', () => {
@@ -339,5 +369,148 @@ describe('T16 breadcrumb terminology', () => {
     renderManagementView();
     expect(screen.getByText('navSyncItems')).toBeInTheDocument();
     expect(screen.queryByText('navSyncConfigurations')).not.toBeInTheDocument();
+  });
+});
+
+describe('SyncItemManagementView URL filter sync (H22)', () => {
+  /** Captures ConfigContext's setSelectedRepo so calls can be asserted. */
+  function selectionProbe() {
+    let setSelectedRepo: ((id: string | null) => void) | undefined;
+    const SelectionProbe = () => {
+      setSelectedRepo = useConfig().setSelectedRepo;
+      return null;
+    };
+    return { SelectionProbe, getSetSelectedRepo: () => setSelectedRepo };
+  }
+
+  it('syncs the search query to the URL as q with replace navigation', async () => {
+    const user = userEvent.setup();
+    renderManagementView();
+
+    await user.type(screen.getByPlaceholderText('searchItems'), 'hello');
+    expect(mockRouter.searchParams.get('q')).toBe('hello');
+    // Typing navigates with replace so a query leaves no per-keystroke
+    // history entries; filter selects keep push semantics.
+    const lastCall = mockRouter.setSearchParams.mock.calls[mockRouter.setSearchParams.mock.calls.length - 1];
+    expect(lastCall[1]).toEqual({ replace: true });
+
+    await user.clear(screen.getByPlaceholderText('searchItems'));
+    expect(mockRouter.searchParams.get('q')).toBeNull();
+  });
+
+  it('pre-filters the list from q, status and type params on entry', () => {
+    mockRouter.searchParams = new URLSearchParams('q=octocat');
+    renderManagementView();
+    expect(rowLabels()).toEqual(['octocat/hello-world|alpha', 'octocat/hello-world|zeta']);
+  });
+
+  it('pre-filters the list from the status param on entry', () => {
+    mockRouter.searchParams = new URLSearchParams('status=failed');
+    renderManagementView();
+    expect(rowLabels()).toEqual(['alibaba/fastjson|beta', 'octocat/hello-world|zeta']);
+  });
+
+  it('pre-filters the list from the type param on entry', () => {
+    mockRouter.searchParams = new URLSearchParams('type=release');
+    renderManagementView();
+    expect(rowLabels()).toEqual(['alibaba/fastjson|release']);
+  });
+
+  it('the repo_id deep link filters the list and drives the global selection', () => {
+    mockRouter.searchParams = new URLSearchParams('repo_id=repo-hw');
+    const { SelectionProbe, getSetSelectedRepo } = selectionProbe();
+
+    renderManagementView(<SelectionProbe />);
+
+    expect(rowLabels()).toEqual(['octocat/hello-world|alpha', 'octocat/hello-world|zeta']);
+    expect(getSetSelectedRepo()).toHaveBeenCalledWith('repo-hw');
+  });
+
+  it('a user repo pick writes repo_id back without touching the global selection', async () => {
+    const user = userEvent.setup();
+    const { SelectionProbe, getSetSelectedRepo } = selectionProbe();
+    renderManagementView(<SelectionProbe />);
+
+    const input = screen.getByPlaceholderText('filterByRepo');
+    await user.click(input);
+    await user.type(input, 'fastjson');
+    await user.click(await screen.findByRole('option', { name: 'alibaba/fastjson' }));
+
+    expect(mockRouter.searchParams.get('repo_id')).toBe('repo-fj');
+    expect(rowLabels()).toEqual(['alibaba/fastjson|beta', 'alibaba/fastjson|release']);
+    // Picking a repo narrows only this page's filter — the global selection
+    // stays untouched, exactly like before the URL wiring.
+    expect(getSetSelectedRepo()).not.toHaveBeenCalled();
+  });
+
+  it('clearing a picked repo removes the repo_id param', async () => {
+    const user = userEvent.setup();
+    renderManagementView();
+
+    const input = screen.getByPlaceholderText('filterByRepo');
+    await user.click(input);
+    await user.type(input, 'fastjson');
+    await user.click(await screen.findByRole('option', { name: 'alibaba/fastjson' }));
+    expect(mockRouter.searchParams.get('repo_id')).toBe('repo-fj');
+
+    const clearButton = document.querySelector('.MuiAutocomplete-clearIndicator');
+    if (!(clearButton instanceof HTMLElement)) throw new Error('autocomplete clear button not rendered');
+    await user.click(clearButton);
+
+    expect(mockRouter.searchParams.get('repo_id')).toBeNull();
+    expect(rowLabels()).toHaveLength(4);
+  });
+
+  it('writes the dock_id param from the dock select and removes it on All', async () => {
+    const user = userEvent.setup();
+    renderManagementView();
+
+    // Filter order: repo Autocomplete, dock select.
+    await user.click(screen.getAllByRole('combobox')[1]);
+    await user.click(await screen.findByRole('option', { name: 'Mirror Hub' }));
+
+    expect(mockRouter.searchParams.get('dock_id')).toBe('dock-2');
+    expect(rowLabels()).toEqual(['alibaba/fastjson|release']);
+
+    await user.click(screen.getAllByRole('combobox')[1]);
+    await user.click(await screen.findByRole('option', { name: 'allDocks' }));
+
+    expect(mockRouter.searchParams.get('dock_id')).toBeNull();
+    expect(rowLabels()).toHaveLength(4);
+  });
+
+  it('writes the status and type params from the selects and removes them on All', async () => {
+    const user = userEvent.setup();
+    renderManagementView();
+
+    await user.click(screen.getByRole('button', { name: 'moreFilters' }));
+    // Combobox order once the panel is open: repo, dock, status, type.
+    await user.click(screen.getAllByRole('combobox')[2]);
+    await user.click(await screen.findByRole('option', { name: 'statusFailed' }));
+    expect(mockRouter.searchParams.get('status')).toBe('failed');
+    expect(rowLabels()).toEqual(['alibaba/fastjson|beta', 'octocat/hello-world|zeta']);
+
+    await user.click(screen.getAllByRole('combobox')[2]);
+    await user.click(await screen.findByRole('option', { name: 'allStatuses' }));
+    expect(mockRouter.searchParams.get('status')).toBeNull();
+
+    await user.click(screen.getAllByRole('combobox')[3]);
+    await user.click(await screen.findByRole('option', { name: 'source' }));
+    expect(mockRouter.searchParams.get('type')).toBe('source');
+    expect(rowLabels()).toEqual(['alibaba/fastjson|beta', 'octocat/hello-world|alpha', 'octocat/hello-world|zeta']);
+
+    await user.click(screen.getAllByRole('combobox')[3]);
+    await user.click(await screen.findByRole('option', { name: 'allTypes' }));
+    expect(mockRouter.searchParams.get('type')).toBeNull();
+  });
+
+  it('follows a filter change that arrives while the page is open (back/forward)', () => {
+    renderManagementView();
+    expect(rowLabels()).toHaveLength(4);
+
+    mockRouter.searchParams = new URLSearchParams('status=failed');
+    act(() => mockRouter.rerender?.());
+
+    expect(rowLabels()).toEqual(['alibaba/fastjson|beta', 'octocat/hello-world|zeta']);
   });
 });

@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, act } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { MemoryRouter, useLocation, useNavigate } from 'react-router-dom';
 import type { RefObject } from 'react';
 import { renderWithProviders } from '../test-utils';
 import type { DockListItem, RepositoryListItem, SyncItem } from '../domain';
@@ -80,39 +81,59 @@ function makeItem(partial: Partial<SyncItem> & Pick<SyncItem, 'id' | 'repo_id' |
 }
 
 const items: SyncItem[] = [
-  // octocat/hello-world, Default dock
-  makeItem({ id: 'item-s1', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'zeta', storage_size: 100 }),
-  makeItem({ id: 'item-s2', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'alpha', storage_size: 200 }),
+  // octocat/hello-world, Default dock (failed items feed the status filter)
+  makeItem({ id: 'item-s1', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'zeta', storage_size: 100, last_status: 'failed' }),
+  makeItem({ id: 'item-s2', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'alpha', storage_size: 200, last_status: 'success' }),
   // alibaba/fastjson, Mirror Hub dock (release keeps a hidden branch key)
-  makeItem({ id: 'item-r1', repo_id: 'repo-fj', dock_id: 'dock-2', item_type: 'release', branch: 'main', storage_size: 50 }),
-  makeItem({ id: 'item-f1', repo_id: 'repo-fj', dock_id: 'dock-1', item_type: 'source', branch: 'beta', storage_size: 300 }),
+  makeItem({ id: 'item-r1', repo_id: 'repo-fj', dock_id: 'dock-2', item_type: 'release', branch: 'main', storage_size: 50, last_status: 'success' }),
+  makeItem({ id: 'item-f1', repo_id: 'repo-fj', dock_id: 'dock-1', item_type: 'source', branch: 'beta', storage_size: 300, last_status: 'failed' }),
 ];
 
-function renderListView() {
-  return renderWithProviders(
-    <SyncItemListView
-      syncItems={items}
-      selectedSyncItem={null}
-      taskProgress={new Map()}
-      onSync={vi.fn()}
-      onCancel={vi.fn()}
-      onTogglePause={vi.fn()}
-      onEdit={vi.fn()}
-      onDelete={vi.fn()}
-      onSelect={vi.fn()}
-      onToast={vi.fn()}
-      showMoveMenu={null}
-      targetDockId=""
-      setTargetDockId={vi.fn()}
-      moveMode="item-only"
-      setMoveMode={vi.fn()}
-      onToggleMoveMenu={vi.fn()}
-      onMoveItem={vi.fn()}
-      moveMenuRef={{ current: null } as RefObject<HTMLDivElement | null>}
-      docks={mockDocks}
-    />,
-    { config: { repositories: mockRepos } },
-  );
+function renderListView(initialUrl = '/repositories', props: { filter?: string | null } = {}) {
+  // H22: the filters live in the URL, so the view renders inside a real
+  // MemoryRouter; a location probe exposes the current search string and a
+  // back trigger for history-semantics assertions.
+  let search = '';
+  let goBack = () => {};
+  const LocationProbe = () => {
+    const location = useLocation();
+    const navigate = useNavigate();
+    search = location.search;
+    goBack = () => navigate(-1);
+    return null;
+  };
+  return {
+    ...renderWithProviders(
+      <MemoryRouter initialEntries={[initialUrl]}>
+        <LocationProbe />
+        <SyncItemListView
+          syncItems={items}
+          selectedSyncItem={null}
+          taskProgress={new Map()}
+          onSync={vi.fn()}
+          onCancel={vi.fn()}
+          onTogglePause={vi.fn()}
+          onEdit={vi.fn()}
+          onDelete={vi.fn()}
+          onSelect={vi.fn()}
+          onToast={vi.fn()}
+          showMoveMenu={null}
+          targetDockId=""
+          setTargetDockId={vi.fn()}
+          moveMode="item-only"
+          setMoveMode={vi.fn()}
+          onToggleMoveMenu={vi.fn()}
+          onMoveItem={vi.fn()}
+          moveMenuRef={{ current: null } as RefObject<HTMLDivElement | null>}
+          docks={mockDocks}
+          filter={props.filter}
+        />
+      </MemoryRouter>,
+      { config: { repositories: mockRepos } },
+    ),
+    getSearch: () => search,
+    goBack: () => goBack(),
+  };
 }
 
 function cardLabels(): string[] {
@@ -195,5 +216,97 @@ describe('SyncItemListView sort semantics', () => {
     // tiebroken by displayed branch within the same repo; release contributes
     // no branch display value.
     expect(cardLabels()).toEqual(['zeta', 'alpha', 'beta', 'release-item']);
+  });
+});
+
+describe('SyncItemListView URL filter sync (H22)', () => {
+  it('syncs the search query to the URL as q while typing', async () => {
+    const user = userEvent.setup();
+    const { getSearch, goBack } = renderListView();
+
+    await user.type(screen.getByPlaceholderText('searchItems'), 'hello');
+
+    expect(getSearch()).toContain('q=hello');
+    // Typing navigates with replace semantics: no per-keystroke history
+    // entries exist, so back cannot step into an intermediate query — the
+    // single replaced entry stays current.
+    act(() => goBack());
+    expect(getSearch()).toContain('q=hello');
+  });
+
+  it('removes the q param when the search is cleared', async () => {
+    const user = userEvent.setup();
+    const { getSearch } = renderListView();
+
+    await user.type(screen.getByPlaceholderText('searchItems'), 'hello');
+    expect(getSearch()).toContain('q=hello');
+
+    await user.clear(screen.getByPlaceholderText('searchItems'));
+    expect(getSearch()).not.toContain('q=');
+    expect(cardLabels()).toHaveLength(4);
+  });
+
+  it('pre-filters the list from the q param on entry', () => {
+    renderListView('/repositories?q=hello-world');
+
+    expect(cardLabels()).toEqual(['alpha', 'zeta']);
+  });
+
+  it('pre-filters the list from the status param on entry', () => {
+    renderListView('/repositories?status=failed');
+
+    // Failed items are beta (300) and zeta (100); size desc keeps the order.
+    expect(cardLabels()).toEqual(['beta', 'zeta']);
+  });
+
+  it('pre-filters the list from the type param on entry', () => {
+    renderListView('/repositories?type=release');
+
+    expect(cardLabels()).toEqual(['release-item']);
+  });
+
+  it('combines a URL filter with the failed-only deep link prop', () => {
+    // The parent passes filter=failed (repository drawer deep link); the URL
+    // narrows further by search. Only hello-world items are failed: zeta.
+    renderListView('/repositories?q=octocat', { filter: 'failed' });
+
+    expect(cardLabels()).toEqual(['zeta']);
+  });
+
+  it('writes the status param from the select and removes it on All', async () => {
+    const user = userEvent.setup();
+    const { getSearch } = renderListView();
+
+    await user.click(screen.getByRole('button', { name: 'filters' }));
+    // Filter order inside the panel: status select, then type select.
+    await user.click(screen.getAllByRole('combobox')[0]);
+    await user.click(await screen.findByRole('option', { name: 'statusFailed' }));
+
+    expect(getSearch()).toContain('status=failed');
+    expect(cardLabels()).toEqual(['beta', 'zeta']);
+
+    await user.click(screen.getAllByRole('combobox')[0]);
+    await user.click(await screen.findByRole('option', { name: 'allStatuses' }));
+
+    expect(getSearch()).not.toContain('status=');
+    expect(cardLabels()).toEqual(['beta', 'alpha', 'zeta', 'release-item']);
+  });
+
+  it('writes the type param from the select and removes it on All', async () => {
+    const user = userEvent.setup();
+    const { getSearch } = renderListView();
+
+    await user.click(screen.getByRole('button', { name: 'filters' }));
+    await user.click(screen.getAllByRole('combobox')[1]);
+    await user.click(await screen.findByRole('option', { name: 'source' }));
+
+    expect(getSearch()).toContain('type=source');
+    expect(cardLabels()).toEqual(['beta', 'alpha', 'zeta']);
+
+    await user.click(screen.getAllByRole('combobox')[1]);
+    await user.click(await screen.findByRole('option', { name: 'allTypes' }));
+
+    expect(getSearch()).not.toContain('type=');
+    expect(cardLabels()).toEqual(['beta', 'alpha', 'zeta', 'release-item']);
   });
 });
