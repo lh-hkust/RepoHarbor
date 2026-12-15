@@ -2,9 +2,6 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Box,
-  Card,
-  CardContent,
-  Typography,
   Button,
   Chip,
   LinearProgress,
@@ -17,6 +14,7 @@ import {
   Menu,
   MenuItem,
   Popover,
+  Typography,
 } from '@mui/material';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -24,32 +22,45 @@ import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import WarningOutlinedIcon from '@mui/icons-material/WarningOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import DnsOutlined from '@mui/icons-material/DnsOutlined';
-import { EmptyState, SectionHeader } from './shared';
+import { EmptyState } from './shared';
 import { PageContainer } from './shared/PageContainer';
 import { PageHeader } from './shared/PageHeader';
-import { StorageDiskRows } from './storage/StorageDiskRows';
-import { StorageRepoRanking } from './storage/StorageRepoRanking';
-import { StorageSecondaryRows } from './storage/StorageSecondaryRows';
+import { StorageCacheActions } from './storage/StorageCacheActions';
+import { StorageCompositionChart } from './storage/StorageCompositionChart';
+import { StorageDiskDonut } from './storage/StorageDiskDonut';
+import { StorageDockList } from './storage/StorageDockList';
+import { StorageKpiStrip, buildStorageKpis } from './storage/StorageKpiStrip';
+import { StoragePlatformChart } from './storage/StoragePlatformChart';
+import { StorageRepoBarChart } from './storage/StorageRepoBarChart';
+import { StorageTrendSparkline } from './storage/StorageTrendSparkline';
 import { StorageTrendPanel } from './storage/StorageTrendPanel';
-import { api } from '../api';
-import { ApiRequestError } from '../api';
+import type { StorageBlockStatus } from './storage/StorageChartCard';
+import { api, ApiRequestError } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type {
   StorageStats,
-  DockStorageStats,
-  DiskUsageResponse,
   StorageOverview,
+  DiskUsageResponse,
   StorageTrendPoint,
   StorageByPlatformItem,
+  StorageTopRepoItem,
+  StorageAnalysisDockRepoItem,
   Settings,
 } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { logger } from '../utils/logger';
+import { diskScanFreshness } from '../utils/storageMetrics';
 import { useSseReconnect } from '../hooks/useSseReconnect';
 
 type StatsTab = 'overview' | 'trend';
-type SharedStatus = 'loading' | 'error' | 'ready';
 
+/**
+ * Storage statistics page (v2 overview): the first screen is eight KPI cards
+ * followed by three charts (disk usage, RepoHarbor usage breakdown, 30-day
+ * trend) and a detail row (repository ranking, platform distribution, dock
+ * list). The page owns every request of the overview tab and hands the
+ * results to purely presentational blocks; the trend tab keeps its own panel.
+ */
 export function StorageStatsView({ onToast }: { onToast?: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t } = useConfig();
   const navigate = useNavigate();
@@ -59,9 +70,14 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   const [diskUsage, setDiskUsage] = useState<DiskUsageResponse | null>(null);
   const [settings, setSettings] = useState<Settings | null>(null);
   const [platforms, setPlatforms] = useState<StorageByPlatformItem[] | null>(null);
-  const [platformsStatus, setPlatformsStatus] = useState<'loading' | 'error' | 'ready'>('loading');
-  const [trendByDock, setTrendByDock] = useState<Record<string, StorageTrendPoint[] | null>>({});
-  const [prefetchedTrend, setPrefetchedTrend] = useState<StorageTrendPoint[]>([]);
+  const [platformsStatus, setPlatformsStatus] = useState<StorageBlockStatus>('loading');
+  // The global 30-day trend feeds the sparkline, the growth and forecast
+  // cards, and is handed to the trend tab as its initial data. null = pending.
+  const [prefetchedTrend, setPrefetchedTrend] = useState<StorageTrendPoint[] | null>(null);
+  const [repos, setRepos] = useState<StorageTopRepoItem[]>([]);
+  const [reposStatus, setReposStatus] = useState<StorageBlockStatus>('loading');
+  const [drillRepos, setDrillRepos] = useState<StorageAnalysisDockRepoItem[]>([]);
+  const [drillStatus, setDrillStatus] = useState<StorageBlockStatus>('loading');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
@@ -73,9 +89,6 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   const [consecutiveFailures, setConsecutiveFailures] = useState(0);
   const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
   const [drillDockId, setDrillDockId] = useState<string | null>(null);
-  // The ranking notifies the page of dock filter changes; the value itself is
-  // not needed by the page (2.3.2), so only the setter is bound.
-  const [, setDockFilter] = useState<string | null>(null);
   const [refreshKey, setRefreshKey] = useState(0);
   const [menuAnchorEl, setMenuAnchorEl] = useState<HTMLElement | null>(null);
   const [legendAnchorEl, setLegendAnchorEl] = useState<HTMLElement | null>(null);
@@ -83,9 +96,9 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
 
   // The page owns the shared storage data (Q2): /api/stats/storage,
   // /api/stats/storage-overview, /api/disk-usage and /api/settings are fetched
-  // once per refresh cycle and passed to the disk rows and secondary rows.
-  // The page-level loading / error state is gated on the storage stats request
-  // only; the other shared requests feed the block-level status props.
+  // once per refresh cycle and handed to the KPI strip and the chart blocks.
+  // The page-level loading / error state is gated on the storage stats
+  // request only; the other shared requests feed the block-level status props.
   const fetchPlatforms = useCallback(async () => {
     setPlatformsStatus('loading');
     try {
@@ -99,19 +112,19 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
     }
   }, []);
 
-  const fetchDockTrends = useCallback(async (docks: DockStorageStats[]) => {
-    const entries = await Promise.all(
-      docks.map(async (dock) => {
-        try {
-          const data = await api.getStorageTrend(30, dock.dock_id);
-          return [dock.dock_id, data] as const;
-        } catch (e) {
-          logger.warn('storage stats: per-dock trend fetch failed:', e);
-          return [dock.dock_id, null] as const;
-        }
-      }),
-    );
-    setTrendByDock(Object.fromEntries(entries));
+  // The ranking is fetched without relying on the backend default limit
+  // (limit=1000 explicitly, Q6) so the shares cover the whole dataset.
+  const fetchTopRepos = useCallback(async () => {
+    setReposStatus('loading');
+    try {
+      const data = await api.getStorageTopRepos(1000);
+      setRepos(data);
+      setReposStatus('ready');
+    } catch (e) {
+      logger.warn('storage stats: top repos fetch failed:', e);
+      setRepos([]);
+      setReposStatus('error');
+    }
   }, []);
 
   const fetchSharedData = useCallback(async (silent = false): Promise<boolean> => {
@@ -150,7 +163,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
       setSharedLoaded(true);
 
       await fetchPlatforms();
-      await fetchDockTrends(s.docks);
+      await fetchTopRepos();
       try {
         const trend = await api.getStorageTrend(30);
         setPrefetchedTrend(trend);
@@ -167,7 +180,30 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
       setLoading(false);
       if (!silent) setRefreshing(false);
     }
-  }, [fetchPlatforms, fetchDockTrends]);
+  }, [fetchPlatforms, fetchTopRepos]);
+
+  // Per-dock drill-down (group_by=dock_repository) shown in place of the
+  // ranking while a dock is inspected; re-fetched on every data refresh.
+  useEffect(() => {
+    if (!drillDockId) return;
+    let cancelled = false;
+    setDrillStatus('loading');
+    api.getStorageAnalysis({ group_by: 'dock_repository', dock_id: drillDockId })
+      .then((data) => {
+        if (cancelled) return;
+        setDrillRepos(Array.isArray(data) ? (data as StorageAnalysisDockRepoItem[]) : []);
+        setDrillStatus('ready');
+      })
+      .catch((e: unknown) => {
+        if (cancelled) return;
+        logger.warn('storage stats: dock repos fetch failed:', e);
+        setDrillRepos([]);
+        setDrillStatus('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [drillDockId, refreshKey]);
 
   const handleSseMessage = useCallback((data: unknown) => {
     const ev = data as Record<string, unknown>;
@@ -274,7 +310,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
 
   const handleCacheCleared = useCallback(() => {
     // The clear-cache endpoint already refreshed the settings row; re-fetch
-    // the overview and settings so the reclaimable row shows the new size.
+    // the overview and settings so the cache card shows the new size.
     void (async () => {
       try {
         const o = await api.getStorageOverview();
@@ -309,9 +345,10 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   const snapshotAge = overview?.snapshot_age_seconds;
   const isStale = snapshotAge != null && snapshotAge > 86400;
   // C11: no snapshot yet (the backend falls back to a live traversal) — the
-  // source reads "Real-time statistics (not scanned yet)" in both the header
-  // menu and the disk rows instead of a snapshot label.
-  const realtimeSource = overview?.snapshot_taken_at === null;
+  // source reads "Real-time statistics (not scanned yet)" in the header menu
+  // and in the freshness line instead of a snapshot label.
+  const freshness = diskScanFreshness(overview?.snapshot_taken_at);
+  const realtimeSource = freshness.kind === 'notScanned';
 
   const dataSourceChipColor: 'default' | 'info' | 'warning' = isStale
     ? 'warning'
@@ -331,13 +368,31 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
     : dataSource === 'fallback' ? 'storageDataSourceFallbackTooltip'
     : 'storageDataSourceEmptyTooltip';
 
-  const sharedStatus: SharedStatus = !sharedLoaded
-    ? 'loading'
-    : overviewFailed || diskUsageFailed ? 'error'
-    : 'ready';
+  // The freshness line beside the tabs is the one place the data source is
+  // explained on the page (timed snapshot, or real-time before the first scan).
+  const freshnessText = freshness.kind === 'timed'
+    ? t('storageFreshnessScan').replace('{time}', freshness.takenAt)
+    : freshness.kind === 'notScanned'
+      ? t('storageFreshnessRealtime')
+      : undefined;
+
+  // Block-level states: the shared requests settle together; a failed
+  // request keeps its block in the error state with a retry entry.
+  const sharedStatus: StorageBlockStatus = !sharedLoaded ? 'loading' : 'ready';
+  const diskStatus: StorageBlockStatus = diskUsageFailed ? 'error' : sharedStatus;
+  const overviewStatus: StorageBlockStatus = overviewFailed ? 'error' : sharedStatus;
+  const trendStatus: StorageBlockStatus = prefetchedTrend === null ? 'loading' : 'ready';
 
   const noDocks = stats !== null && stats.docks.length === 0;
   const docks = stats?.docks ?? [];
+  const kpis = buildStorageKpis({ t, stats, overview, diskUsage, settings, trend: prefetchedTrend });
+  const drillDockName = docks.find((dock) => dock.dock_id === drillDockId)?.dock_name ?? drillDockId ?? '';
+
+  const legendButton = (
+    <IconButton aria-label={t('storageLegendAndScope')} onClick={(e) => setLegendAnchorEl(e.currentTarget)} size="small">
+      <InfoOutlinedIcon />
+    </IconButton>
+  );
 
   return (
     <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }}>
@@ -435,31 +490,17 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
           <Tab value="overview" label={t('storageTabOverview')} />
           <Tab value="trend" label={t('storageTabTrend')} />
         </Tabs>
-        {/* Legend & definitions: a keyboard-openable plain-text list (02b
-            section 6); the freshness line itself lives in the disk rows. */}
-        <IconButton aria-label={t('storageLegendAndScope')} onClick={(e) => setLegendAnchorEl(e.currentTarget)}>
-          <InfoOutlinedIcon />
-        </IconButton>
-        <Popover
-          open={Boolean(legendAnchorEl)}
-          anchorEl={legendAnchorEl}
-          onClose={() => setLegendAnchorEl(null)}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-        >
-          <Box sx={{ p: 2, maxWidth: 340, display: 'flex', flexDirection: 'column', gap: 1 }}>
-            <Typography variant="body2">{t('storageLegendRepoHarbor')}</Typography>
-            <Typography variant="body2">{t('storageLegendOtherData')}</Typography>
-            <Typography variant="body2">{t('storageLegendFree')}</Typography>
-            <Typography variant="body2">{t('storageLegendLengthBar')}</Typography>
-          </Box>
-        </Popover>
+        {freshnessText && (
+          <Typography variant="caption" color="text.secondary" data-testid="storage-freshness-line" noWrap>
+            {freshnessText}
+          </Typography>
+        )}
       </Box>
 
       {tab === 'overview' && (
         noDocks ? (
           // C18: with no docks the page shows a full-page empty state with the
-          // create-dock entry instead of the grid.
+          // create-dock entry instead of the blocks.
           <EmptyState
             icon={<DnsOutlined sx={{ fontSize: 48 }} />}
             title={t('storageNoDocks')}
@@ -467,72 +508,102 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
             action={<Button variant="contained" onClick={() => navigate('/docks')}>{t('createDock')}</Button>}
           />
         ) : (
-          <Box
-            data-testid="storage-overview-grid"
-            sx={{
-              display: 'grid',
-              gap: 2,
-              gridTemplateColumns: {
-                xs: 'minmax(0, 1fr)',
-                md: 'repeat(2, minmax(0, 1fr))',
-                lg: 'minmax(0, 5fr) minmax(0, 7fr)',
-              },
-              gridTemplateAreas: {
-                xs: '"disk" "repos" "secondary"',
-                md: '"disk repos" "secondary repos"',
-                lg: '"disk repos" "secondary repos"',
-              },
-            }}
-          >
-            {/* The disk rows card is the only emphasised block on the page. */}
-            <Card data-testid="storage-region-disk" sx={{ gridArea: 'disk', boxShadow: (theme) => theme.shadows[4] }}>
-              <CardContent sx={{ p: 2 }}>
-                <SectionHeader title={t('storageDisksAndDocksTitle')} />
-                <StorageDiskRows
-                  t={t}
-                  diskUsage={diskUsage}
-                  stats={stats}
-                  overview={overview}
-                  settings={settings}
-                  trendByDock={trendByDock}
-                  status={sharedStatus}
-                  onRetry={() => fetchSharedData()}
-                  onOpenTrend={() => setTab('trend')}
-                  onViewDockRepos={(dockId) => setDrillDockId(dockId)}
-                />
-              </CardContent>
-            </Card>
-            <Box data-testid="storage-region-repos" sx={{ gridArea: 'repos', alignSelf: 'start' }}>
-              <StorageRepoRanking
-                t={t}
-                docks={docks}
-                refreshKey={refreshKey}
-                platform={selectedPlatform}
-                onPlatformChange={setSelectedPlatform}
-                drillDockId={drillDockId}
-                onDrillDockChange={setDrillDockId}
-                onDockFilterChange={setDockFilter}
-                onRepoClick={handleRepoClick}
+          <Box data-testid="storage-overview" sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            {/* Row 1: eight KPI cards. */}
+            <Box data-testid="storage-region-kpis">
+              <StorageKpiStrip
+                items={kpis}
+                placeholder={t('storageStatsUnavailable')}
+                actions={{
+                  cache: (
+                    <StorageCacheActions
+                      t={t}
+                      size="small"
+                      triggerLabel={t('storageKpiClearCache')}
+                      cacheSize={overview?.cache_size ?? stats?.cache_size ?? null}
+                      onCleared={handleCacheCleared}
+                    />
+                  ),
+                }}
               />
             </Box>
-            <Card data-testid="storage-region-secondary" sx={{ gridArea: 'secondary' }}>
-              <CardContent sx={{ p: 2 }}>
-                <StorageSecondaryRows
+
+            {/* Row 2: three charts of equal height (single column below lg). */}
+            <Box
+              data-testid="storage-region-charts"
+              sx={{
+                display: 'grid',
+                gap: 2,
+                alignItems: 'stretch',
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'repeat(3, minmax(0, 1fr))' },
+              }}
+            >
+              <StorageDiskDonut
+                t={t}
+                diskUsage={diskUsage}
+                stats={stats}
+                overview={overview}
+                settings={settings}
+                status={diskStatus}
+                onRetry={() => fetchSharedData()}
+              />
+              <StorageCompositionChart
+                t={t}
+                stats={stats}
+                overview={overview}
+                status={overviewStatus}
+                onRetry={() => fetchSharedData()}
+              />
+              <StorageTrendSparkline
+                t={t}
+                trend={prefetchedTrend}
+                status={trendStatus}
+                onOpenTrend={() => setTab('trend')}
+              />
+            </Box>
+
+            {/* Row 3: repository ranking (2/3) next to platform distribution
+                and the dock list (1/3); single column below lg. */}
+            <Box
+              data-testid="storage-region-detail"
+              sx={{
+                display: 'grid',
+                gap: 2,
+                alignItems: 'start',
+                gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 2fr) minmax(0, 1fr)' },
+              }}
+            >
+              <StorageRepoBarChart
+                t={t}
+                repos={repos}
+                status={reposStatus}
+                onRetry={fetchTopRepos}
+                onRepoClick={handleRepoClick}
+                platform={selectedPlatform}
+                onPlatformChange={setSelectedPlatform}
+                titleAction={legendButton}
+                drill={
+                  drillDockId === null ? null : {
+                    dockName: drillDockName,
+                    repos: drillRepos,
+                    status: drillStatus,
+                    onBack: () => setDrillDockId(null),
+                    onRetry: () => setRefreshKey((prev) => prev + 1),
+                  }
+                }
+              />
+              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, minWidth: 0 }}>
+                <StoragePlatformChart
                   t={t}
-                  overview={overview}
-                  diskUsage={diskUsage}
-                  settings={settings}
-                  status={sharedStatus}
                   platforms={platforms}
-                  platformsStatus={platformsStatus}
-                  onRetry={() => fetchSharedData()}
-                  onPlatformsRetry={fetchPlatforms}
-                  onCacheCleared={handleCacheCleared}
+                  status={platformsStatus}
+                  onRetry={fetchPlatforms}
                   platform={selectedPlatform}
                   onPlatformChange={setSelectedPlatform}
                 />
-              </CardContent>
-            </Card>
+                <StorageDockList t={t} docks={docks} onViewDockRepos={setDrillDockId} />
+              </Box>
+            </Box>
           </Box>
         )
       )}
@@ -541,10 +612,28 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
         <StorageTrendPanel
           t={t}
           docks={docks}
-          initialData={prefetchedTrend.length > 0 ? prefetchedTrend : undefined}
+          initialData={prefetchedTrend !== null && prefetchedTrend.length > 0 ? prefetchedTrend : undefined}
           refreshKey={refreshKey}
         />
       )}
+
+      {/* Legend & definitions: a keyboard-openable plain-text list (02b
+          section 6), opened from the info icon beside the ranking title. */}
+      <Popover
+        open={Boolean(legendAnchorEl)}
+        anchorEl={legendAnchorEl}
+        onClose={() => setLegendAnchorEl(null)}
+        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+      >
+        <Box sx={{ p: 2, maxWidth: 340, display: 'flex', flexDirection: 'column', gap: 1 }}>
+          <Typography variant="body2">{t('storageLegendRepoHarbor')}</Typography>
+          <Typography variant="body2">{t('storageLegendOtherData')}</Typography>
+          <Typography variant="body2">{t('storageLegendFree')}</Typography>
+          <Typography variant="body2">{t('storageLegendComposition')}</Typography>
+          <Typography variant="body2">{t('storageLegendLengthBar')}</Typography>
+        </Box>
+      </Popover>
     </PageContainer>
   );
 }

@@ -22,6 +22,10 @@ export interface StorageCacheActionsProps {
   disabled?: boolean;
   /** Called with the API response after a successful clear, so the page can refresh overview and settings. */
   onCleared?: (result: { freed_bytes: number; last_cache_cleanup: string }) => void;
+  /** Shorter trigger caption for dense placements (the KPI card); the dialog keeps the full caption. */
+  triggerLabel?: string;
+  /** Button size; `small` fits the KPI card on the storage overview. */
+  size?: 'small' | 'medium';
 }
 
 /**
@@ -31,7 +35,14 @@ export interface StorageCacheActionsProps {
  * The interface is not called until the user confirms; the running/failure
  * branches match the settings page (SettingsView.tsx).
  */
-export function StorageCacheActions({ t, cacheSize = null, disabled = false, onCleared }: StorageCacheActionsProps) {
+export function StorageCacheActions({
+  t,
+  cacheSize = null,
+  disabled = false,
+  onCleared,
+  triggerLabel,
+  size = 'medium',
+}: StorageCacheActionsProps) {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [outcome, setOutcome] = useState<{ kind: 'cleared' | 'failed'; text: string } | null>(null);
@@ -67,8 +78,8 @@ export function StorageCacheActions({ t, cacheSize = null, disabled = false, onC
 
   return (
     <Box>
-      <Button variant="outlined" color="warning" onClick={start} disabled={disabled || clearing}>
-        {clearing ? <CircularProgress size={20} /> : t('clearCacheNow')}
+      <Button variant="outlined" color="warning" size={size} onClick={start} disabled={disabled || clearing} sx={size === 'small' ? { px: 1, whiteSpace: 'nowrap' } : undefined}>
+        {clearing ? <CircularProgress size={20} /> : (triggerLabel ?? t('clearCacheNow'))}
       </Button>
       {outcome && (
         <Typography

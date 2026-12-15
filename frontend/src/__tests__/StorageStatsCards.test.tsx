@@ -3,12 +3,13 @@ import { screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { Card } from '@mui/material';
 import StorageIcon from '@mui/icons-material/StorageOutlined';
 import { renderWithProviders, renderWithTheme } from '../test-utils';
-import { declaredValue, descendantFontSizesFor, gridTracksByBreakpoint, hoverDeclarationsFor } from '../test-style';
+import { descendantFontSizesFor, gridTracksByBreakpoint, hoverDeclarationsFor } from '../test-style';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { StorageStatsView } from '../components/StorageStatsView';
 import { DashboardView } from '../components/DashboardView';
 import { StatCard } from '../components/shared/StatCard';
 import { formatSize } from '../utils/format';
+import { splitSizeText } from '../components/storage/StorageKpiStrip';
 import type {
   DockListItem,
   RepositoryListItem,
@@ -131,27 +132,6 @@ const dockedDiskUsage: DiskUsageResponse = {
     },
   ],
   cache: { total_bytes: 200_000_000_000, used_bytes: 166_200_000_000, available_bytes: 33_800_000_000 },
-};
-
-// A second dock on its own disk (E:) so the disk card holds two rows.
-const dockE: DockStorageStats = {
-  dock_id: 'dock-2',
-  dock_name: 'Alpha',
-  sync_items_count: 1,
-  dock_path_size: { files_count: 100, total_size: 1_000_000_000 },
-  sync_items_size: { total: 900_000_000, source_size: 900_000_000, release_size: 0, source_count: 1, release_count: 0 },
-  last_synced_at: null,
-};
-const twoDiskStats: StorageStats = { ...storageStats, docks: [dock, dockE] };
-const twoDiskUsage: DiskUsageResponse = {
-  ...dockedDiskUsage,
-  docks: [
-    ...dockedDiskUsage.docks,
-    {
-      dock_id: 'dock-2', dock_name: 'Alpha', root_path: 'E:\\Other',
-      total_bytes: 500_000_000_000, used_bytes: 250_000_000_000, available_bytes: 250_000_000_000,
-    },
-  ],
 };
 
 // The dashboard only leaves its first-use empty state (setupStage 0) once a
@@ -394,106 +374,354 @@ const TOUR_ANCHORS = [
   '[data-tour="storage-stats-top-repos"]',
 ];
 
-describe('StorageStatsView redesigned overview (T5)', () => {
-  it('storage disk rows render every headline number as an h3 with tabular digits', async () => {
+describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
+  it('renders eight KPI cards with the headline numbers of the shared payloads', async () => {
+    useDockedFixtures();
+    mockApi.getStorageTrend.mockResolvedValue(dockTrend);
+    const { container } = await renderStorageStats();
+
+    const strip = screen.getByTestId('storage-kpi-strip');
+    expect(within(strip).getAllByTestId(/^storage-kpi-(diskFree|repoHarbor|growth7d|daysUntilFull|cache|syncItems|programData|counts)$/)).toHaveLength(8);
+    // 1. Data disk free: the available bytes of the dock disk (195.3e9 bytes), with used / total underneath.
+    expect(within(strip).getByTestId('storage-kpi-diskFree-value').textContent).toBe(
+      `${splitSizeText(formatSize(195_300_000_000)).value}${splitSizeText(formatSize(195_300_000_000)).unit}`,
+    );
+    expect(within(strip).getByText('storageKpiDiskFree')).toBeTruthy();
+    expect(within(strip).getByText('storageKpiUsedOfTotal')).toBeTruthy();
+    // 2. RepoHarbor usage: the scanned dock folder size.
+    expect(within(strip).getByTestId('storage-kpi-repoHarbor-value').textContent).toBe(`${splitSizeText(formatSize(9_218_448_318)).value}${splitSizeText(formatSize(9_218_448_318)).unit}`);
+    // 3. Seven-day growth carries its sign; 4. the forecast is a number of days.
+    expect(within(strip).getByTestId('storage-kpi-growth7d-value').textContent).toBe('+95.4MB');
+    expect(within(strip).getByTestId('storage-kpi-daysUntilFull-value').textContent).toBe(`${Math.round((195_300_000_000) / ((900_000_000) / 30))}storageKpiDaysUnit`);
+    // 5. Cache, 6. sync items, 7. program data, 8. repositories · sync items.
+    // The fixture sizes are bytes: 256 B cache, 1536 B of sync items (1024 + 512), 128 B of program data.
+    const sizeText = (bytes: number) => `${splitSizeText(formatSize(bytes)).value}${splitSizeText(formatSize(bytes)).unit}`;
+    expect(within(strip).getByTestId('storage-kpi-cache-value').textContent).toBe(sizeText(256));
+    expect(within(strip).getByTestId('storage-kpi-syncItems-value').textContent).toBe(sizeText(1536));
+    expect(within(strip).getByTestId('storage-kpi-programData-value').textContent).toBe(sizeText(128));
+    expect(within(strip).getByTestId('storage-kpi-counts-value').textContent).toBe('3 · 5');
+    expect(within(strip).getByText('storageKpiSourceRelease')).toBeTruthy();
+    expect(within(strip).getByText('storageKpiDockCount')).toBeTruthy();
+    // Big numbers use tabular digits; the page-level translator renders the bare keys.
+    expect(window.getComputedStyle(strip.querySelector('[data-testid="storage-kpi-diskFree-value"]') as Element).fontVariantNumeric).toBe('tabular-nums');
+    expect(within(strip).getByText('storageDiskRepoHarborUsage')).toBeTruthy();
+    expect(within(strip).getByText('storageKpiGrowth7d')).toBeTruthy();
+    expect(within(strip).getByText('storageKpiDaysUntilFull')).toBeTruthy();
+    expect(within(strip).getByText('storageKpiCache')).toBeTruthy();
+    expect(within(strip).getByText('storageKpiSyncItemsUsage')).toBeTruthy();
+    expect(within(strip).getByText('storageProgramData')).toBeTruthy();
+    expect(within(strip).getByText('storageKpiReposSyncItems')).toBeTruthy();
+    // The KPI cards are plain cards (no click affordance).
+    expect(strip.querySelectorAll('.MuiCardActionArea-root')).toHaveLength(0);
+    expect(container.querySelectorAll('.MuiCardActionArea-root')).toHaveLength(0);
+  });
+
+  it('keeps every KPI card in place with a placeholder when a payload is missing', async () => {
+    useDockedFixtures();
+    mockApi.getDiskUsage.mockRejectedValue(new Error('disk usage unavailable'));
+    mockApi.getStorageOverview.mockRejectedValue(new Error('overview unavailable'));
+    await renderStorageStats();
+    const strip = screen.getByTestId('storage-kpi-strip');
+    expect(strip.children).toHaveLength(8);
+    expect(within(strip).getByTestId('storage-kpi-diskFree-value').textContent).toBe('storageStatsUnavailable');
+    expect(within(strip).getByTestId('storage-kpi-programData-value').textContent).toBe('storageStatsUnavailable');
+    // The trend has no snapshots: growth falls back to the placeholder, the forecast to its short text.
+    expect(within(strip).getByTestId('storage-kpi-growth7d-value').textContent).toBe('storageStatsUnavailable');
+    expect(within(strip).getByTestId('storage-kpi-daysUntilFull-value').textContent).toBe('storageDataInsufficient');
+    // The failed requests surface in their blocks with a retry entry each.
+    expect(screen.getAllByText('storageOverviewLoadError')).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: 'storageRetry' })).toHaveLength(2);
+  });
+
+  it('renders the disk, composition and trend charts and the ranking, platform and dock blocks', async () => {
+    useDockedFixtures();
+    mockApi.getStorageByPlatform.mockResolvedValue([githubPlatform, gitlabPlatform]);
+    mockApi.getStorageTopRepos.mockResolvedValue([
+      { repo_id: 'r1', repo_name: 'hello-world', repo_owner: 'octocat', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'github', storage_size: 1024, sync_items_count: 2, source_count: 1, release_count: 1 },
+    ]);
+    await renderStorageStats();
+
+    // Row 2: three chart blocks.
+    const charts = screen.getByTestId('storage-region-charts');
+    expect(Array.from(charts.children).map((child) => child.getAttribute('data-testid'))).toEqual([
+      'storage-disk-donut-card',
+      'storage-composition-card',
+      'storage-trend-sparkline-card',
+    ]);
+    expect(screen.getAllByTestId('storage-disk-donut')).toHaveLength(2);
+    expect(screen.getByText('storageDiskUsageTitle')).toBeTruthy();
+    expect(screen.getByText('storageCompositionTitle')).toBeTruthy();
+    expect(screen.getByText('storageTrend30dTitle')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'storageViewTrend' })).toBeTruthy();
+
+    // Row 3: ranking, platform distribution and dock list in the documented order.
+    const detail = screen.getByTestId('storage-region-detail');
+    const [ranking, side] = Array.from(detail.children) as HTMLElement[];
+    expect(ranking.getAttribute('data-testid')).toBe('repo-ranking');
+    expect(Array.from(side.children).map((child) => child.getAttribute('data-testid'))).toEqual(['storage-platform-card', 'storage-dock-list']);
+    expect(await screen.findByText('octocat/hello-world')).toBeTruthy();
+    expect(screen.getByText('storageRankingTitle')).toBeTruthy();
+    expect(screen.getByText('storagePlatformTitle')).toBeTruthy();
+    expect(screen.getByText('docks')).toBeTruthy();
+    const dockList = screen.getByTestId('storage-dock-list');
+    expect(within(dockList).getByText('RepoHarbor')).toBeTruthy();
+    expect(within(dockList).getByText('storageDockViewRepos')).toBeTruthy();
+    expect(within(dockList).getByText(formatSize(9_218_448_318))).toBeTruthy();
+
+    // The regions stack in order: KPI strip, charts, detail row.
+    const overview = screen.getByTestId('storage-overview');
+    expect(Array.from(overview.children).map((child) => child.getAttribute('data-testid'))).toEqual([
+      'storage-region-kpis',
+      'storage-region-charts',
+      'storage-region-detail',
+    ]);
+    expect(window.getComputedStyle(overview).flexDirection).toBe('column');
+    // Three equal chart tracks at lg, one below; 2fr / 1fr for the detail row at lg.
+    expect(gridTracksByBreakpoint(charts).map(([minWidth, tracks]) => [minWidth, tracks])).toEqual([
+      [0, 'minmax(0, 1fr)'],
+      [1200, 'repeat(3, minmax(0, 1fr))'],
+    ]);
+    expect(gridTracksByBreakpoint(detail).map(([minWidth, tracks]) => [minWidth, tracks])).toEqual([
+      [0, 'minmax(0, 1fr)'],
+      [1200, 'minmax(0, 2fr) minmax(0, 1fr)'],
+    ]);
+    // Eight equal KPI tracks at lg, 4 × 2 at md and 2 × 4 below.
+    expect(gridTracksByBreakpoint(screen.getByTestId('storage-kpi-strip')).map(([minWidth, tracks]) => [minWidth, tracks])).toEqual([
+      [0, 'repeat(2, minmax(0, 1fr))'],
+      [900, 'repeat(4, minmax(0, 1fr))'],
+      [1200, 'repeat(8, minmax(0, 1fr))'],
+    ]);
+  });
+
+  it('the chart and ranking blocks have no card hover beyond the themed Card because they are not clickable', async () => {
+    useDockedFixtures();
+    await renderStorageStats();
+    const reference = renderWithTheme(<Card />);
+    const plainCardHover = hoverDeclarationsFor(reference.container.querySelector('.MuiCard-root') as HTMLElement);
+    for (const testId of ['storage-disk-donut-card', 'storage-composition-card', 'storage-trend-sparkline-card', 'repo-ranking', 'storage-platform-card', 'storage-dock-list', 'storage-kpi-diskFree']) {
+      expect(hoverDeclarationsFor(screen.getByTestId(testId)), testId).toEqual(plainCardHover);
+    }
+  });
+
+  it('keeps exactly one element for each tour anchor in every block state', async () => {
+    const assertOneEach = () => {
+      for (const selector of TOUR_ANCHORS) {
+        expect(document.querySelectorAll(selector), selector).toHaveLength(1);
+      }
+    };
+
+    // Single platform and multiple platforms.
+    useDockedFixtures();
+    mockApi.getStorageByPlatform.mockResolvedValue([githubPlatform]);
+    let utils = await renderStorageStats();
+    assertOneEach();
+    utils.unmount();
+    useDockedFixtures();
+    mockApi.getStorageByPlatform.mockResolvedValue([githubPlatform, gitlabPlatform]);
+    utils = await renderStorageStats();
+    assertOneEach();
+    utils.unmount();
+
+    // Failed platform and ranking requests.
+    useDockedFixtures();
+    mockApi.getStorageByPlatform.mockRejectedValue(new Error('platform unavailable'));
+    mockApi.getStorageTopRepos.mockRejectedValue(new Error('repositories unavailable'));
+    utils = await renderStorageStats();
+    await waitFor(() => expect(screen.getByText('storagePlatformLoadError')).toBeTruthy());
+    assertOneEach();
+    utils.unmount();
+
+    // While a dock drill-down replaces the ranking.
+    useDockedFixtures();
+    utils = await renderStorageStats();
+    fireEvent.click(screen.getByText('storageDockViewRepos'));
+    await waitFor(() => expect(screen.getByText(/storageDockRepos/)).toBeTruthy());
+    assertOneEach();
+  });
+
+  it('a repository ranking row opens the repository sync-item page', async () => {
+    useDockedFixtures();
+    mockApi.getStorageTopRepos.mockResolvedValue([
+      { repo_id: 'r1', repo_name: 'hello-world', repo_owner: 'octocat', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'github', storage_size: 1024, sync_items_count: 2, source_count: 1, release_count: 1 },
+      { repo_id: 'r2', repo_name: 'widget', repo_owner: 'acme', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'gitlab', storage_size: 512, sync_items_count: 1, source_count: 1, release_count: 0 },
+    ]);
+    await renderStorageStats();
+    fireEvent.click(await screen.findByRole('button', { name: /octocat\/hello-world/ }));
+    expect(screen.getByTestId('location').textContent).toBe('/sync-items?repo_id=r1');
+  });
+
+  it('the platform legend filters the ranking and the clear entry restores it', async () => {
+    useDockedFixtures();
+    mockApi.getStorageByPlatform.mockResolvedValue([githubPlatform, gitlabPlatform]);
+    mockApi.getStorageTopRepos.mockResolvedValue([
+      { repo_id: 'r1', repo_name: 'hello-world', repo_owner: 'octocat', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'github', storage_size: 1024, sync_items_count: 2, source_count: 1, release_count: 1 },
+      { repo_id: 'r2', repo_name: 'widget', repo_owner: 'acme', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'gitlab', storage_size: 512, sync_items_count: 1, source_count: 1, release_count: 0 },
+    ]);
+    await renderStorageStats();
+    await screen.findByText('octocat/hello-world');
+    expect(screen.getByText('storagePlatformFilterHint')).toBeTruthy();
+    // Picking GitHub keeps the GitHub repository and hides the GitLab one.
+    fireEvent.click(screen.getByRole('button', { name: /GitHub/ }));
+    expect(screen.getByText('octocat/hello-world')).toBeTruthy();
+    expect(screen.queryByText('acme/widget')).toBeNull();
+    expect(screen.getByText('storageRankingFilteredByPlatform')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /GitLab/ }));
+    expect(screen.queryByText('octocat/hello-world')).toBeNull();
+    expect(screen.getByText('acme/widget')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'storageClearFilter' }));
+    expect(screen.getByText('octocat/hello-world')).toBeTruthy();
+    expect(screen.getByText('acme/widget')).toBeTruthy();
+  });
+
+  it('the dock list opens the dock drill-down, which requests group_by dock_repository', async () => {
+    useDockedFixtures();
+    mockApi.getStorageAnalysis.mockResolvedValue([
+      drillRepo('r1', 'octocat', 'hello-world'),
+      drillRepo('r2', 'acme', 'widget'),
+    ]);
+    await renderStorageStats();
+    fireEvent.click(screen.getByText('storageDockViewRepos'));
+    await waitFor(() => {
+      expect(mockApi.getStorageAnalysis).toHaveBeenCalledWith({ group_by: 'dock_repository', dock_id: 'dock-1' });
+    });
+    // No call in the whole flow used the legacy 'dock_repo' value.
+    for (const call of mockApi.getStorageAnalysis.mock.calls) {
+      expect((call[0] as { group_by?: string } | undefined)?.group_by).not.toBe('dock_repo');
+    }
+    expect(await screen.findByText('octocat/hello-world')).toBeTruthy();
+    expect(screen.getByText('acme/widget')).toBeTruthy();
+    // Backend data renders rows, not the empty state.
+    expect(screen.queryByText('storageNoSyncItems')).toBeNull();
+    // The ranking rows are replaced by the drill-down table.
+    expect(screen.queryByTestId('repo-bar-list')).toBeNull();
+    expect(screen.getByTestId('dock-repo-table')).toBeTruthy();
+    // Clicking a drilled repository still opens its sync-item page.
+    fireEvent.click(screen.getByText('acme/widget'));
+    expect(screen.getByTestId('location').textContent).toBe('/sync-items?repo_id=r2');
+    // The back button returns to the ranking (empty in this fixture) and leaves the drill-down.
+    fireEvent.click(screen.getByRole('button', { name: 'storageBackToOverview' }));
+    expect(await screen.findByText('storageNoTopRepos')).toBeTruthy();
+    expect(screen.queryByTestId('dock-repo-table')).toBeNull();
+    expect(screen.getByText('storageRankingTitle')).toBeTruthy();
+  });
+
+  it('dock drill-down without sync items shows the empty state with its explanation', async () => {
+    useDockedFixtures();
+    await renderStorageStats();
+    fireEvent.click(screen.getByText('storageDockViewRepos'));
+    expect(await screen.findByText('storageNoSyncItems')).toBeTruthy();
+    expect(screen.getByText('storageNoSyncItemsHint')).toBeTruthy();
+  });
+
+  it('a failed dock drill-down shows the failure with a retry that refetches', async () => {
+    useDockedFixtures();
+    mockApi.getStorageAnalysis.mockRejectedValueOnce(new Error('drill failed'));
+    await renderStorageStats();
+    fireEvent.click(screen.getByText('storageDockViewRepos'));
+    expect(await screen.findByText('storageOperationFailed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'storageRetry' }));
+    await waitFor(() => expect(screen.queryByText('storageOperationFailed')).toBeNull());
+    expect(mockApi.getStorageAnalysis).toHaveBeenCalledTimes(2);
+  });
+
+  it('shows the legend and definitions as plain text on demand', async () => {
+    useDockedFixtures();
+    await renderStorageStats();
+    expect(screen.queryByText('storageLegendRepoHarbor')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'storageLegendAndScope' }));
+    for (const key of ['storageLegendRepoHarbor', 'storageLegendOtherData', 'storageLegendFree', 'storageLegendComposition', 'storageLegendLengthBar']) {
+      const text = screen.getByText(key);
+      expect(text.className).toContain('MuiTypography-body2');
+    }
+  });
+
+  it('the cache card offers the clean-cache action and confirms before clearing', async () => {
+    useDockedFixtures();
+    await renderStorageStats();
+    const entry = within(screen.getByTestId('storage-kpi-cache')).getByRole('button', { name: 'storageKpiClearCache' });
+    fireEvent.click(entry);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    expect(screen.getByText('clearCacheNow')).toBeTruthy();
+    expect(screen.getByText('storageClearCacheConfirmMsg')).toBeTruthy();
+  });
+
+  it('shows the data collection time beside the tabs', async () => {
+    useDockedFixtures();
+    mockApi.getStorageOverview.mockResolvedValue({ ...overview, snapshot_taken_at: '2026-12-13 14:17:18' });
+    const first = await renderStorageStats();
+    expect(screen.getAllByText(/storageFreshnessScan/)).toHaveLength(1);
+    expect(screen.getByTestId('storage-freshness-line').textContent).toBe('storageFreshnessScan');
+    first.unmount();
+
+    // No snapshot yet: the tab row and the header menu read "Real-time
+    // statistics (not scanned yet)" and no collected-at text appears.
+    mockApi.getStorageOverview.mockResolvedValue({ ...overview, snapshot_taken_at: null });
+    await renderStorageStats();
+    expect(screen.getByTestId('storage-freshness-line').textContent).toBe('storageFreshnessRealtime');
+    fireEvent.click(screen.getByRole('button', { name: 'storageMoreActions' }));
+    expect(screen.getAllByText('storageFreshnessRealtime').length).toBeGreaterThanOrEqual(2);
+    expect(screen.queryByText(/storageFreshnessScan/)).toBeNull();
+  });
+
+  it('the view-trend entry switches to the trend tab', async () => {
+    useDockedFixtures();
+    mockApi.getStorageTrend.mockResolvedValue(dockTrend);
+    await renderStorageStats();
+    fireEvent.click(screen.getByRole('button', { name: 'storageViewTrend' }));
+    expect(await screen.findByText('storageTrendTitle')).toBeTruthy();
+    // The panel mounts with the prefetched data; no extra trend request.
+    expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(1);
+  });
+
+  it('fetches the shared storage data once per refresh', async () => {
     useDockedFixtures();
     mockApi.getStorageTrend.mockResolvedValue(dockTrend);
     await renderStorageStats();
 
-    // The used / total headline is the h3 token with tabular digits (R21).
-    const usedTotal = screen.getByText(`${formatSize(524_900_000_000)} / ${formatSize(720_000_000_000)}`);
-    expect(usedTotal.className).toContain('MuiTypography-h3');
-    expect(window.getComputedStyle(usedTotal).fontVariantNumeric).toBe('tabular-nums');
+    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(1);
+    expect(mockApi.getStorageOverview).toHaveBeenCalledTimes(1);
+    expect(mockApi.getDiskUsage).toHaveBeenCalledTimes(1);
+    expect(mockApi.getSettings).toHaveBeenCalledTimes(1);
+    expect(mockApi.getStorageByPlatform).toHaveBeenCalledTimes(1);
+    expect(mockApi.getStorageTopRepos).toHaveBeenCalledWith(1000);
+    expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(1);
+    // One global 30-day trend: the KPI cards, the sparkline and the trend tab share it.
+    expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(1);
+    expect(mockApi.getStorageTrend).toHaveBeenCalledWith(30);
 
-    // The other three headline numbers of the dock disk are present: free
-    // space, RepoHarbor usage on the disk and the days-until-full forecast.
-    // The page-level translator renders bare keys, so the placeholder text
-    // reads as the key itself.
-    const freeText = screen.getByText(/storageDiskFreeOfDisk/);
-    expect(freeText.className).toContain('MuiTypography-body2');
-    const repoHarborText = screen.getByText(/storageDiskRepoHarborOfDisk/);
-    expect(repoHarborText.className).toContain('MuiTypography-body2');
-    expect(screen.getByText('storageDaysUntilFull')).toBeTruthy();
+    // Switching to the trend tab reuses the prefetched data; no request counts change.
+    fireEvent.click(screen.getByRole('tab', { name: 'storageTabTrend' }));
+    expect(await screen.findByText('storageTrendTitle')).toBeTruthy();
+    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(1);
+    expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(1);
+    expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(1);
   });
 
-  it('storage disk rows share one anatomy (equal row height and fonts)', async () => {
-    mockApi.getStorageStats.mockResolvedValue(twoDiskStats);
-    mockApi.getDiskUsage.mockResolvedValue(twoDiskUsage);
+  it('refresh data refetches the page data and bumps the refresh key', async () => {
+    useDockedFixtures();
+    mockApi.getStorageTrend.mockResolvedValue(dockTrend);
     await renderStorageStats();
 
-    // One overline label per disk row and one h3 value per disk row.
-    expect(screen.getAllByText('storageUsed')).toHaveLength(2);
-    const values = screen.getAllByText(/\d+\.\d GB \/ \d+\.\d GB/);
-    expect(values).toHaveLength(2);
-    const [first, second] = values;
-    for (const el of values) {
-      expect(el.className).toContain('MuiTypography-h3');
-      expect(window.getComputedStyle(el).fontVariantNumeric).toBe('tabular-nums');
-    }
-    expect(window.getComputedStyle(first).fontSize).toBe(window.getComputedStyle(second).fontSize);
+    fireEvent.click(screen.getByRole('button', { name: 'storageMoreActions' }));
+    fireEvent.click(screen.getByText('storageRefreshData'));
+    await waitFor(() => {
+      expect(mockApi.getStorageStats).toHaveBeenCalledTimes(2);
+      expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(2);
+    });
+    expect(mockApi.getStorageOverview).toHaveBeenCalledTimes(2);
+    expect(mockApi.getDiskUsage).toHaveBeenCalledTimes(2);
+    expect(mockApi.getSettings).toHaveBeenCalledTimes(2);
+    expect(mockApi.getStorageByPlatform).toHaveBeenCalledTimes(2);
+    expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(2);
   });
 
-  it('storage overview renders its blocks through the components in components/storage, not a per-page copy', async () => {
+  it('mounts the storage trend panel on the trend tab', async () => {
     useDockedFixtures();
+    mockApi.getStorageTrend.mockResolvedValue(dockTrend);
     await renderStorageStats();
-    expect(screen.getByTestId('repo-ranking')).toBeTruthy();
-    expect(screen.getByTestId('platform-line')).toBeTruthy();
-    expect(screen.getByText('storageDisksAndDocksTitle')).toBeTruthy();
-  });
-
-  it('storage overview lays out disk rows, repository ranking and secondary rows in one grid', async () => {
-    useDockedFixtures();
-    await renderStorageStats();
-    const grid = screen.getByTestId('storage-overview-grid');
-    expect(declaredValue(grid, 'display')).toBe('grid');
-    // The three regions exist in the 2.3.1 order.
-    expect(Array.from(grid.children).map((child) => child.getAttribute('data-testid'))).toEqual([
-      'storage-region-disk',
-      'storage-region-repos',
-      'storage-region-secondary',
-    ]);
-    // One grid container with column tracks at the xs / md / lg breakpoints.
-    const tracks = gridTracksByBreakpoint(grid);
-    expect(tracks.map(([minWidth]) => minWidth)).toEqual([0, 900, 1200]);
-  });
-
-  it('storage overview blocks have no card hover because they are not clickable', async () => {
-    useDockedFixtures();
-    const { container } = await renderStorageStats();
-    // No block on the page is a clickable card.
-    expect(container.querySelectorAll('.MuiCardActionArea-root')).toHaveLength(0);
-
-    const reference = renderWithTheme(<Card />);
-    const plainCardHover = hoverDeclarationsFor(reference.container.querySelector('.MuiCard-root') as HTMLElement);
-    // The page's own cards carry only the plain themed Card hover.
-    expect(hoverDeclarationsFor(screen.getByTestId('storage-region-disk'))).toEqual(plainCardHover);
-    expect(hoverDeclarationsFor(screen.getByTestId('storage-region-secondary'))).toEqual(plainCardHover);
-  });
-
-  it('each disk shows its usage percentage exactly once on the page (one decimal)', async () => {
-    useDockedFixtures();
-    await renderStorageStats();
-    // The D: disk is 524.9 / 720 GB = 72.9%; the secondary cache disk and the
-    // free-space legend render different percentages.
-    expect(screen.getAllByText('72.9%')).toHaveLength(1);
-  });
-
-  it('platform and top-repos sections render their empty states and keep the tour anchors', async () => {
-    useDockedFixtures();
-    await renderStorageStats();
-    expect(screen.getByText('storageNoPlatformData')).toBeTruthy();
-    expect(screen.getByText('storageNoPlatformDataHint')).toBeTruthy();
-    expect(screen.getByText('storageNoTopRepos')).toBeTruthy();
-    for (const selector of TOUR_ANCHORS) {
-      expect(document.querySelectorAll(selector), selector).toHaveLength(1);
-    }
-  });
-
-  it('shows unavailable placeholders in the secondary rows when the cache data is missing', async () => {
-    useDockedFixtures();
-    mockApi.getStorageOverview.mockResolvedValue({ ...overview, cache_size: null } as unknown as StorageOverview);
-    await renderStorageStats();
-    expect(screen.getAllByText('storageStatsUnavailable').length).toBeGreaterThanOrEqual(1);
+    fireEvent.click(screen.getByRole('tab', { name: 'storageTabTrend' }));
+    expect(await screen.findByText('storageTrendTitle')).toBeTruthy();
+    expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(1);
   });
 
   it('the page header keeps scan disk as the only primary action and moves refresh and snapshot into a secondary menu', async () => {
@@ -525,34 +753,6 @@ describe('StorageStatsView redesigned overview (T5)', () => {
     expect(screen.getAllByText('storageStatsTitle')).toHaveLength(1);
     // The breadcrumb row under the header is gone.
     expect(document.querySelector('.MuiBreadcrumbs-root')).toBeNull();
-  });
-
-  it('keeps exactly one element for each tour anchor in the new layout', async () => {
-    const assertOneEach = () => {
-      for (const selector of TOUR_ANCHORS) {
-        expect(document.querySelectorAll(selector), selector).toHaveLength(1);
-      }
-    };
-
-    // Single platform: the platform line collapses to one text line.
-    useDockedFixtures();
-    mockApi.getStorageByPlatform.mockResolvedValue([githubPlatform]);
-    let utils = await renderStorageStats();
-    assertOneEach();
-    utils.unmount();
-
-    // Multiple platforms: compact filter chips.
-    useDockedFixtures();
-    mockApi.getStorageByPlatform.mockResolvedValue([githubPlatform, gitlabPlatform]);
-    utils = await renderStorageStats();
-    assertOneEach();
-    utils.unmount();
-
-    // The platform request fails: the anchors stay mounted with the error.
-    useDockedFixtures();
-    mockApi.getStorageByPlatform.mockRejectedValue(new Error('platform unavailable'));
-    utils = await renderStorageStats();
-    assertOneEach();
   });
 
   it('announces tour anchors only after the initial load lands without an error', async () => {
@@ -588,126 +788,10 @@ describe('StorageStatsView redesigned overview (T5)', () => {
     }
   });
 
-  it('requests the dock drill-down with group_by dock_repository', async () => {
-    useDockedFixtures();
-    await renderStorageStats();
-    fireEvent.click(screen.getByText('storageDockViewRepos'));
-    await waitFor(() => {
-      expect(mockApi.getStorageAnalysis).toHaveBeenCalledWith({ group_by: 'dock_repository', dock_id: 'dock-1' });
-    });
-    // No call in the whole flow used the legacy 'dock_repo' value.
-    for (const call of mockApi.getStorageAnalysis.mock.calls) {
-      expect((call[0] as { group_by?: string } | undefined)?.group_by).not.toBe('dock_repo');
-    }
-  });
-
-  it('dock drill-down renders the repositories the backend returns', async () => {
-    useDockedFixtures();
-    mockApi.getStorageAnalysis.mockResolvedValue([
-      drillRepo('r1', 'octocat', 'hello-world'),
-      drillRepo('r2', 'acme', 'widget'),
-    ]);
-    await renderStorageStats();
-    fireEvent.click(screen.getByText('storageDockViewRepos'));
-    expect(await screen.findByText('octocat/hello-world')).toBeTruthy();
-    expect(screen.getByText('acme/widget')).toBeTruthy();
-    // Backend data renders rows, not the empty state.
-    expect(screen.queryByText('storageNoSyncItems')).toBeNull();
-  });
-
-  it('dock drill-down without sync items shows the empty state with its explanation', async () => {
-    useDockedFixtures();
-    await renderStorageStats();
-    fireEvent.click(screen.getByText('storageDockViewRepos'));
-    expect(await screen.findByText('storageNoSyncItems')).toBeTruthy();
-    expect(screen.getByText('storageNoSyncItemsHint')).toBeTruthy();
-  });
-
-  it('a dock sub-row opens the dock drill-down panel and its back button closes it', async () => {
-    useDockedFixtures();
-    await renderStorageStats();
-    fireEvent.click(screen.getByText('storageDockViewRepos'));
-    expect(await screen.findByText(/storageDockRepos/)).toBeTruthy();
-    fireEvent.click(screen.getByText('storageBackToOverview'));
-    expect(await screen.findByText('storageRankingTitle')).toBeTruthy();
-  });
-
-  it('a repository ranking row opens the repository sync-item page', async () => {
-    useDockedFixtures();
-    mockApi.getStorageTopRepos.mockResolvedValue([
-      {
-        repo_id: 'r1', repo_name: 'hello-world', repo_owner: 'octocat', dock_id: 'dock-1',
-        dock_name: 'RepoHarbor', platform: 'github', storage_size: 1024, sync_items_count: 2,
-        source_count: 1, release_count: 1,
-      },
-    ]);
-    await renderStorageStats();
-    fireEvent.click(await screen.findByText('octocat/hello-world'));
-    expect(screen.getByTestId('location').textContent).toBe('/sync-items?repo_id=r1');
-  });
-
-  it('fetches the shared storage data once per refresh', async () => {
-    useDockedFixtures();
-    mockApi.getStorageTrend.mockResolvedValue(dockTrend);
-    await renderStorageStats();
-
-    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(1);
-    expect(mockApi.getStorageOverview).toHaveBeenCalledTimes(1);
-    expect(mockApi.getDiskUsage).toHaveBeenCalledTimes(1);
-    expect(mockApi.getSettings).toHaveBeenCalledTimes(1);
-    expect(mockApi.getStorageByPlatform).toHaveBeenCalledTimes(1);
-    expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(1);
-    // One 30-day trend per dock and one global 30-day prefetch.
-    const trendCalls = mockApi.getStorageTrend.mock.calls as Array<[number | undefined, string | undefined]>;
-    expect(trendCalls.filter(([days, dockId]) => days === 30 && dockId === 'dock-1')).toHaveLength(1);
-    expect(trendCalls.filter(([days, dockId]) => days === 30 && dockId === undefined)).toHaveLength(1);
-
-    // Switching to the trend tab reuses the prefetched data; no request counts change.
-    fireEvent.click(screen.getByRole('tab', { name: 'storageTabTrend' }));
-    expect(await screen.findByText('storageTrendTitle')).toBeTruthy();
-    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(1);
-    expect(mockApi.getStorageOverview).toHaveBeenCalledTimes(1);
-    expect(mockApi.getDiskUsage).toHaveBeenCalledTimes(1);
-    expect(mockApi.getSettings).toHaveBeenCalledTimes(1);
-    expect(mockApi.getStorageByPlatform).toHaveBeenCalledTimes(1);
-    expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(1);
-    expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(2);
-  });
-
-  it('refresh data refetches the page data and bumps the refresh key', async () => {
-    useDockedFixtures();
-    mockApi.getStorageTrend.mockResolvedValue(dockTrend);
-    await renderStorageStats();
-
-    fireEvent.click(screen.getByRole('button', { name: 'storageMoreActions' }));
-    fireEvent.click(screen.getByText('storageRefreshData'));
-    await waitFor(() => {
-      expect(mockApi.getStorageStats).toHaveBeenCalledTimes(2);
-      expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(2);
-    });
-    expect(mockApi.getStorageOverview).toHaveBeenCalledTimes(2);
-    expect(mockApi.getDiskUsage).toHaveBeenCalledTimes(2);
-    expect(mockApi.getSettings).toHaveBeenCalledTimes(2);
-    expect(mockApi.getStorageByPlatform).toHaveBeenCalledTimes(2);
-    // Per-dock trend and global prefetch each re-fetch once.
-    expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(4);
-  });
-
-  it('mounts the storage trend panel on the trend tab', async () => {
-    useDockedFixtures();
-    mockApi.getStorageTrend.mockResolvedValue(dockTrend);
-    await renderStorageStats();
-    // The "Trend" link beside the disk rows switches to the trend tab.
-    fireEvent.click(screen.getByRole('button', { name: 'storageTabTrend' }));
-    expect(await screen.findByText('storageTrendTitle')).toBeTruthy();
-    // The panel mounts with docks and the prefetched initialData, so the
-    // trend request counts stay at global + per-dock.
-    expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(2);
-  });
-
-  it('empty dock list offers a create-dock action that navigates to the dock page', async () => {
+  it('empty dock list offers a create-dock action that navigates to the dock page instead of the blocks', async () => {
     await renderStorageStats();
     expect(screen.getByText('storageNoDocks')).toBeTruthy();
+    expect(screen.queryByTestId('storage-kpi-strip')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'createDock' }));
     expect(screen.getByTestId('location').textContent).toBe('/docks');
   });
@@ -718,8 +802,9 @@ describe('StorageStatsView redesigned overview (T5)', () => {
       <MemoryRouter><StorageStatsView /><LocationProbe /></MemoryRouter>,
     );
     expect(await screen.findByRole('button', { name: 'retry' })).toBeTruthy();
-    // No grid, no empty-dock placeholder.
-    expect(screen.queryByText('storageDisksAndDocksTitle')).toBeNull();
+    // No KPI strip, no chart, no empty-dock placeholder.
+    expect(screen.queryByTestId('storage-kpi-strip')).toBeNull();
+    expect(screen.queryByTestId('storage-disk-donut-card')).toBeNull();
     expect(screen.queryByText('storageNoDocks')).toBeNull();
   });
 
@@ -739,51 +824,19 @@ describe('StorageStatsView redesigned overview (T5)', () => {
     expect(screen.queryByText('storageNoPlatformDataHint')).toBeNull();
     expect(screen.queryByText('storageNoTopRepos')).toBeNull();
     expect(screen.queryByText('storageNoTopReposHint')).toBeNull();
+    // The retry entries refetch only their own request.
+    fireEvent.click(within(screen.getByTestId('storage-platform-card')).getByRole('button', { name: 'storageRetry' }));
+    await waitFor(() => expect(mockApi.getStorageByPlatform).toHaveBeenCalledTimes(2));
+    expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps both tour anchors when the platform or top repositories load fails', async () => {
-    useDockedFixtures();
-    mockApi.getStorageByPlatform.mockRejectedValue(new Error('platform unavailable'));
-    mockApi.getStorageTopRepos.mockRejectedValue(new Error('repositories unavailable'));
-    await renderStorageStats();
-    await waitFor(() => {
-      expect(screen.getByText('storagePlatformLoadError')).toBeTruthy();
-    });
-    expect(document.querySelectorAll('[data-tour="storage-stats-platform"]')).toHaveLength(1);
-    expect(document.querySelectorAll('[data-tour="storage-stats-top-repos"]')).toHaveLength(1);
-  });
-
-  it('shows the legend and definitions as plain text on demand', async () => {
+  it('platform and ranking empty states keep their explanations', async () => {
     useDockedFixtures();
     await renderStorageStats();
-    expect(screen.queryByText('storageLegendRepoHarbor')).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: 'storageLegendAndScope' }));
-    for (const key of ['storageLegendRepoHarbor', 'storageLegendOtherData', 'storageLegendFree', 'storageLegendLengthBar']) {
-      const text = screen.getByText(key);
-      expect(text.className).toContain('MuiTypography-body2');
-    }
-  });
-
-  it('the reclaimable row offers the clean-cache action', async () => {
-    useDockedFixtures();
-    await renderStorageStats();
-    expect(screen.getByRole('button', { name: 'clearCacheNow' })).toBeTruthy();
-  });
-
-  it('shows the data collection time on the page', async () => {
-    useDockedFixtures();
-    mockApi.getStorageOverview.mockResolvedValue({ ...overview, snapshot_taken_at: '2026-12-13 14:17:18' });
-    const first = await renderStorageStats();
-    expect(screen.getByText(/storageFreshnessScan/)).toBeTruthy();
-    first.unmount();
-
-    // No snapshot yet: the header menu and the disk rows read "Real-time
-    // statistics (not scanned yet)" and no collected-at text appears.
-    mockApi.getStorageOverview.mockResolvedValue({ ...overview, snapshot_taken_at: null });
-    await renderStorageStats();
-    fireEvent.click(screen.getByRole('button', { name: 'storageMoreActions' }));
-    expect(screen.getAllByText('storageFreshnessRealtime').length).toBeGreaterThanOrEqual(2);
-    expect(screen.queryByText(/storageFreshnessScan/)).toBeNull();
+    expect(screen.getByText('storageNoPlatformData')).toBeTruthy();
+    expect(screen.getByText('storageNoPlatformDataHint')).toBeTruthy();
+    expect(screen.getByText('storageNoTopRepos')).toBeTruthy();
+    expect(screen.getByText('storageNoTopReposHint')).toBeTruthy();
   });
 
   it('trend daily table shows a shrinking day as -12.5 MB instead of 0 B', async () => {
