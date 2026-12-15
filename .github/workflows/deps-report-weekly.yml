@@ -1,0 +1,33 @@
+name: Dependency Report
+
+on:
+  schedule:
+    - cron: '0 3 * * 1'   # every Monday 03:00 UTC
+  workflow_dispatch:        # manual trigger for verification
+
+permissions:
+  contents: read
+
+jobs:
+  deps-report:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-tags: true
+      - name: Generate human report
+        run: |
+          set -eo pipefail
+          bash scripts/deps-report.sh | tee deps-report.txt
+      - name: Generate machine report
+        run: |
+          set -eo pipefail
+          bash scripts/deps-report.sh --json > deps-report.json
+      - name: Upload weekly report
+        uses: actions/upload-artifact@v4
+        with:
+          name: deps-report-${{ github.run_number }}
+          path: |
+            deps-report.txt
+            deps-report.json
+          retention-days: 90

@@ -9,6 +9,7 @@
 
 ### 新增
 
+- 依赖治理：新增双语升级护栏政策（`docs/contributing/dependency-policy.md` + `.zh-CN.md`）与 `scripts/deps-report.sh` 离线优先依赖分析器——Rust workspace 与成员声明、死声明检测、Cargo.lock 多版本漂移、带精确 pin 检测的 npm 锁定表，外加尽力而为的只读在线探测（crates.io 最新版、npm audit），带 120 秒总预算、三连失败熔断与自动降级；只要产出报告退出码恒为 0——分析器是不设门禁的报告，不是 CI 门禁——并新增每周 CI 任务（`.github/workflows/deps-report-weekly.yml`，UTC 周一 03:00 + 手动触发）把人读与 JSON 双报告归档为保留 90 天的 artifact
 - Agent 自主发布的发布与版本协议（T4）：`docs/contributing/versioning.md`（含 `.zh-CN.md`）把原先「编码代理不得升级版本」的绝对禁令改造为协议门控授权——六条禁发红线按廉价在前顺序核验、`check.sh` 门禁发布时点重跑、MAJOR/MINOR/PATCH 推导基于双语 `[Unreleased]` 条目（Removed 非自动 MAJOR）、15 处显性版本承载位加反向 grep 隐性位扫描、发布后两级验证（本地机械验证无条件、CI 平台验证为条件条款）；`RELEASING.md` 与 contributing 双语指南中的三处冲突条款随之改写，`RELEASING.md` 对齐 v1.2.0 发布实操（发布前门禁、双语变更日志、八文件提交清单、`chore(releases):` 提交主题、带注释 tag、分步推送）；`scripts/release-bump.mjs` 把 15 处版本位 bump 落地为仓库工具——fail-fast once 语义、`Cargo.lock` 3 个 workspace 条目、`--dry-run` 预览与 jq-free `--verify`（隐性兜底位报 warning）
 
 ### 变更
@@ -21,6 +22,7 @@
 - 存储统计页文案收尾（存储统计页改版审查）：中文界面里仍称榜单为「仓库排名」的四处文案——平台标签下方的提示、存储页引导第 2 步、榜单的加载失败提示与空态说明——统一为卡片标题所用的「仓库排行」，英文文案不变；同时从中英两段删除 17 个早已无任何代码引用的文案键：14 个存储 / 磁盘使用键（旧的平台标签页、关键统计与磁盘占用卡标签、旧的仓库排行列表控件、旧的平台图表提示与两个趋势面板标签，如 `storageTabPlatform`、`diskUsageTitle`）与 `sourceCount`、`releaseCount`、`scannedAt` 三个标签
 
 - 存储趋势面板：「区间内有 N 天没有快照」的提示改为在两张趋势图所在行的下方显示一次（横跨整行），不再在每张图下方各重复一次（两张图的快照缺口相同）
+- 移除根 `Cargo.toml` 的 `cron = "0.12"` workspace 依赖死声明：三个成员（`crates/core`、`crates/server`、`scripts`）均无 `cron = { workspace = true }` 引用，且该声明从未解析进 `Cargo.lock`，纯属死声明；各处 `pub cron: String` 模型字段保存的是 cron 表达式字符串，与 cron crate 无关
 ### 修复
 
 - 设置中的未知 `language` 值（例如 `zh-CN`）不再导致整页崩溃：`getTranslator` 对不认识的语言回退到英文，配置上下文把设置或本地持久化的语言值归一到应用认识的三种取值——以 `zh` / `en` 开头的值按对应语言处理，其余按系统语言处理（`auto`）；`en` / `zh` / `auto` 三个合法值行为不变
