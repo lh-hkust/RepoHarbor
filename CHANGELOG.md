@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Storage statistics copy closeout (storage dashboard redesign review): in Chinese, the four strings that still called the ranking "repository ranking" — the hint under the platform chips, the second step of the storage feature tour, the ranking's load error and its empty-state hint — now use the same word as the card title ("Top Repositories"); the English copy is unchanged, and 17 copy keys that no code referenced any more were removed from both languages: 14 storage / disk-usage keys (the old platform tab, the key-stat and disk-usage card labels, the old top-repositories list controls, the old platform-chart hint and two trend-panel labels, such as `storageTabPlatform` and `diskUsageTitle`) plus the `sourceCount`, `releaseCount` and `scannedAt` labels
+
+- Storage trend panel: the "No snapshot for N day(s) in this range" note is now shown once, below the row that holds both trend charts, instead of being repeated under each chart (both charts share the same snapshot gaps)
 ### Fixed
 
 - An unknown `language` value in the settings (for example `zh-CN`) no longer takes the whole page down: `getTranslator` falls back to English for a language it does not know, and the config context maps a settings or persisted language value onto the three values the app knows — values starting with `zh` / `en` follow that language, anything else follows the system language (`auto`); `en` / `zh` / `auto` keep their behavior

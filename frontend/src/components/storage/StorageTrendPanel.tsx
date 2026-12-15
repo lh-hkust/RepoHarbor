@@ -485,11 +485,6 @@ export function StorageTrendPanel({
                     ))}
                   </Box>
                 )}
-                {gapNote !== null && (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                    {gapNote}
-                  </Typography>
-                )}
                 <Box sx={{ display: 'flex', gap: 2, mt: 1, flexWrap: 'wrap', alignItems: 'center' }}>
                   {sizeSeries.map((s) => (
                     <Box key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -547,11 +542,6 @@ export function StorageTrendPanel({
                     ))}
                   </AreaChart>
                 </ResponsiveContainer>
-                {gapNote !== null && (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
-                    {gapNote}
-                  </Typography>
-                )}
                 <Box sx={{ display: 'flex', gap: 2, mt: 1, flexWrap: 'wrap' }}>
                   {countSeries.map((s) => (
                     <Box key={s.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -562,6 +552,13 @@ export function StorageTrendPanel({
                 </Box>
               </Box>
             </Box>
+
+            {/* Gap note: shown once under the whole chart row; both charts share the same snapshot gaps. */}
+            {gapNote !== null && (
+              <Typography data-testid="trend-gap-note" variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                {gapNote}
+              </Typography>
+            )}
 
             {/* Daily detail: all dates (including gap rows), scrollable with a sticky header. */}
             <Box sx={{ mt: 3 }}>

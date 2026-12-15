@@ -277,8 +277,21 @@ describe('StorageTrendPanel', () => {
     }
 
     const gapNote = translations.en.storageTrendGapNote.replace('{count}', String(gapCount));
-    expect(within(screen.getByTestId('trend-size-card')).getByText(gapNote)).toBeTruthy();
-    expect(within(screen.getByTestId('trend-count-card')).getByText(gapNote)).toBeTruthy();
+    // The gap note is rendered exactly once, under the whole chart row: it
+    // follows both cards, precedes the daily detail and is a sibling of the
+    // chart row (so the line spans the full row width), never inside a card.
+    expect(screen.getAllByText(gapNote)).toHaveLength(1);
+    const gapNoteEl = screen.getByTestId('trend-gap-note');
+    expect(gapNoteEl.textContent).toBe(gapNote);
+    const sizeCard = screen.getByTestId('trend-size-card');
+    const countCard = screen.getByTestId('trend-count-card');
+    expect(within(sizeCard).queryByText(gapNote)).toBeNull();
+    expect(within(countCard).queryByText(gapNote)).toBeNull();
+    const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
+    expect(follows(sizeCard, gapNoteEl)).toBe(true);
+    expect(follows(countCard, gapNoteEl)).toBe(true);
+    expect(follows(gapNoteEl, screen.getByTestId('trend-daily-table'))).toBe(true);
+    expect(gapNoteEl.parentElement).toBe(sizeCard.parentElement?.parentElement);
 
     expect(screen.getAllByText(translations.en.storageTrendNoSnapshot)).toHaveLength(gapCount);
   });
