@@ -936,6 +936,7 @@ selectedRepoIds={selectedRepoIds}
                     syncItems={syncItems}
                     selectedSyncItem={selectedSyncItem}
                     taskProgress={ops.taskProgress}
+                    syncPhases={ops.syncPhases}
                     onSync={ops.handleSync}
                     onCancel={ops.handleCancel}
                     onTogglePause={ops.handleTogglePause}

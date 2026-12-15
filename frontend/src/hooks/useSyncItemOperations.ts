@@ -171,6 +171,11 @@ export function useSyncItemOperations({
     const settle = (outcome: SyncTerminalOutcome) => {
       if (settled) return;
       settled = true;
+      // T1 (phase closure): every terminal outcome also drops the row phase,
+      // so phase-driven busy state (dock center rows) can never outlive the
+      // flow that set it — SSE terminals, REST-polling fallbacks and the
+      // catch rollback all funnel through here exactly once.
+      clearSyncPhase(item.id);
       onTerminal?.(outcome);
     };
     const settlePolling: TaskTerminalSink = (ok, detail) => {
@@ -246,8 +251,11 @@ export function useSyncItemOperations({
       if (item.item_type === 'release') {
         onToast({ message: t('previewStarted'), type: 'info' });
         setSyncPhase(item.id, 'preview');
-        const result = await api.previewReleaseSync(item.id);
+        // T1 (裁决 A): optimistic "syncing" moves ahead of the POST so rows
+        // show busy the instant the click lands, not after the round-trip;
+        // the catch rollback below restores the click-time snapshot state.
         updateSyncItemState(item.id, 'syncing');
+        const result = await api.previewReleaseSync(item.id);
         setActiveTask(item.id, result.task_id);
         registerActiveTask(item.id, result.task_id);
         subscribeToTask(result.task_id, async (event) => {
@@ -278,15 +286,17 @@ export function useSyncItemOperations({
       } else {
         onToast({ message: t('previewStarted'), type: 'info' });
         setSyncPhase(item.id, 'preview');
+        // T1 (裁决 A): same optimistic move as the release branch above.
+        updateSyncItemState(item.id, 'syncing');
         const results = await api.preview([item.id]);
         const taskId = results[0]?.task_id;
         if (!taskId) {
           clearSyncPhase(item.id);
+          updateSyncItemState(item.id, item.current_state);
           onToast({ message: t('syncFailed'), type: 'error' });
           settle({ ok: false, error: t('syncFailed') });
           return;
         }
-        updateSyncItemState(item.id, 'syncing');
         setActiveTask(item.id, taskId);
         registerActiveTask(item.id, taskId);
         subscribeToTask(taskId, async (event) => {
@@ -364,6 +374,11 @@ export function useSyncItemOperations({
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       clearSyncPhase(item.id);
+      // T1 (裁决 A rollback): restore the click-time state snapshot — the
+      // optimistic write above must not leave a fake "syncing" row when the
+      // POST fails (409, network, ...); the refresh below then overlays the
+      // server truth.
+      updateSyncItemState(item.id, item.current_state);
       settle({ ok: false, error: msg });
       const isConflict = e instanceof ApiRequestError && e.errorCategory === 'conflict';
       if (isConflict || msg.includes('already running') || msg.includes('sync in progress')) {
@@ -417,12 +432,15 @@ export function useSyncItemOperations({
       removeActiveTask(itemId);
       removeTaskProgress(itemId);
       unregisterActiveTask(itemId);
+      // T1 (1.3A): the cancelled flow's phase dies with the stream — a
+      // leaked "preview" would keep the row busy forever after cancel.
+      clearSyncPhase(itemId);
       updateSyncItemState(itemId, 'idle');
       await refreshFn();
     } catch (e) {
       onToast(toastError(t, e, 'syncFailed'));
     }
-  }, [activeTaskIds, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, refreshFn, updateSyncItemState, onToast, t, unregisterActiveTask, registerActiveTask, setActiveTask, releasePollSlot, getPollInterval, removePollInterval]);
+  }, [activeTaskIds, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, refreshFn, updateSyncItemState, onToast, t, unregisterActiveTask, registerActiveTask, setActiveTask, releasePollSlot, getPollInterval, removePollInterval, clearSyncPhase]);
 
   const handleStopAll = useCallback(async () => {
     if (activeTaskIds.size === 0) {
@@ -597,6 +615,10 @@ export function useSyncItemOperations({
     setReleasePreviewItemId(null);
     if (!itemId) return;
     try {
+      // T1 (1.3A): the confirmed execution re-busies the row with the
+      // execute phase, so phase-driven rows say "syncing" (not "previewing")
+      // for the whole apply; terminal clears mirror handleSourceConfirmExecute.
+      setSyncPhase(itemId, 'execute');
       const result = await api.syncReleases(itemId, undefined, previewId);
       updateSyncItemState(itemId, 'syncing');
       setActiveTask(itemId, result.task_id);
@@ -605,6 +627,7 @@ export function useSyncItemOperations({
         await refreshFn();
       };
       subscribeToTaskEvents(itemId, result.task_id, (event) => {
+        clearSyncPhase(itemId);
         refreshAll();
         if (event.checksum_mismatches && event.checksum_mismatches.length > 0) {
           setChecksumMismatches(event.checksum_mismatches);
@@ -617,19 +640,24 @@ export function useSyncItemOperations({
         } else {
           onToast({ message: t('syncCompleted'), type: 'success' });
         }
-      }, refreshAll);
+      }, refreshAll, () => clearSyncPhase(itemId));
     } catch (e) {
+      clearSyncPhase(itemId);
       onToast(toastError(t, e, 'syncFailed'));
       await refreshFn();
     }
-  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents]);
+  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase]);
 
   const handleReleasePreviewCancel = useCallback(() => {
+    const itemId = releasePreviewItemId;
     setReleasePreview(null);
     setReleasePreviewId(null);
     setReleasePreviewItemId(null);
+    // T1 (1.3A exception path): the modal decision ends this flow — the
+    // phase dies here even when the deferred settle already cleared it.
+    if (itemId) clearSyncPhase(itemId);
     refreshFn();
-  }, [refreshFn]);
+  }, [releasePreviewItemId, refreshFn, clearSyncPhase]);
 
   /** IN-08: user confirmed the source preview — execute it now. */
   const handleSourceConfirmExecute = useCallback(async () => {
@@ -653,7 +681,7 @@ export function useSyncItemOperations({
         } else {
           onToast({ message: t('syncCompleted'), type: 'success' });
         }
-      });
+      }, undefined, () => clearSyncPhase(itemId));
     } catch (e) {
       clearSyncPhase(itemId);
       onToast(toastError(t, e, 'syncFailed'));

@@ -464,6 +464,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
                     isSelected={selectedIds.has(item.id)}
                     isMoveMenuOpen={ops.showMoveMenu === item.id}
                     taskProgress={ops.taskProgress.get(item.id)}
+                    syncPhase={ops.syncPhases.get(item.id)}
                     docks={docks}
                     targetDockId={ops.targetDockId}
                     moveMode={ops.moveMode}

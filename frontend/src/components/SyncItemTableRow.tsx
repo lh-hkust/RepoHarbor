@@ -24,6 +24,9 @@ interface SyncItemTableRowProps {
   targetDockId: string;
   moveMode: 'item-only' | 'with-files';
   moveMenuRef: React.RefObject<HTMLDivElement | null>;
+  /** T1: live sync phase of this item from the ops hook — covers the
+   *  click-to-POST window where current_state has not flipped yet. */
+  syncPhase?: 'preview' | 'execute';
   onToggleSelect: (id: string) => void;
   onSync: (item: SyncItem) => void;
   onCancel: (itemId: string) => void;
@@ -48,6 +51,7 @@ function SyncItemTableRowImpl({
   targetDockId,
   moveMode,
   moveMenuRef,
+  syncPhase,
   onToggleSelect,
   onSync,
   onCancel,
@@ -64,14 +68,14 @@ function SyncItemTableRowImpl({
   const [menuAnchor, setMenuAnchor] = useState<null | HTMLElement>(null);
 
   const { isBackoff, backoffRemaining } = useBackoffCountdown(taskProgress);
-  const stateBadge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining });
+  const stateBadge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining, syncPhase });
 
   const handleMenuOpen = (e: React.MouseEvent<HTMLElement>) => setMenuAnchor(e.currentTarget);
   const handleMenuClose = () => setMenuAnchor(null);
 
   const repoLabel = repo ? `${repo.owner}/${repo.repo}` : item.repo_id;
   const dockName = dock?.name || item.dock_id;
-  const isBusy = item.current_state === 'syncing' || item.current_state === 'queued';
+  const isBusy = item.current_state === 'syncing' || item.current_state === 'queued' || syncPhase !== undefined;
 
   return (
     <TableRow
@@ -165,9 +169,11 @@ function SyncItemTableRowImpl({
             size="small"
             variant="contained"
             disabled={isBusy}
+            loading={isBusy}
+            loadingPosition="start"
             onClick={(e) => { e.stopPropagation(); onSync(item); }}
           >
-            {isBusy ? t('syncing') : t('syncNow')}
+            {syncPhase === 'preview' ? t('syncPhasePreviewing') : isBusy ? t('syncing') : t('syncNow')}
           </Button>
           {/* US-14: one-click pause/resume, aligned with the repository row. */}
           <Tooltip title={item.paused ? t('resumeSchedule') : t('pauseSchedule')}>

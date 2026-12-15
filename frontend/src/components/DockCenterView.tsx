@@ -783,6 +783,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
                   isSelected={selectedSyncItemIds.includes(item.id)}
                   isMoveMenuOpen={ops.showMoveMenu === item.id}
                   taskProgress={ops.taskProgress.get(item.id)}
+                  syncPhase={ops.syncPhases.get(item.id)}
                   docks={docks}
                   targetDockId={ops.targetDockId}
                   moveMode={ops.moveMode}

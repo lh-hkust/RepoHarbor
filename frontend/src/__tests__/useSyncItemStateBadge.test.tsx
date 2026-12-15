@@ -43,8 +43,8 @@ function makeItem(partial: Partial<SyncItem> & Pick<SyncItem, 'id' | 'repo_id' |
 }
 
 /** Host component: the badge hook is consumed inside rows, so render it. */
-function BadgeHost({ item, taskProgress }: { item: SyncItem; taskProgress?: TaskEvent }) {
-  const badge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff: false, backoffRemaining: 0 });
+function BadgeHost({ item, taskProgress, syncPhase }: { item: SyncItem; taskProgress?: TaskEvent; syncPhase?: 'preview' | 'execute' }) {
+  const badge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff: false, backoffRemaining: 0, syncPhase });
   return <div data-testid="badge-host">{badge}</div>;
 }
 
@@ -84,5 +84,51 @@ describe('useSyncItemStateBadge paused visibility (IN-11)', () => {
     );
     expect(screen.getByText(/syncPhasePreviewing/)).toBeInTheDocument();
     expect(screen.queryByText('paused')).not.toBeInTheDocument();
+  });
+
+  it('labels the optimistic preview window as previewing when no task progress arrived', () => {
+    // T1 (裁决 E): the row is optimistically "syncing" with a live preview
+    // phase but no SSE phase event yet — the badge must say "previewing"
+    // instead of the generic "syncing".
+    renderWithProviders(
+      <BadgeHost
+        item={makeItem({ id: 'i5', repo_id: 'r1', dock_id: 'd1', item_type: 'source', branch: 'main', storage_size: 0, current_state: 'syncing' })}
+        syncPhase="preview"
+      />,
+    );
+    expect(screen.getByText('syncPhasePreviewing')).toBeInTheDocument();
+  });
+
+  it('keeps the generic syncing label when the live phase is execute, not preview', () => {
+    // The execute phase (release confirm / source confirm) is the apply run —
+    // the badge stays on the generic "syncing" label.
+    renderWithProviders(
+      <BadgeHost
+        item={makeItem({ id: 'i6', repo_id: 'r1', dock_id: 'd1', item_type: 'source', branch: 'main', storage_size: 0, current_state: 'syncing' })}
+        syncPhase="execute"
+      />,
+    );
+    expect(screen.getByText('syncPhaseSyncing')).toBeInTheDocument();
+  });
+
+  it('keeps the generic syncing label when no preview phase is passed at all', () => {
+    renderWithProviders(
+      <BadgeHost item={makeItem({ id: 'i7', repo_id: 'r1', dock_id: 'd1', item_type: 'source', branch: 'main', storage_size: 0, current_state: 'syncing' })} />,
+    );
+    expect(screen.getByText('syncPhaseSyncing')).toBeInTheDocument();
+  });
+
+  it('ignores the preview phase once a task progress phase event arrived', () => {
+    // With a live SSE phase signal (compare = previewing on the backend
+    // mapping), the taskProgress label wins unchanged — the row phase is
+    // only consulted in the no-signal window.
+    renderWithProviders(
+      <BadgeHost
+        item={makeItem({ id: 'i8', repo_id: 'r1', dock_id: 'd1', item_type: 'source', branch: 'main', storage_size: 0, current_state: 'syncing' })}
+        taskProgress={{ type: 'phase_change', task_id: 't1', dock_id: 'd1', item_id: 'i8', phase: 'apply', current: 1, total: 10 }}
+        syncPhase="preview"
+      />,
+    );
+    expect(screen.getByText(/syncPhaseSyncing/)).toBeInTheDocument();
   });
 });

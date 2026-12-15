@@ -29,6 +29,9 @@ interface SyncItemRowProps {
   expanded: boolean;
   expandable?: boolean;
   moving: boolean;
+  /** T1: live sync phase of this item from the ops hook — covers the
+   *  click-to-POST window where current_state has not flipped yet. */
+  syncPhase?: 'preview' | 'execute';
   onSelect: (id: string) => void;
   onSync: (item: SyncItem) => void;
   onCancel: (itemId: string) => void;
@@ -55,6 +58,7 @@ function SyncItemRowImpl({
   expanded,
   expandable = true,
   moving,
+  syncPhase,
   onSelect,
   onSync,
   onCancel,
@@ -75,9 +79,9 @@ function SyncItemRowImpl({
   const overflowRef = useRef<HTMLButtonElement | null>(null);
 
   const { isBackoff, backoffRemaining } = useBackoffCountdown(taskProgress);
-  const stateBadge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining });
+  const stateBadge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining, syncPhase });
 
-  const isBusy = item.current_state === 'syncing' || item.current_state === 'queued';
+  const isBusy = item.current_state === 'syncing' || item.current_state === 'queued' || syncPhase !== undefined;
 
   const handleMoveButtonClick = (e: React.MouseEvent<HTMLButtonElement>) => {
     e.stopPropagation();
@@ -135,8 +139,15 @@ function SyncItemRowImpl({
         </Box>
         {/* A22: Button container with flexWrap + overflow menu on narrow screens */}
         <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Button size="small" variant="contained" disabled={isBusy} onClick={e => { e.stopPropagation(); onSync(item); }}>
-            {isBusy ? t('syncing') : t('syncNow')}
+          <Button
+            size="small"
+            variant="contained"
+            disabled={isBusy}
+            loading={isBusy}
+            loadingPosition="start"
+            onClick={e => { e.stopPropagation(); onSync(item); }}
+          >
+            {syncPhase === 'preview' ? t('syncPhasePreviewing') : isBusy ? t('syncing') : t('syncNow')}
           </Button>
           {/* US-14: one-click pause/resume, aligned with the repository row. */}
           <Tooltip title={item.paused ? t('resumeSchedule') : t('pauseSchedule')}>

@@ -14,9 +14,13 @@ interface UseSyncItemStateBadgeParams {
   taskProgress?: TaskEvent;
   isBackoff: boolean;
   backoffRemaining: number;
+  /** T1 (裁决 E): live sync phase while the optimistic window is open. When
+   *  no SSE phase event has arrived yet, 'preview' labels the badge
+   *  "previewing" instead of the generic "syncing". */
+  syncPhase?: 'preview' | 'execute';
 }
 
-export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining }: UseSyncItemStateBadgeParams): ReactNode {
+export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining, syncPhase }: UseSyncItemStateBadgeParams): ReactNode {
   const { t } = useConfig();
   const theme = useTheme();
 
@@ -72,7 +76,11 @@ export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, bac
       if (taskProgress?.type === 'phase_change' || taskProgress?.type === 'clone_progress') {
         return <SyncProgressBar event={taskProgress} />;
       }
-      const phaseLabel = getPhaseLabel(taskProgress?.phase, t);
+      // T1 (裁决 E): an SSE phase event (taskProgress.phase) wins unchanged;
+      // only the no-signal-yet window consults the row-level phase.
+      const phaseLabel = !taskProgress?.phase && syncPhase === 'preview'
+        ? t('syncPhasePreviewing')
+        : getPhaseLabel(taskProgress?.phase, t);
       return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
           <CircularProgress size={theme.spacing(2.5)} thickness={4} />

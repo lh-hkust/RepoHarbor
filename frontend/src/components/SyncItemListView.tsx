@@ -41,6 +41,9 @@ interface SyncItemListViewProps {
   onMoveItem: (itemId: string) => void;
   moveMenuRef: React.RefObject<HTMLDivElement | null>;
   docks: DockListItem[];
+  /** T1: live sync phases from the ops hook — the parent passes them so each
+   *  row's busy state covers the click-to-POST window. */
+  syncPhases?: Map<string, 'preview' | 'execute'>;
   filter?: string | null;
   onRefresh?: () => void;
   onAddSyncItem?: () => void;
@@ -66,6 +69,7 @@ export function SyncItemListView({
   onMoveItem,
   moveMenuRef,
   docks,
+  syncPhases,
   filter,
   onRefresh,
   onAddSyncItem,
@@ -345,6 +349,7 @@ export function SyncItemListView({
               isSelected={selectedSyncItem === item.id}
               isMoveMenuOpen={showMoveMenu === item.id}
               taskProgress={taskProgress.get(item.id)}
+              syncPhase={syncPhases?.get(item.id)}
               docks={docks}
               targetDockId={targetDockId}
               moveMode={moveMode}
