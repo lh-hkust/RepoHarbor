@@ -89,6 +89,8 @@ vi.mock('../api', () => ({
 
 vi.mock('react-router-dom', () => ({
   useParams: () => ({ tab: mockTab.value }),
+  // No router is mounted in these renders, matching the real hook's answer.
+  useInRouterContext: () => false,
   useNavigate: () => vi.fn(),
   useLocation: () => ({ pathname: '/' }),
   Navigate: () => null,

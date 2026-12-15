@@ -3594,6 +3594,14 @@ export const translations = {
 
 export type TranslationKey = keyof typeof translations.en & keyof typeof translations.zh;
 
-export function getTranslator(lang: Lang) {
-  return (key: TranslationKey): string => translations[lang][key] ?? translations.en[key] ?? key;
+/**
+ * Builds the translator for a language. A value outside the two known
+ * languages (for example a settings value such as `zh-CN`) falls back to
+ * English instead of throwing on every render.
+ */
+export function getTranslator(lang: string) {
+  const dictionary = Object.prototype.hasOwnProperty.call(translations, lang)
+    ? translations[lang as Lang]
+    : translations.en;
+  return (key: TranslationKey): string => dictionary[key] ?? translations.en[key] ?? key;
 }

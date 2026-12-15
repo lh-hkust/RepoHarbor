@@ -10,7 +10,7 @@ import { isValidColorValue } from '../theme/index';
 
 export type View = 'dashboard' | 'repositories' | 'sync-items' | 'tasks' | 'settings';
 
-type AppLang = Lang | 'auto';
+export type AppLang = Lang | 'auto';
 
 interface CustomColors {
   primary: string;
@@ -114,6 +114,23 @@ function detectSystemLang(): 'en' | 'zh' {
   return lang.toLowerCase().startsWith('zh') ? 'zh' : 'en';
 }
 
+/**
+ * Maps a raw language value (the server setting or the persisted preference)
+ * onto the three values the app knows. A region-qualified value such as
+ * `zh-CN` follows its base language; anything else follows the system language.
+ */
+export function normalizeAppLang(value: string | null | undefined): AppLang {
+  const normalized = (value ?? '').trim().toLowerCase();
+  if (normalized.startsWith('zh')) return 'zh';
+  if (normalized.startsWith('en')) return 'en';
+  return 'auto';
+}
+
+/** The concrete UI language behind an app language: `auto` follows the system language. */
+export function resolveAppLang(lang: AppLang): Lang {
+  return lang === 'auto' ? detectSystemLang() : lang;
+}
+
 /** Raw error text for the startup banner; the localized prefix comes from the banner itself. */
 function describeStartupFailure(reason: unknown): string {
   return reason instanceof Error ? reason.message : String(reason);
@@ -169,18 +186,9 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   });
   const [dockBarPromptShown, setDockBarPromptShownState] = useState(() => safeLocalStorageGet('dockBarPromptShown') === 'true');
 
-  const [lang, setLangState] = useState<AppLang>(() => {
-    const saved = safeLocalStorageGet('lang');
-    if (saved === 'en' || saved === 'zh' || saved === 'auto') return saved as AppLang;
-    return 'auto';
-  });
+  const [lang, setLangState] = useState<AppLang>(() => normalizeAppLang(safeLocalStorageGet('lang')));
 
-  const [resolvedLang, setResolvedLang] = useState<'en' | 'zh'>(() => {
-    const saved = safeLocalStorageGet('lang');
-    if (saved === 'auto' || saved === null) return detectSystemLang();
-    if (saved === 'en' || saved === 'zh') return saved as 'en' | 'zh';
-    return detectSystemLang();
-  });
+  const [resolvedLang, setResolvedLang] = useState<'en' | 'zh'>(() => resolveAppLang(normalizeAppLang(safeLocalStorageGet('lang'))));
 
   const [colorMode, setColorModeState] = useState<ColorMode>(() => {
     const saved = safeLocalStorageGet('theme');
@@ -326,14 +334,10 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
       const s = settingsResult.value;
       setSettings(s);
       if (s.language) {
-        const l = s.language as AppLang;
+        const l = normalizeAppLang(s.language);
         setLangState(l);
-        safeLocalStorageSet('lang', s.language);
-        if (l === 'auto') {
-          setResolvedLang(detectSystemLang());
-        } else {
-          setResolvedLang(l as 'en' | 'zh');
-        }
+        safeLocalStorageSet('lang', l);
+        setResolvedLang(resolveAppLang(l));
       }
       if (s.theme === 'light' || s.theme === 'dark') {
         setColorModeState(s.theme as ColorMode);
@@ -365,11 +369,7 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   const setLang = useCallback((l: AppLang) => {
     setLangState(l);
     safeLocalStorageSet('lang', l);
-    if (l === 'auto') {
-      setResolvedLang(detectSystemLang());
-    } else {
-      setResolvedLang(l as 'en' | 'zh');
-    }
+    setResolvedLang(resolveAppLang(l));
     api.updateSettings({ language: l }).catch((e) => { logger.warn('config: language update failed:', e); });
   }, []);
 

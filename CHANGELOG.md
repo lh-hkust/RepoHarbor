@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- An unknown `language` value in the settings (for example `zh-CN`) no longer takes the whole page down: `getTranslator` falls back to English for a language it does not know, and the config context maps a settings or persisted language value onto the three values the app knows — values starting with `zh` / `en` follow that language, anything else follows the system language (`auto`); `en` / `zh` / `auto` keep their behavior
+- The error fallback page no longer depends on the router or the config context: it used to call `useNavigate()`, which throws outside a `<Router>`, so every error caught by the root boundary in `main.tsx` (the one wrapping the providers) turned into a blank page instead of the fallback; the fallback now renders on its own (English copy when no config context exists), "Go Home" returns to the root route by setting the hash to `#/` (where `RootRedirect` picks the landing page from the `default_landing_page` setting, as before) and re-renders the app itself when no router is mounted or the root route is already current, a boundary inside the router still resets when the route changes, and route-level boundaries behave as before
+
 ## [1.2.0] - 2026-12-15
 
 ### Added

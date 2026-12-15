@@ -1,9 +1,10 @@
-import React, { useState, useCallback, useEffect, useRef } from 'react';
+import React, { useState, useCallback, useEffect, useRef, useContext } from 'react';
 import { Box, Typography, Button, Collapse, Container } from '@mui/material';
 import ErrorOutlineIcon from '@mui/icons-material/ErrorOutline';
 import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { useConfig } from '../context/ConfigContext';
+import { useInRouterContext, useLocation } from 'react-router-dom';
+import { ConfigContext } from '../context/ConfigContext';
+import { getTranslator } from '../i18n';
 import { logger } from '../utils/logger';
 
 interface ErrorBoundaryProps {
@@ -19,6 +20,33 @@ interface ErrorBoundaryState {
 }
 
 const MAX_RETRIES = 3;
+
+/**
+ * The route "Go Home" navigates to: the root route, whose RootRedirect picks
+ * the landing page from the default_landing_page setting.
+ */
+const ROOT_HASH = '#/';
+
+// Used when no ConfigProvider is mounted, as at the root boundary: English
+// is the app's fallback language, the same chain getTranslator falls back on.
+const fallbackT = getTranslator('en');
+
+/**
+ * Resets the boundary once the route changes, so a crashed view can be left
+ * through the sidebar. It reads router state, so the fallback only mounts it
+ * inside a <Router>.
+ */
+function RouteChangeReset({ onReset }: { onReset: () => void }) {
+  const { pathname } = useLocation();
+  const prevPathRef = useRef(pathname);
+  useEffect(() => {
+    if (prevPathRef.current !== pathname) {
+      prevPathRef.current = pathname;
+      onReset();
+    }
+  }, [pathname, onReset]);
+  return null;
+}
 
 class ErrorBoundaryInner extends React.Component<ErrorBoundaryProps, ErrorBoundaryState> {
   constructor(props: ErrorBoundaryProps) {
@@ -75,17 +103,12 @@ function ErrorFallback({
   onInternalRetry: () => void;
 }) {
   const [showDetails, setShowDetails] = useState(false);
-  const navigate = useNavigate();
-  const location = useLocation();
-  const { t } = useConfig();
-
-  const prevPathRef = useRef(location.pathname);
-  useEffect(() => {
-    if (prevPathRef.current !== location.pathname) {
-      prevPathRef.current = location.pathname;
-      onResetError();
-    }
-  }, [location.pathname, onResetError]);
+  // The root boundary in main.tsx wraps the providers and the router, so when
+  // it catches an error neither context exists. Both are optional here: a
+  // fallback that throws leaves a blank page.
+  const inRouter = useInRouterContext();
+  const config = useContext(ConfigContext);
+  const t = config?.t ?? fallbackT;
 
   useEffect(() => {
     const handleUnhandledRejection = (e: PromiseRejectionEvent) => {
@@ -103,12 +126,22 @@ function ErrorFallback({
   }, []);
 
   const handleGoHome = useCallback(() => {
-    try {
-      navigate('/');
-    } catch {
-      window.location.href = '/';
+    // The hash without its query and fragment parts, e.g. `#/repositories?x=1`;
+    // an empty hash is the root route as well.
+    const currentRoute = window.location.hash.slice(1).split(/[?#]/)[0];
+    const alreadyHome = currentRoute === '' || currentRoute === '/';
+    if (!alreadyHome) {
+      // HashRouter follows hash changes, so a route-level boundary navigates
+      // without a router hook.
+      window.location.hash = ROOT_HASH;
     }
-  }, [navigate]);
+    // The router only reacts to an actual hash change: when the root route is
+    // already current, or no router is mounted (the root boundary), the
+    // boundary itself has to re-render the app on the root route.
+    if (alreadyHome || !inRouter) {
+      onResetError();
+    }
+  }, [inRouter, onResetError]);
 
   const maxedOut = retryCount >= MAX_RETRIES;
 
@@ -124,6 +157,7 @@ function ErrorFallback({
 
   const content = (
     <>
+      {inRouter && <RouteChangeReset onReset={onResetError} />}
       <ErrorOutlineIcon sx={{ fontSize: 64, color: 'error.main' }} />
       <Typography variant="h5">{t('errorBoundaryTitle')}</Typography>
       <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center' }}>
