@@ -3,6 +3,7 @@ import { api, isNotFoundError } from '../api';
 import type { TaskEvent, SyncItemState, TaskStatusResponse } from '../domain';
 import { TASK_TERMINAL_STATES } from '../domain';
 import type { TranslationKey } from '../i18n';
+import { SYNC_COMPLETED_TOAST_GROUP } from '../utils/toastAggregation';
 import { logger } from '../utils/logger';
 
 /** Interval of the REST status poll that replaces a dead task event stream. */
@@ -37,6 +38,7 @@ interface UseTaskSubscriptionParams {
     message: string;
     type: 'success' | 'info' | 'warning' | 'error';
     action?: { label: string; route?: string };
+    group?: string;
   }) => void;
   t: (key: TranslationKey) => string;
   refreshFn: () => Promise<void>;
@@ -47,6 +49,12 @@ interface UseTaskSubscriptionParams {
    * slot notice that it was cancelled or replaced while it was waiting.
    */
   getActiveTaskId?: (itemId: string) => string | undefined;
+  /**
+   * T3: view-level name lookup forwarded by useSyncItemOperations so the
+   * polling fallback's success toast carries the same attribution as the
+   * SSE path. A miss degrades to the anonymous key.
+   */
+  getItemName?: (itemId: string) => string | undefined;
 }
 
 /**
@@ -94,6 +102,7 @@ export function useTaskSubscription({
   acquirePollSlot,
   releasePollSlot,
   getActiveTaskId,
+  getItemName,
 }: UseTaskSubscriptionParams) {
   const startRestPolling = useCallback((itemId: string, taskId: string, onTerminal?: TaskTerminalSink) => {
     const existing = getPollInterval(itemId);
@@ -173,7 +182,12 @@ export function useTaskSubscription({
         await refreshQuietly();
         if (status.state === 'success') {
           onTerminal?.(true);
-          onToast({ message: t('syncCompleted'), type: 'success' });
+          const name = getItemName?.(itemId);
+          onToast({
+            message: name !== undefined ? t('syncCompletedItem').replace('{name}', name) : t('syncCompleted'),
+            type: 'success',
+            group: SYNC_COMPLETED_TOAST_GROUP,
+          });
         } else if (status.state === 'awaiting_confirmation') {
           onTerminal?.(false, status.state);
           onToast({ message: status.error_message || t('statusAwaitingToast'), type: 'warning' });
@@ -218,7 +232,7 @@ export function useTaskSubscription({
       return;
     }
     pollStatus(0);
-  }, [acquirePollSlot, releasePollSlot, removeActiveTask, removeTaskProgress, unregisterActiveTask, updateSyncItemState, onToast, t, refreshFn, setPollInterval, removePollInterval, getPollInterval, getActiveTaskId]);
+  }, [acquirePollSlot, releasePollSlot, removeActiveTask, removeTaskProgress, unregisterActiveTask, updateSyncItemState, onToast, t, getItemName, refreshFn, setPollInterval, removePollInterval, getPollInterval, getActiveTaskId]);
 
   const subscribeToTaskEvents = useCallback((
     itemId: string,

@@ -104,20 +104,6 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
     }
   }, [refreshAllSyncItems, refreshSyncItems, selectedRepo]);
 
-  const ops = useSyncItemOperations({
-    refreshFn,
-    onToast,
-    updateSyncItemState,
-    t,
-    docks,
-    registerActiveTask,
-    unregisterActiveTask,
-    onOperationProgress,
-    onOperationCompleted,
-    acquirePollSlot,
-    releasePollSlot,
-  });
-
   const repoMap = useMemo(() => {
     const m = new Map<string, RepositoryListItem>();
     repositories.forEach(r => m.set(r.id, r));
@@ -199,6 +185,21 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
     const item = allSyncItems.find(i => i.id === itemId);
     return item ? formatSyncItemName(item, itemLookup) : undefined;
   }, [allSyncItems, itemLookup]);
+
+  const ops = useSyncItemOperations({
+    refreshFn,
+    onToast,
+    updateSyncItemState,
+    t,
+    docks,
+    registerActiveTask,
+    unregisterActiveTask,
+    onOperationProgress,
+    onOperationCompleted,
+    acquirePollSlot,
+    releasePollSlot,
+    resolveItemName: resolveSyncItemName,
+  });
 
   // US-14: pause/resume are reversible — no confirmation dialog.
   const handleBatchPause = useCallback(() => {

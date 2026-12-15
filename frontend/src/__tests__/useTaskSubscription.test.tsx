@@ -10,6 +10,7 @@ import * as taskSubscription from '../hooks/useTaskSubscription';
 import { cancelPollSlotWait, useTaskSubscription } from '../hooks/useTaskSubscription';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import type { TaskTerminalSink } from '../hooks/useTaskSubscription';
+import { SYNC_COMPLETED_TOAST_GROUP } from '../utils/toastAggregation';
 
 // Keep the real ApiRequestError / isNotFoundError: the "task not found" branch
 // must key on the HTTP status code, not on the error text.
@@ -523,6 +524,49 @@ describe('useTaskSubscription REST polling fallback (T19b / ER-21, ER-22)', () =
       });
       expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
       expect(onTerminal).toHaveBeenCalledWith(true);
+    });
+  });
+
+  describe('polling success attribution (T3)', () => {
+    it('attributes the polling success toast with the item name and the sync-completed group', async () => {
+      const getItemName = vi.fn<(itemId: string) => string | undefined>().mockReturnValue('octocat/hello-world (main)');
+      const params = makeParams({
+        acquirePollSlot: vi.fn().mockReturnValue(true),
+        releasePollSlot: vi.fn(),
+        getItemName,
+      });
+      statusApi().mockResolvedValue(succeeded);
+      const { result } = renderHook(() => useTaskSubscription(params));
+      act(() => result.current.startRestPolling('item-1', 'task-1'));
+
+      await advance(POLL_MS);
+      expect(getItemName).toHaveBeenCalledWith('item-1');
+      expect(params.onToast).toHaveBeenCalledWith({
+        message: 'octocat/hello-world (main): Sync completed',
+        type: 'success',
+        group: SYNC_COMPLETED_TOAST_GROUP,
+      });
+    });
+
+    it('falls back to the anonymous completion toast when the item name resolves to nothing', async () => {
+      const getItemName = vi.fn<(itemId: string) => string | undefined>().mockReturnValue(undefined);
+      const params = makeParams({
+        acquirePollSlot: vi.fn().mockReturnValue(true),
+        releasePollSlot: vi.fn(),
+        getItemName,
+      });
+      statusApi().mockResolvedValue(succeeded);
+      const { result } = renderHook(() => useTaskSubscription(params));
+      act(() => result.current.startRestPolling('item-1', 'task-1'));
+
+      await advance(POLL_MS);
+      // A resolver miss degrades to the anonymous key, never an invented
+      // name — and the aggregation group is attached either way.
+      expect(params.onToast).toHaveBeenCalledWith({
+        message: translations.en.syncCompleted,
+        type: 'success',
+        group: SYNC_COMPLETED_TOAST_GROUP,
+      });
     });
   });
 

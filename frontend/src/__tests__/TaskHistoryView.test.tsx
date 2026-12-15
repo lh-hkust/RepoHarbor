@@ -684,7 +684,10 @@ describe('TaskHistoryView', () => {
       const callsBefore = listTasksMock.mock.calls.length;
       await deliverTaskEvent('exec-task-1', { type: 'task_completed', task_id: 'exec-task-1' });
       await waitFor(() => {
-        expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', message: 'syncCompleted' }));
+        // T3: the terminal toast is attributed through the item-scope
+        // fallback (this view passes no resolver), so the identity
+        // translator surfaces the attributed template key.
+        expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success', message: 'syncCompletedItem' }));
         expect(listTasksMock.mock.calls.length).toBeGreaterThan(callsBefore);
       });
     });

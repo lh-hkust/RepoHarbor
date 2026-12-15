@@ -126,20 +126,6 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }
   }, [dockId, refresh, onToast, t]);
 
-  const ops = useSyncItemOperations({
-    refreshFn,
-    onToast,
-    updateSyncItemState,
-    t,
-    docks,
-    registerActiveTask,
-    unregisterActiveTask,
-    onOperationProgress,
-    onOperationCompleted,
-    acquirePollSlot,
-    releasePollSlot,
-  });
-
   const { batchProgress, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
 
   const itemLookup = useMemo(
@@ -161,6 +147,21 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     const item = dockSyncItems.find(i => i.id === itemId);
     return item ? formatSyncItemName(item, itemLookup) : undefined;
   }, [dockSyncItems, itemLookup]);
+
+  const ops = useSyncItemOperations({
+    refreshFn,
+    onToast,
+    updateSyncItemState,
+    t,
+    docks,
+    registerActiveTask,
+    unregisterActiveTask,
+    onOperationProgress,
+    onOperationCompleted,
+    acquirePollSlot,
+    releasePollSlot,
+    resolveItemName: resolveSyncItemName,
+  });
 
   useEffect(() => {
     refreshDockSyncItems();

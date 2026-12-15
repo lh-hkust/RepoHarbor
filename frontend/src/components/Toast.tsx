@@ -11,6 +11,16 @@ export interface ToastItem {
   action?: { label: string; route?: string };
   /** Rate-limit reset wait in seconds; rendered as a live countdown when set. */
   retryAfter?: number;
+  /**
+   * T3: aggregation group. Only grouped success toasts merge in short
+   * windows (see utils/toastAggregation.ts); bookkeeping fields below are
+   * never rendered — Toast and ToastQueue only read the fields above.
+   */
+  group?: string;
+  /** T3: how many same-group successes this entry already merged. */
+  count?: number;
+  /** T3: arrival time (ms) of the merged burst's first toast. */
+  burstStartedAt?: number;
 }
 
 const DURATION: Record<ToastType, number> = {

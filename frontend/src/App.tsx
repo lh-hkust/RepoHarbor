@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useRef, useMemo } from 'react';
+import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { DndContext, DragOverlay, pointerWithin } from '@dnd-kit/core';
@@ -26,7 +26,8 @@ import { DockIcon } from './components/DockIcon';
 import { SetupWizard } from './components/SetupWizard';
 import { NotificationPage } from './components/NotificationPage';
 import { ToastQueue } from './components/Toast';
-import type { ToastItem, ToastType } from './components/Toast';
+import type { ToastType } from './components/Toast';
+import { useToastQueue } from './hooks/useToastQueue';
 import { useKeyboardShortcuts } from './hooks';
 import { ConnectionBanner } from './components/ConnectionBanner';
 import { StartupErrorBanner } from './components/StartupErrorBanner';
@@ -38,7 +39,7 @@ import { normalizeItemType } from './domain';
 import type { SyncItem } from './domain';
 import { createSyncItemLookup, getSyncItemBranchDisplayValue } from './utils/syncItemFilter';
 
-export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string }; retryAfter?: number }) => void;
+export type ToastFn = (t: { message: string; type: ToastType; action?: { label: string; route?: string }; retryAfter?: number; group?: string }) => void;
 
 /** Data of the item being dragged; `null` when no drag is in progress. */
 type ActiveDragData = {
@@ -181,10 +182,11 @@ function AppInner() {
   const theme = useTheme();
   const { settings, docks, refresh, t, useDockBar, setUseDockBar, dockBarPromptShown, setDockBarPromptShown } = useConfig();
   const navigate = useNavigate();
-  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  // T3: the toast queue (state, ids, aggregation and the 5-toast cap) lives
+  // in useToastQueue so the short-window merge is hook-testable.
+  const { toasts, addToast, dismissToast } = useToastQueue(t);
   const [showWizard, setShowWizard] = useState(false);
   const [showShortcutsHelp, setShowShortcutsHelp] = useState(false);
-  const toastId = useRef(0);
   const isLargeScreen = useMediaQuery(theme.breakpoints.up('lg'));
 
   // Pointer drags activate after 8px; touch drags after a 250ms long-press
@@ -243,24 +245,6 @@ function AppInner() {
       window.removeEventListener('toggle-shortcuts-help', toggleHelp);
       window.removeEventListener('close-dialogs', closeDialogs);
     };
-  }, []);
-
-  const addToast = useCallback<ToastFn>((t) => {
-    toastId.current += 1;
-    setToasts(prev => {
-      const next = [...prev, { id: toastId.current, message: t.message, type: t.type, action: t.action, retryAfter: t.retryAfter }];
-      if (next.length <= 5) return next;
-      const nonError = next.filter(i => i.type !== 'error');
-      const errorToasts = next.filter(i => i.type === 'error');
-      while (nonError.length + errorToasts.length > 5 && nonError.length > 0) {
-        nonError.shift();
-      }
-      return [...errorToasts, ...nonError];
-    });
-  }, []);
-
-  const dismissToast = useCallback((id: number) => {
-    setToasts(prev => prev.filter(t => t.id !== id));
   }, []);
 
   // The live countdown suffix for rate-limit toasts (T12); one formatter

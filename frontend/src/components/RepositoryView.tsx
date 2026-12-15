@@ -118,6 +118,17 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     await refreshAllSyncItems();
   }, [selectedRepo, refreshSyncItems, refreshAllSyncItems]);
 
+  // T2: repository lookup + DbItemNamer-shaped name resolution for the
+  // preview dialogs' titles on this view.
+  const itemLookup = useMemo(
+    () => createSyncItemLookup(repositories, docks),
+    [repositories, docks],
+  );
+  const resolveSyncItemName = useCallback((itemId: string) => {
+    const item = syncItems.find(i => i.id === itemId);
+    return item ? formatSyncItemName(item, itemLookup) : undefined;
+  }, [syncItems, itemLookup]);
+
   const ops = useSyncItemOperations({
     refreshFn,
     onToast,
@@ -130,18 +141,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     onOperationCompleted,
     acquirePollSlot,
     releasePollSlot,
+    resolveItemName: resolveSyncItemName,
   });
-
-  // T2: repository lookup + DbItemNamer-shaped name resolution for the
-  // preview dialogs' titles on this view.
-  const itemLookup = useMemo(
-    () => createSyncItemLookup(repositories, docks),
-    [repositories, docks],
-  );
-  const resolveSyncItemName = useCallback((itemId: string) => {
-    const item = syncItems.find(i => i.id === itemId);
-    return item ? formatSyncItemName(item, itemLookup) : undefined;
-  }, [syncItems, itemLookup]);
 
   // T4.5 (US-15): batch toolbar state for the global repositories page.
   // Selection previously dead-ended with no actions at all.

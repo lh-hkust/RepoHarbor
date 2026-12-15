@@ -7,6 +7,7 @@ import { useProgress } from '../context/ProgressContext';
 import { useTaskSubscription, cancelPollSlotWait } from './useTaskSubscription';
 import { triageDragMove409 } from './useDockDrop';
 import { formatSyncException, getSyncItemFallbackName } from '../utils/syncExceptions';
+import { SYNC_COMPLETED_TOAST_GROUP } from '../utils/toastAggregation';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
 
@@ -62,7 +63,7 @@ interface ReleasePreviewSlot {
 
 interface UseSyncItemOperationsParams {
   refreshFn: () => Promise<void>;
-  onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error'; action?: { label: string; route?: string } }) => void;
+  onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error'; action?: { label: string; route?: string }; group?: string }) => void;
   updateSyncItemState: (itemId: string, currentState: SyncItemState) => void;
   t: (key: TranslationKey) => string;
   docks: DockListItem[];
@@ -72,6 +73,12 @@ interface UseSyncItemOperationsParams {
   onOperationCompleted: (callback: (data: OperationCompletedData) => void) => () => void;
   acquirePollSlot?: () => boolean;
   releasePollSlot?: () => void;
+  /**
+   * T3: view-level name lookup for toast attribution. The views pass their
+   * T2 resolver; when it misses and no fallback name is in scope the toast
+   * falls back to the anonymous key honestly.
+   */
+  resolveItemName?: (itemId: string) => string | undefined;
 }
 
 export function useSyncItemOperations({
@@ -86,6 +93,7 @@ export function useSyncItemOperations({
   onOperationCompleted,
   acquirePollSlot,
   releasePollSlot,
+  resolveItemName,
 }: UseSyncItemOperationsParams) {
   const {
     taskProgress,
@@ -125,6 +133,7 @@ export function useSyncItemOperations({
     refreshFn,
     acquirePollSlot,
     releasePollSlot,
+    getItemName: resolveItemName,
     getActiveTaskId,
   });
 
@@ -193,6 +202,22 @@ export function useSyncItemOperations({
     return formatSyncException(exception, t);
   }, [t]);
 
+  /**
+   * T3: the shared shape of every sync success toast — attributed when a
+   * name resolves (view lookup first, then the caller's fallback), always
+   * tagged with the aggregation group so short-window bursts merge. A name
+   * that resolves to nothing degrades to the anonymous key rather than an
+   * invented label.
+   */
+  const syncCompletedToast = (itemId: string, fallbackName?: string): { message: string; type: 'success'; group: string } => {
+    const name = resolveItemName?.(itemId) ?? fallbackName;
+    return {
+      message: name !== undefined ? t('syncCompletedItem').replace('{name}', name) : t('syncCompleted'),
+      type: 'success',
+      group: SYNC_COMPLETED_TOAST_GROUP,
+    };
+  };
+
   const handleSync = useCallback(async (item: SyncItem, onTerminal?: SyncTerminalSink, options?: HandleSyncOptions) => {
     const refreshAll = async () => {
       await refreshFn();
@@ -231,7 +256,7 @@ export function useSyncItemOperations({
           onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
           settle({ ok: false, error: execEvent.error });
         } else {
-          onToast({ message: t('syncCompleted'), type: 'success' });
+          onToast(syncCompletedToast(item.id, getSyncItemFallbackName(item)));
           settle({ ok: true });
         }
       }, settlePolling);
@@ -268,7 +293,7 @@ export function useSyncItemOperations({
             onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
             settle({ ok: false, error: execEvent.error });
           } else {
-            onToast({ message: t('syncCompleted'), type: 'success' });
+            onToast(syncCompletedToast(item.id, getSyncItemFallbackName(item)));
             settle({ ok: true });
           }
         }, settlePolling);
@@ -334,7 +359,7 @@ export function useSyncItemOperations({
           } else {
             clearSyncPhase(item.id);
             await refreshAll();
-            onToast({ message: t('syncCompleted'), type: 'success' });
+            onToast(syncCompletedToast(item.id, getSyncItemFallbackName(item)));
             settle({ ok: true });
           }
         }, settlePolling);
@@ -441,7 +466,7 @@ export function useSyncItemOperations({
           } else {
             clearSyncPhase(item.id);
             await refreshAll();
-            onToast({ message: t('syncCompleted'), type: 'success' });
+            onToast(syncCompletedToast(item.id, getSyncItemFallbackName(item)));
             settle({ ok: true });
           }
         }, settlePolling);
@@ -463,7 +488,7 @@ export function useSyncItemOperations({
       }
       await refreshAll();
     }
-  }, [refreshFn, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, subscribeToTaskEvents, setActiveTask, setSyncPhase, clearSyncPhase, setSourceConfirmGuarded, setReleasePreviewSlot]);
+  }, [refreshFn, updateSyncItemState, onToast, t, resolveItemName, getExceptionMessage, registerActiveTask, subscribeToTaskEvents, setActiveTask, setSyncPhase, clearSyncPhase, setSourceConfirmGuarded, setReleasePreviewSlot]);
 
   const handleTogglePause = useCallback(async (item: SyncItem) => {
     const next = !item.paused;
@@ -675,13 +700,13 @@ export function useSyncItemOperations({
         if (event.error) {
           onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
         } else {
-          onToast({ message: t('syncCompleted'), type: 'success' });
+          onToast(syncCompletedToast(itemId));
         }
       }, refreshAll);
     } catch (e) {
       onToast(toastError(t, e, 'syncFailed'));
     }
-  }, [pendingMismatchItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents]);
+  }, [pendingMismatchItemId, refreshFn, updateSyncItemState, onToast, t, resolveItemName, registerActiveTask, setActiveTask, subscribeToTaskEvents]);
 
   const handleReleasePreviewConfirm = useCallback(async (previewId: string) => {
     const itemId = releasePreviewItemId;
@@ -711,7 +736,7 @@ export function useSyncItemOperations({
         if (event.error) {
           onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
         } else {
-          onToast({ message: t('syncCompleted'), type: 'success' });
+          onToast(syncCompletedToast(itemId));
         }
       }, refreshAll, () => clearSyncPhase(itemId));
     } catch (e) {
@@ -719,7 +744,7 @@ export function useSyncItemOperations({
       onToast(toastError(t, e, 'syncFailed'));
       await refreshFn();
     }
-  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase, setReleasePreviewSlot]);
+  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, resolveItemName, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase, setReleasePreviewSlot]);
 
   const handleReleasePreviewCancel = useCallback(() => {
     const itemId = releasePreviewItemId;
@@ -733,7 +758,7 @@ export function useSyncItemOperations({
   /** IN-08: user confirmed the source preview — execute it now. */
   const handleSourceConfirmExecute = useCallback(async () => {
     if (!sourceConfirm) return;
-    const { itemId, previewId, exceptions } = sourceConfirm;
+    const { itemId, previewId, exceptions, itemName } = sourceConfirm;
     setSourceConfirmGuarded(null);
     updateSyncItemState(itemId, 'syncing');
     try {
@@ -750,7 +775,7 @@ export function useSyncItemOperations({
         if (event.error) {
           onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
         } else {
-          onToast({ message: t('syncCompleted'), type: 'success' });
+          onToast(syncCompletedToast(itemId, itemName));
         }
       }, undefined, () => clearSyncPhase(itemId));
     } catch (e) {
@@ -758,7 +783,7 @@ export function useSyncItemOperations({
       onToast(toastError(t, e, 'syncFailed'));
       await refreshFn();
     }
-  }, [sourceConfirm, updateSyncItemState, onToast, t, refreshFn, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase, setSourceConfirmGuarded]);
+  }, [sourceConfirm, updateSyncItemState, onToast, t, resolveItemName, refreshFn, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase, setSourceConfirmGuarded]);
 
   /** IN-08: user cancelled — nothing is applied, say so honestly. */
   const handleSourceConfirmCancel = useCallback(() => {
