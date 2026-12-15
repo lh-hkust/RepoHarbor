@@ -11,5 +11,6 @@ code comment rules, pre-commit checklist, and AI coding agent guidelines — has
 - Branch naming: `<type>/<kebab-case-description>`
 - All commits and comments must be in English
 - Pre-commit: `cargo fmt --check && cargo clippy -- -D warnings (cargo test is manual, run before PR)`
+- Release protocol: [docs/contributing/versioning.md](docs/contributing/versioning.md) — version bumps only under its gates
 
 See the full guide for details.

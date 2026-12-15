@@ -190,9 +190,9 @@ RepoHarbor 采用**主干开发**（简化的 GitHub Flow）：
 **关键规则：**
 
 1. **版本集中管理** — 在 workspace `Cargo.toml` 的 `[workspace.package]` 中定义，所有 crate 通过 `version.workspace = true` 继承
-2. **编码代理不应在实现功能时升级版本** — 版本升级是发布时由发布管理员执行的操作
+2. **版本升级是发布时动作**，由发布协议 [versioning.zh-CN.md](versioning.zh-CN.md) 门控——功能提交不得改动版本承载文件；当协议全部门控条件满足时，Agent 可自主执行发布序列，否则停下询问维护者
 3. **Git 标签**（`vX.Y.Z`）触发 CI 发布流水线（`.github/workflows/build-release.yml`），自动构建 Windows + Linux 制品、生成 SHA256 校验和、创建 GitHub Release
-4. **发布时必须更新 CHANGELOG.md** — 将 `[Unreleased]` 中的条目移至新的 `[X.Y.Z] - YYYY-MM-DD` 章节，遵循 [Keep a Changelog](https://keepachangelog.com/) 格式
+4. **发布时必须同时更新两份变更日志**——将 `[Unreleased]` 中的条目移至 `CHANGELOG.md` 与 `CHANGELOG.zh-CN.md` 新的 `[X.Y.Z] - YYYY-MM-DD` 章节，遵循 [Keep a Changelog](https://keepachangelog.com/) 格式
 5. **遵循语义化版本** — `0.x.x` 为初始开发阶段，`1.0.0+` 为首个稳定版本
 
 ---

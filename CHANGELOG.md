@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Release and versioning protocol for autonomous agent releases (T4): `docs/contributing/versioning.md` (+ `.zh-CN.md`) turns the former absolute "coding agents must not bump versions" ban into protocol-gated authorization — six no-release red lines checked cheapest-first with the `check.sh` gate re-run at release time, MAJOR/MINOR/PATCH derivation from the bilingual `[Unreleased]` entries (Removed is not automatically MAJOR), the 15 explicit version-bearing positions plus the reverse-grep hidden-position sweep, and a two-level post-release verification (local mechanical checks unconditional, CI-platform checks conditional); the three conflicting clauses in `RELEASING.md` and the contributing guides are rewritten accordingly, `RELEASING.md` is aligned with the v1.2.0 release practice (pre-release gate, bilingual CHANGELOGs, the eight-file commit list, `chore(releases):` commit subject, annotated tag, split pushes), and `scripts/release-bump.mjs` lands the 15-position bump as a repository tool — fail-fast once semantics, three `Cargo.lock` workspace entries, `--dry-run` preview and a jq-free `--verify` (hidden fallback positions reported as warnings)
+
 ### Changed
 
 - `scripts/check.sh` rejects invalid invocations — more than one argument, `--frontend-only` combined with `--rust-only`, or an unknown argument — by printing the usage to stderr and exiting 2 (previously extra arguments were silently ignored); the step order, commands and output format are unchanged. A new `.gitattributes` keeps every `*.sh` script LF-ended in any clone, whatever the Windows line-ending settings are

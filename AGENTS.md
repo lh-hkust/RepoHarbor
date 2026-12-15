@@ -76,6 +76,13 @@ RepoHarbor uses **bilingual documentation** (English + Chinese):
 
 See: docs/contributing/contributing.md#pre-commit-checklist for the canonical version.
 
+## Release Protocol
+
+- Version bumps are release-time actions governed by [docs/contributing/versioning.md](docs/contributing/versioning.md) — feature commits must never touch version-bearing files
+- An agent may cut a release autonomously ONLY when every gate in the protocol holds: `./scripts/check.sh` 7/7 green (re-run at release time), both CHANGELOG `[Unreleased]` sections non-empty, no in-flight tasks or active changes, local `main` == `origin/main`, target tag absent
+- Any gate failure or ambiguous MAJOR/MINOR/PATCH call: stop and ask the maintainer instead of publishing
+- Use `node scripts/release-bump.mjs --dry-run` / `--verify` to check the 15 version-bearing positions before and after a bump
+
 <comet-ambient-resume>
 <!-- Managed by Comet. Edits inside this block may be replaced by comet init/update. -->
 <!-- Contract: comet.resume_probe.v2 -->

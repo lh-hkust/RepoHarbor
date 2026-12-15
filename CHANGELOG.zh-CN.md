@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 新增
+
+- Agent 自主发布的发布与版本协议（T4）：`docs/contributing/versioning.md`（含 `.zh-CN.md`）把原先「编码代理不得升级版本」的绝对禁令改造为协议门控授权——六条禁发红线按廉价在前顺序核验、`check.sh` 门禁发布时点重跑、MAJOR/MINOR/PATCH 推导基于双语 `[Unreleased]` 条目（Removed 非自动 MAJOR）、15 处显性版本承载位加反向 grep 隐性位扫描、发布后两级验证（本地机械验证无条件、CI 平台验证为条件条款）；`RELEASING.md` 与 contributing 双语指南中的三处冲突条款随之改写，`RELEASING.md` 对齐 v1.2.0 发布实操（发布前门禁、双语变更日志、八文件提交清单、`chore(releases):` 提交主题、带注释 tag、分步推送）；`scripts/release-bump.mjs` 把 15 处版本位 bump 落地为仓库工具——fail-fast once 语义、`Cargo.lock` 3 个 workspace 条目、`--dry-run` 预览与 jq-free `--verify`（隐性兜底位报 warning）
+
 ### 变更
 
 - `scripts/check.sh` 拒绝无效调用——多于一个参数、`--frontend-only` 与 `--rust-only` 同时传入或未知参数——把用法打印到 stderr 并退出 2（此前多余参数会被静默忽略）；步骤顺序、命令与输出格式不变。新增 `.gitattributes`，保证所有 `*.sh` 脚本在任何换行设置的克隆中都保持 LF
