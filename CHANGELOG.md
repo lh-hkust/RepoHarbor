@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-15
+
 ### Added
 
 - Dependency governance: a bilingual upgrade-guardrail policy (`docs/contributing/dependency-policy.md` + `.zh-CN.md`) and `scripts/deps-report.sh`, an offline-first dependency analyzer — Rust workspace and member declarations, dead workspace declarations, Cargo.lock multi-version drift, and the npm lock table with exact-pin detection, plus best-effort read-only online probes (crates.io latest versions, npm audit) with a 120-second budget, a three-failure circuit breaker and graceful degradation; the exit code is 0 whenever a report is produced, because the analyzer is a gate-free report, not a CI gate — and a new weekly CI job (`.github/workflows/deps-report-weekly.yml`, Monday 03:00 UTC plus manual dispatch) archives the human and JSON reports as 90-day artifacts
@@ -790,7 +792,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...v1.0.1

@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-15
+
 ### 新增
 
 - 依赖治理：新增双语升级护栏政策（`docs/contributing/dependency-policy.md` + `.zh-CN.md`）与 `scripts/deps-report.sh` 离线优先依赖分析器——Rust workspace 与成员声明、死声明检测、Cargo.lock 多版本漂移、带精确 pin 检测的 npm 锁定表，外加尽力而为的只读在线探测（crates.io 最新版、npm audit），带 120 秒总预算、三连失败熔断与自动降级；只要产出报告退出码恒为 0——分析器是不设门禁的报告，不是 CI 门禁——并新增每周 CI 任务（`.github/workflows/deps-report-weekly.yml`，UTC 周一 03:00 + 手动触发）把人读与 JSON 双报告归档为保留 90 天的 artifact
@@ -710,7 +712,8 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.0...v1.0.1
