@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   compareSyncItems,
   createSyncItemLookup,
+  formatSyncItemName,
   getSyncItemBranchDisplayValue,
   sortSyncItems,
   syncItemMatchesSearch,
@@ -107,6 +108,43 @@ describe('getSyncItemBranchDisplayValue', () => {
 
   it('treats legacy repo item types as source for the branch display value', () => {
     expect(getSyncItemBranchDisplayValue(legacyRepoItem)).toBe('legacy-branch');
+  });
+});
+
+describe('formatSyncItemName', () => {
+  it('renders owner/repo (branch) for a source item with a branch', () => {
+    const item = makeItem({
+      id: 'item-10', repo_id: 'repo-z', dock_id: 'dock-1', item_type: 'source', branch: 'main',
+    });
+    expect(formatSyncItemName(item, lookup)).toBe('octocat/hello-world (main)');
+  });
+
+  it('renders owner/repo for a release item (branch display value is empty)', () => {
+    const item = makeItem({
+      id: 'item-11', repo_id: 'repo-z', dock_id: 'dock-1', item_type: 'release', branch: 'main',
+    });
+    expect(formatSyncItemName(item, lookup)).toBe('octocat/hello-world');
+  });
+
+  it('falls back to the branch when the repository is unknown', () => {
+    const item = makeItem({
+      id: 'item-12', repo_id: 'missing', dock_id: 'dock-1', item_type: 'source', branch: 'dev',
+    });
+    expect(formatSyncItemName(item, lookup)).toBe('dev');
+  });
+
+  it('falls back to the item id when neither the repository nor the branch display value resolves', () => {
+    const item = makeItem({
+      id: 'item-13', repo_id: 'missing', dock_id: 'dock-1', item_type: 'release', branch: 'main',
+    });
+    expect(formatSyncItemName(item, lookup)).toBe('item-13');
+  });
+
+  it('trims a padded branch before formatting (DbItemNamer alignment)', () => {
+    const item = makeItem({
+      id: 'item-14', repo_id: 'repo-z', dock_id: 'dock-1', item_type: 'source', branch: ' main ',
+    });
+    expect(formatSyncItemName(item, lookup)).toBe('octocat/hello-world (main)');
   });
 });
 

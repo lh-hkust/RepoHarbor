@@ -9,6 +9,7 @@ import { api } from '../api';
 import type { RepositoryListItem, RepositoryDetail, SyncTask } from '../domain';
 import { normalizeItemType } from '../domain';
 import type { TranslationKey } from '../i18n';
+import { createSyncItemLookup, formatSyncItemName } from '../utils/syncItemFilter';
 import { RepositoryModal } from './RepositoryModal';
 import { BatchAddReposModal } from './BatchAddReposModal';
 import { BatchToolbar } from './BatchToolbar';
@@ -130,6 +131,17 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     acquirePollSlot,
     releasePollSlot,
   });
+
+  // T2: repository lookup + DbItemNamer-shaped name resolution for the
+  // preview dialogs' titles on this view.
+  const itemLookup = useMemo(
+    () => createSyncItemLookup(repositories, docks),
+    [repositories, docks],
+  );
+  const resolveSyncItemName = useCallback((itemId: string) => {
+    const item = syncItems.find(i => i.id === itemId);
+    return item ? formatSyncItemName(item, itemLookup) : undefined;
+  }, [syncItems, itemLookup]);
 
   // T4.5 (US-15): batch toolbar state for the global repositories page.
   // Selection previously dead-ended with no actions at all.
@@ -1203,6 +1215,7 @@ selectedRepoIds={selectedRepoIds}
         <ReleaseSyncPreviewModal
           preview={ops.releasePreview}
           previewId={ops.releasePreviewId}
+          itemName={ops.releasePreviewItemId ? resolveSyncItemName(ops.releasePreviewItemId) : undefined}
           onConfirm={ops.handleReleasePreviewConfirm}
           onCancel={ops.handleReleasePreviewCancel}
         />
@@ -1211,7 +1224,7 @@ selectedRepoIds={selectedRepoIds}
         <SourceSyncConfirmModal
           changes={ops.sourceConfirm.changes}
           exceptions={ops.sourceConfirm.exceptions}
-          itemName={ops.sourceConfirm.itemName}
+          itemName={resolveSyncItemName(ops.sourceConfirm.itemId) ?? ops.sourceConfirm.itemName}
           onConfirm={ops.handleSourceConfirmExecute}
           onCancel={ops.handleSourceConfirmCancel}
         />

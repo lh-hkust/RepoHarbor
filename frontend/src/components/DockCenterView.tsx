@@ -17,7 +17,7 @@ import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations, createSyncBatchEntry } from '../hooks/useBatchOperations';
-import { createSyncItemLookup, getSyncItemBranchDisplayValue, sortSyncItems } from '../utils/syncItemFilter';
+import { createSyncItemLookup, formatSyncItemName, sortSyncItems } from '../utils/syncItemFilter';
 import { PageHeader, EmptyState } from './shared';
 import { Breadcrumbs } from './Breadcrumbs';
 import { PageContainer } from './shared/PageContainer';
@@ -149,11 +149,18 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
 
   /** Failure-list name for a sync item: repo full name with branch context. */
   const getSyncItemName = useCallback((item: SyncItem) => {
-    const repoName = itemLookup.getRepoFullName(item.repo_id);
-    const branch = getSyncItemBranchDisplayValue(item);
-    if (repoName && branch) return `${repoName} (${branch})`;
-    return repoName || branch || item.id;
+    return formatSyncItemName(item, itemLookup);
   }, [itemLookup]);
+
+  /**
+   * T2: resolves a sync item's DbItemNamer-shaped name for the preview
+   * dialogs' titles. Items missing from this view's collection leave the
+   * fallback to the caller (the hook's weak name).
+   */
+  const resolveSyncItemName = useCallback((itemId: string) => {
+    const item = dockSyncItems.find(i => i.id === itemId);
+    return item ? formatSyncItemName(item, itemLookup) : undefined;
+  }, [dockSyncItems, itemLookup]);
 
   useEffect(() => {
     refreshDockSyncItems();
@@ -890,7 +897,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         <SourceSyncConfirmModal
           changes={ops.sourceConfirm.changes}
           exceptions={ops.sourceConfirm.exceptions}
-          itemName={ops.sourceConfirm.itemName}
+          itemName={resolveSyncItemName(ops.sourceConfirm.itemId) ?? ops.sourceConfirm.itemName}
           onConfirm={ops.handleSourceConfirmExecute}
           onCancel={ops.handleSourceConfirmCancel}
         />
@@ -903,6 +910,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         <ReleaseSyncPreviewModal
           preview={ops.releasePreview}
           previewId={ops.releasePreviewId}
+          itemName={ops.releasePreviewItemId ? resolveSyncItemName(ops.releasePreviewItemId) : undefined}
           onConfirm={ops.handleReleasePreviewConfirm}
           onCancel={ops.handleReleasePreviewCancel}
         />

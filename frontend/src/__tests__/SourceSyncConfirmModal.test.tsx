@@ -84,8 +84,9 @@ describe('SourceSyncConfirmModal (IN-08)', () => {
     expect(screen.getByText('exceptionsDetected')).toBeInTheDocument();
     expect(screen.getByText(/exceptionMassDeletion/)).toBeInTheDocument();
     expect(screen.getByText('sourceSyncExceptionsRisk')).toBeInTheDocument();
-    // Item attribution for the previewed repository.
-    expect(screen.getByText('harbor-core (main)')).toBeInTheDocument();
+    // Item attribution for the previewed repository, rendered in the title
+    // (T2: the weak subtitle moved up into the DialogTitle).
+    expect(screen.getByText('harbor-core (main) — sourceSyncConfirmTitle')).toBeInTheDocument();
   });
 
   it('U4a: keeps the changes list usable when exceptions are present', () => {
@@ -111,5 +112,39 @@ describe('SourceSyncConfirmModal (IN-08)', () => {
     );
     expect(screen.queryByText('exceptionsDetected')).not.toBeInTheDocument();
     expect(screen.queryByText('sourceSyncExceptionsRisk')).not.toBeInTheDocument();
+  });
+});
+
+/**
+ * T2: the confirm dialog titles itself with the previewed item's
+ * repository attribution (DbItemNamer shape) when the caller resolves one;
+ * the old weak subtitle no longer renders as a standalone node.
+ */
+describe('SourceSyncConfirmModal (T2 title attribution)', () => {
+  beforeEach(() => mockMatchMedia());
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('renders the dialog title with the item attribution and no separate subtitle', () => {
+    renderWithProviders(
+      <SourceSyncConfirmModal
+        changes={changes}
+        itemName="octocat/hello-world (main)"
+        onConfirm={vi.fn()}
+        onCancel={vi.fn()}
+      />,
+    );
+    // MockConfigProvider's t returns the key itself, so the title reads
+    // "<itemName> — <title key>".
+    expect(screen.getByText(/octocat\/hello-world \(main\) — sourceSyncConfirmTitle/)).toBeInTheDocument();
+    // The attribution no longer renders as its own subtitle node — only
+    // inside the title string.
+    expect(screen.queryByText('octocat/hello-world (main)')).not.toBeInTheDocument();
+  });
+
+  it('renders the plain title without itemName', () => {
+    renderWithProviders(
+      <SourceSyncConfirmModal changes={changes} onConfirm={vi.fn()} onCancel={vi.fn()} />,
+    );
+    expect(screen.getByText('sourceSyncConfirmTitle')).toBeInTheDocument();
   });
 });

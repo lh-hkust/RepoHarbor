@@ -34,6 +34,10 @@ import { formatSyncException } from '../utils/syncExceptions';
  * warning block with their counts and item attribution, so the user can make
  * an informed decision instead of losing the preview behind an anonymous
  * "sync aborted" toast.
+ *
+ * T2: the item's repository attribution moved from the weak subtitle into
+ * the dialog title (`owner/repo (branch) — Source Sync Preview`) — one
+ * rendering point, one hierarchy level up.
  */
 export function SourceSyncConfirmModal({
   changes,
@@ -45,7 +49,11 @@ export function SourceSyncConfirmModal({
   changes: PreviewChange[];
   /** Preview-detected exceptions rendered as a warning block before the changes. */
   exceptions?: SyncException[];
-  /** Attribution label (source path/branch) for the previewed item. */
+  /**
+   * T2: repository attribution for the dialog title (DbItemNamer shape,
+   * `owner/repo (branch)`), resolved by the caller view; falls back to the
+   * hook's weak name when the item cannot be resolved.
+   */
   itemName?: string;
   onConfirm: () => void;
   onCancel: () => void;
@@ -64,13 +72,10 @@ export function SourceSyncConfirmModal({
 
   return (
     <Dialog open={true} onClose={onCancel} maxWidth="sm" fullWidth>
-      <DialogTitle>{t('sourceSyncConfirmTitle')}</DialogTitle>
+      <DialogTitle>
+        {itemName ? `${itemName} — ${t('sourceSyncConfirmTitle')}` : t('sourceSyncConfirmTitle')}
+      </DialogTitle>
       <DialogContent>
-        {itemName && (
-          <Typography variant="subtitle2" sx={{ mb: 1 }}>
-            {itemName}
-          </Typography>
-        )}
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
           {t('sourceSyncConfirmHint')}
         </Typography>

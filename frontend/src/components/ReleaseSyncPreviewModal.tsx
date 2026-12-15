@@ -24,11 +24,14 @@ import { formatSize } from '../utils/format';
 export function ReleaseSyncPreviewModal({
   preview,
   previewId,
+  itemName,
   onConfirm,
   onCancel,
 }: {
   preview: ReleaseSyncPreview;
   previewId: string;
+  /** T2: repository attribution for the dialog title (DbItemNamer shape, `owner/repo (branch)`). */
+  itemName?: string;
   onConfirm: (previewId: string) => void;
   onCancel: () => void;
 }) {
@@ -39,7 +42,9 @@ export function ReleaseSyncPreviewModal({
 
   return (
     <Dialog open={true} onClose={onCancel} maxWidth="sm" fullWidth>
-      <DialogTitle>{t('releaseSyncPreviewTitle')}</DialogTitle>
+      <DialogTitle>
+        {itemName ? `${itemName} — ${t('releaseSyncPreviewTitle')}` : t('releaseSyncPreviewTitle')}
+      </DialogTitle>
       <DialogContent>
         <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
           {t('releaseSyncPreviewHint')}

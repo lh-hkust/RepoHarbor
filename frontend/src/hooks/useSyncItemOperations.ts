@@ -36,6 +36,30 @@ export interface HandleSyncOptions {
   autoExecute?: boolean;
 }
 
+/**
+ * T2: the single source-confirm modal slot. The ref mirror exists because
+ * handleSync's dependency array intentionally omits the slot state — SSE
+ * completion closures capture render-time values, so the single-slot
+ * concurrency guards must read the ref, which the guarded writers below
+ * keep in sync with the state.
+ */
+interface SourceConfirmSlot {
+  itemId: string;
+  previewId: string;
+  changes: PreviewChange[];
+  /** U4a: preview-detected exceptions parked with the preview so the confirm dialog can render them. */
+  exceptions?: SyncException[];
+  /** U4a: weak attribution fallback (source path/branch) when no view-level lookup resolves the item. */
+  itemName?: string;
+}
+
+/** T2: the single release-preview modal slot, ref-mirrored for the guards. */
+interface ReleasePreviewSlot {
+  preview: ReleaseSyncPreview;
+  previewId: string;
+  itemId: string;
+}
+
 interface UseSyncItemOperationsParams {
   refreshFn: () => Promise<void>;
   onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error'; action?: { label: string; route?: string } }) => void;
@@ -131,18 +155,27 @@ export function useSyncItemOperations({
    * the detected changes wait here for the user to execute or cancel instead
    * of being applied automatically.
    */
-  const [sourceConfirm, setSourceConfirm] = useState<{
-    itemId: string;
-    previewId: string;
-    changes: PreviewChange[];
-    /** U4a: preview-detected exceptions parked with the preview so the confirm dialog can render them. */
-    exceptions?: SyncException[];
-    /** U4a: attribution label (source path/branch) shown in the confirm dialog. */
-    itemName?: string;
-  } | null>(null);
+  const [sourceConfirm, setSourceConfirm] = useState<SourceConfirmSlot | null>(null);
   const [deleteItemId, setDeleteItemId] = useState<string | null>(null);
   const [editSyncItem, setEditSyncItem] = useState<SyncItem | null>(null);
   const [operationProgress, setOperationProgress] = useState<OperationProgressData | null>(null);
+
+  // T2 (single-slot guard): ref mirrors of the two preview-modal slots. All
+  // set/clear of sourceConfirm and the releasePreview triple route through
+  // the guarded writers below, which update the ref synchronously next to
+  // the state so closures created in earlier renders observe occupancy.
+  const sourceConfirmRef = useRef<SourceConfirmSlot | null>(null);
+  const releasePreviewRef = useRef<ReleasePreviewSlot | null>(null);
+  const setSourceConfirmGuarded = useCallback((next: SourceConfirmSlot | null) => {
+    sourceConfirmRef.current = next;
+    setSourceConfirm(next);
+  }, []);
+  const setReleasePreviewSlot = useCallback((slot: ReleasePreviewSlot | null) => {
+    releasePreviewRef.current = slot;
+    setReleasePreview(slot ? slot.preview : null);
+    setReleasePreviewId(slot ? slot.previewId : null);
+    setReleasePreviewItemId(slot ? slot.itemId : null);
+  }, []);
 
   useEffect(() => {
     if (!showMoveMenu) return;
@@ -247,6 +280,17 @@ export function useSyncItemOperations({
       }
     };
 
+    // T2 (entry guard): a pending preview modal owns the manual flow — a new
+    // single-row sync while either slot is occupied is rejected up front
+    // (no API call, no phase, no optimistic state) with the honest
+    // "already pending" toast. autoExecute batch flows never touch the
+    // slots and stay exempt (FB-29 routes them around the modal).
+    if (!options?.autoExecute && (sourceConfirmRef.current || releasePreviewRef.current)) {
+      onToast({ message: t('previewAlreadyPendingToast'), type: 'info' });
+      settle({ ok: false, error: t('previewAlreadyPendingToast') });
+      return;
+    }
+
     try {
       if (item.item_type === 'release') {
         onToast({ message: t('previewStarted'), type: 'info' });
@@ -270,10 +314,21 @@ export function useSyncItemOperations({
           if (preview && event.preview_id) {
             if (options?.autoExecute) {
               await executeReleasePreview(event.preview_id);
+            } else if (releasePreviewRef.current && releasePreviewRef.current.itemId !== item.id) {
+              // T2 (handover guard): this preview finished while another
+              // item's preview already owns the release modal slot. The
+              // first one keeps the slot; this flow settles as an honest
+              // failure — the row is no longer busy (the preview did
+              // finish) and the rejected preview_id stays in the backend
+              // cache for a manual re-trigger once the visible dialog is
+              // resolved. No queue, no overwrite.
+              clearSyncPhase(item.id);
+              updateSyncItemState(item.id, 'idle');
+              onToast({ message: t('previewAlreadyPendingToast'), type: 'info' });
+              settle({ ok: false, error: t('previewAlreadyPendingToast') });
+              return;
             } else {
-              setReleasePreview(preview);
-              setReleasePreviewId(event.preview_id);
-              setReleasePreviewItemId(item.id);
+              setReleasePreviewSlot({ preview, previewId: event.preview_id, itemId: item.id });
               settle({ ok: true, deferred: true });
             }
           } else {
@@ -312,13 +367,23 @@ export function useSyncItemOperations({
           if (exceptions && Array.isArray(exceptions) && exceptions.length > 0) {
             const exceptionDetails = exceptions.map(ex => getExceptionMessage(ex)).join('; ');
             if (!options?.autoExecute && event.preview_id) {
+              if (sourceConfirmRef.current && sourceConfirmRef.current.itemId !== item.id) {
+                // T2 (handover guard): another item's confirm dialog already
+                // owns the slot — settle as an honest failure instead of
+                // silently dropping the first preview's data.
+                clearSyncPhase(item.id);
+                updateSyncItemState(item.id, 'idle');
+                onToast({ message: t('previewAlreadyPendingToast'), type: 'info' });
+                settle({ ok: false, error: t('previewAlreadyPendingToast') });
+                return;
+              }
               // U4a: single-row manual syncs hand exceptions to the same
               // IN-08 confirm dialog as a normal preview — the user decides
               // whether the flagged changes are applied instead of losing
               // the preview (and its preview_id) behind an anonymous toast.
               clearSyncPhase(item.id);
               updateSyncItemState(item.id, 'idle');
-              setSourceConfirm({
+              setSourceConfirmGuarded({
                 itemId: item.id,
                 previewId: event.preview_id,
                 changes: preview?.changes ?? [],
@@ -343,13 +408,23 @@ export function useSyncItemOperations({
             try {
               if (options?.autoExecute) {
                 await executeSourcePreview(event.preview_id);
+              } else if (sourceConfirmRef.current && sourceConfirmRef.current.itemId !== item.id) {
+                // T2 (handover guard): same-slot rule as the release branch
+                // above — the first preview keeps the slot, this flow settles
+                // as an honest failure with the preview left in the backend
+                // cache for a retry.
+                clearSyncPhase(item.id);
+                updateSyncItemState(item.id, 'idle');
+                onToast({ message: t('previewAlreadyPendingToast'), type: 'info' });
+                settle({ ok: false, error: t('previewAlreadyPendingToast') });
+                return;
               } else {
                 // IN-08: hand the preview over to the user — same two-phase
                 // contract as release sync. The preview task is finished, so
                 // drop the busy state while waiting for the decision.
                 clearSyncPhase(item.id);
                 updateSyncItemState(item.id, 'idle');
-                setSourceConfirm({
+                setSourceConfirmGuarded({
                   itemId: item.id,
                   previewId: event.preview_id,
                   changes: preview?.changes ?? [],
@@ -388,7 +463,7 @@ export function useSyncItemOperations({
       }
       await refreshAll();
     }
-  }, [refreshFn, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, subscribeToTaskEvents, setActiveTask, setSyncPhase, clearSyncPhase]);
+  }, [refreshFn, updateSyncItemState, onToast, t, getExceptionMessage, registerActiveTask, subscribeToTaskEvents, setActiveTask, setSyncPhase, clearSyncPhase, setSourceConfirmGuarded, setReleasePreviewSlot]);
 
   const handleTogglePause = useCallback(async (item: SyncItem) => {
     const next = !item.paused;
@@ -610,9 +685,7 @@ export function useSyncItemOperations({
 
   const handleReleasePreviewConfirm = useCallback(async (previewId: string) => {
     const itemId = releasePreviewItemId;
-    setReleasePreview(null);
-    setReleasePreviewId(null);
-    setReleasePreviewItemId(null);
+    setReleasePreviewSlot(null);
     if (!itemId) return;
     try {
       // T1 (1.3A): the confirmed execution re-busies the row with the
@@ -646,24 +719,22 @@ export function useSyncItemOperations({
       onToast(toastError(t, e, 'syncFailed'));
       await refreshFn();
     }
-  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase]);
+  }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase, setReleasePreviewSlot]);
 
   const handleReleasePreviewCancel = useCallback(() => {
     const itemId = releasePreviewItemId;
-    setReleasePreview(null);
-    setReleasePreviewId(null);
-    setReleasePreviewItemId(null);
+    setReleasePreviewSlot(null);
     // T1 (1.3A exception path): the modal decision ends this flow — the
     // phase dies here even when the deferred settle already cleared it.
     if (itemId) clearSyncPhase(itemId);
     refreshFn();
-  }, [releasePreviewItemId, refreshFn, clearSyncPhase]);
+  }, [releasePreviewItemId, refreshFn, clearSyncPhase, setReleasePreviewSlot]);
 
   /** IN-08: user confirmed the source preview — execute it now. */
   const handleSourceConfirmExecute = useCallback(async () => {
     if (!sourceConfirm) return;
     const { itemId, previewId, exceptions } = sourceConfirm;
-    setSourceConfirm(null);
+    setSourceConfirmGuarded(null);
     updateSyncItemState(itemId, 'syncing');
     try {
       setSyncPhase(itemId, 'execute');
@@ -687,14 +758,14 @@ export function useSyncItemOperations({
       onToast(toastError(t, e, 'syncFailed'));
       await refreshFn();
     }
-  }, [sourceConfirm, updateSyncItemState, onToast, t, refreshFn, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase]);
+  }, [sourceConfirm, updateSyncItemState, onToast, t, refreshFn, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase, setSourceConfirmGuarded]);
 
   /** IN-08: user cancelled — nothing is applied, say so honestly. */
   const handleSourceConfirmCancel = useCallback(() => {
-    setSourceConfirm(null);
+    setSourceConfirmGuarded(null);
     onToast({ message: t('sourceSyncCancelledToast'), type: 'info' });
     refreshFn();
-  }, [onToast, t, refreshFn]);
+  }, [onToast, t, refreshFn, setSourceConfirmGuarded]);
 
   const clearEditSyncItem = useCallback(() => {
     setEditSyncItem(null);

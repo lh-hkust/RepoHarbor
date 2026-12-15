@@ -45,6 +45,21 @@ export function getSyncItemBranchDisplayValue(item: SyncItem): string {
 }
 
 /**
+ * T2: the DbItemNamer-aligned display name for preview-dialog titles and
+ * other attribution surfaces: source items with a branch render as
+ * `owner/repo (branch)`, everything else as `owner/repo`, falling back to
+ * the branch and finally the item id. The branch is trimmed before it
+ * joins the name, so the title matches the backend sync_completed event's
+ * item_name (event_bridge DbItemNamer) character for character.
+ */
+export function formatSyncItemName(item: SyncItem, lookup: SyncItemLookup): string {
+  const repo = lookup.getRepoFullName(item.repo_id);
+  const branch = getSyncItemBranchDisplayValue(item).trim();
+  if (repo && branch) return `${repo} (${branch})`;
+  return repo || branch || item.id;
+}
+
+/**
  * Case-insensitive search over every field the user can see on a sync item
  * row: repository full name (owner/repo), dock name, branch (display value),
  * source path and item type (normalized to the source/release vocabulary).

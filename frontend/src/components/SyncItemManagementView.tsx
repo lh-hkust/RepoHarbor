@@ -24,7 +24,7 @@ import { PageContainer } from './shared/PageContainer';
 import { SIZE_RANGES } from '../utils/format';
 import {
   createSyncItemLookup,
-  getSyncItemBranchDisplayValue,
+  formatSyncItemName,
   sortSyncItems,
   syncItemMatchesSearch,
   type SyncItemSortBy,
@@ -187,11 +187,18 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
   );
 
   const getSyncItemName = useCallback((item: SyncItem) => {
-    const repoName = itemLookup.getRepoFullName(item.repo_id);
-    const branch = getSyncItemBranchDisplayValue(item);
-    if (repoName && branch) return `${repoName} (${branch})`;
-    return repoName || branch || item.id;
+    return formatSyncItemName(item, itemLookup);
   }, [itemLookup]);
+
+  /**
+   * T2: resolves a sync item's DbItemNamer-shaped name for the preview
+   * dialogs' titles. Items missing from the collection leave the fallback
+   * to the caller (the hook's weak name).
+   */
+  const resolveSyncItemName = useCallback((itemId: string) => {
+    const item = allSyncItems.find(i => i.id === itemId);
+    return item ? formatSyncItemName(item, itemLookup) : undefined;
+  }, [allSyncItems, itemLookup]);
 
   // US-14: pause/resume are reversible — no confirmation dialog.
   const handleBatchPause = useCallback(() => {
@@ -586,6 +593,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
         <ReleaseSyncPreviewModal
           preview={ops.releasePreview}
           previewId={ops.releasePreviewId}
+          itemName={ops.releasePreviewItemId ? resolveSyncItemName(ops.releasePreviewItemId) : undefined}
           onConfirm={ops.handleReleasePreviewConfirm}
           onCancel={ops.handleReleasePreviewCancel}
         />
@@ -595,7 +603,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
         <SourceSyncConfirmModal
           changes={ops.sourceConfirm.changes}
           exceptions={ops.sourceConfirm.exceptions}
-          itemName={ops.sourceConfirm.itemName}
+          itemName={resolveSyncItemName(ops.sourceConfirm.itemId) ?? ops.sourceConfirm.itemName}
           onConfirm={ops.handleSourceConfirmExecute}
           onCancel={ops.handleSourceConfirmCancel}
         />
