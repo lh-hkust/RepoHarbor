@@ -149,21 +149,6 @@ impl DockRepository for DockRepo {
         Ok(())
     }
 
-    async fn update_path_size(
-        &self,
-        id: &str,
-        path_size: i64,
-        path_files_count: i64,
-    ) -> Result<(), DbError> {
-        dock::Entity::update_many()
-            .col_expr(dock::Column::PathSize, Expr::value(path_size))
-            .col_expr(dock::Column::PathFilesCount, Expr::value(path_files_count))
-            .filter(dock::Column::Id.eq(id))
-            .exec(&self.db)
-            .await?;
-        Ok(())
-    }
-
     async fn update_migration_state(&self, id: &str, state: &str) -> Result<(), DbError> {
         dock::Entity::update_many()
             .col_expr(dock::Column::MigrationState, Expr::value(state))

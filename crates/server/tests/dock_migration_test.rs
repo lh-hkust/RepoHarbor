@@ -123,6 +123,115 @@ async fn test_root_path_change_move_files_false_resets_state() {
 }
 
 #[tokio::test]
+async fn test_root_path_change_does_not_write_dock_path_size() {
+    let state = common::setup_test_state().await;
+    let old_root = tempfile::tempdir().unwrap();
+    let old_root_path = old_root.path().to_str().unwrap().to_string();
+    let new_root = tempfile::tempdir().unwrap();
+    let new_root_path = new_root.path().to_str().unwrap().to_string();
+    let dock = state
+        .dock_repo
+        .create(
+            "test-dock",
+            &old_root_path,
+            "{owner}/{repo}/{type}/{branch}",
+        )
+        .await
+        .unwrap();
+    let repo = state
+        .git_repo
+        .create("https://github.com/test/test.git", &[])
+        .await
+        .unwrap();
+    state
+        .git_repo
+        .add_to_dock(&dock.id, &repo.id)
+        .await
+        .unwrap();
+    let item = state
+        .sync_item_repo
+        .create(NewSyncItem {
+            repo_id: repo.id.clone(),
+            dock_id: dock.id.clone(),
+            item_type: "branch".to_string(),
+            branch: "main".to_string(),
+            source_path: "".to_string(),
+            mirror: false,
+            proxy: None,
+            exclude_patterns: vec![],
+            release_filter: None,
+            local_path_override: None,
+            sync_frequency: None,
+            dirty: false,
+            dirty_old_path: None,
+            sync_timeout_seconds: None,
+        })
+        .await
+        .unwrap();
+    // Storage statistics read the disk-scan snapshot, so a dock root change
+    // must leave the dock's own size columns alone. Give the dock a non-zero
+    // summed item size so a regression that writes them again would store a
+    // visible value instead of Some(0).
+    state
+        .sync_item_repo
+        .update_storage_size(&item.id, 4096)
+        .await
+        .unwrap();
+
+    // Subscribe before the request: the completion event is the first
+    // signal that follows every write the background task performs.
+    let mut events = state.event_broadcaster.subscribe();
+
+    let app = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("PATCH")
+        .uri(format!("/api/docks/{}", dock.id))
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"root_path": new_root_path, "move_files": false}).to_string(),
+        ))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::ACCEPTED);
+
+    let completed = tokio::time::timeout(std::time::Duration::from_secs(10), async {
+        loop {
+            match events.recv().await {
+                Ok(event)
+                    if event.event_type == "operation_completed"
+                        && event.data["dock_id"].as_str() == Some(dock.id.as_str()) =>
+                {
+                    break;
+                }
+                Ok(_) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(tokio::sync::broadcast::error::RecvError::Closed) => {
+                    panic!("event channel closed before the migration completed")
+                }
+            }
+        }
+    })
+    .await;
+    assert!(
+        completed.is_ok(),
+        "the dock migration task did not broadcast its completion"
+    );
+
+    // The migration itself was committed...
+    let dock_after = state.dock_repo.get(&dock.id).await.unwrap().unwrap();
+    assert_eq!(dock_after.root_path, new_root_path);
+    // ...but it must not rewrite the dock's size columns.
+    assert_eq!(
+        dock_after.path_size, None,
+        "a dock root change must not write dock path_size"
+    );
+    assert_eq!(
+        dock_after.path_files_count, None,
+        "a dock root change must not write dock path_files_count"
+    );
+}
+
+#[tokio::test]
 async fn test_duplicate_root_path_allowed() {
     let state = common::setup_test_state().await;
     let dir1 = tempfile::tempdir().unwrap();

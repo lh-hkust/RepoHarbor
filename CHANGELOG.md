@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `scripts/check.sh` rejects invalid invocations — more than one argument, `--frontend-only` combined with `--rust-only`, or an unknown argument — by printing the usage to stderr and exiting 2 (previously extra arguments were silently ignored); the step order, commands and output format are unchanged. A new `.gitattributes` keeps every `*.sh` script LF-ended in any clone, whatever the Windows line-ending settings are
+
+### Removed
+
+- Dock edits no longer write the dock's `path_size`/`path_files_count` columns after a root path change: storage statistics read the disk-scan snapshot since v1.2.0, so the write had no reader left. The unused `DockRepository::update_path_size` method is removed with it; the columns themselves stay in the schema
 - Storage statistics copy closeout (storage dashboard redesign review): in Chinese, the four strings that still called the ranking "repository ranking" — the hint under the platform chips, the second step of the storage feature tour, the ranking's load error and its empty-state hint — now use the same word as the card title ("Top Repositories"); the English copy is unchanged, and 17 copy keys that no code referenced any more were removed from both languages: 14 storage / disk-usage keys (the old platform tab, the key-stat and disk-usage card labels, the old top-repositories list controls, the old platform-chart hint and two trend-panel labels, such as `storageTabPlatform` and `diskUsageTitle`) plus the `sourceCount`, `releaseCount` and `scannedAt` labels
 
 - Storage trend panel: the "No snapshot for N day(s) in this range" note is now shown once, below the row that holds both trend charts, instead of being repeated under each chart (both charts share the same snapshot gaps)

@@ -493,7 +493,6 @@ pub async fn update_dock(
 
     let migration_state = state.clone();
     let patch_for_task = patch.clone();
-    let root_path_changed_for_task = root_path_changed;
 
     let migration_broadcaster = migration_state.event_broadcaster.clone();
     crate::event_broadcaster::spawn_with_panic_recovery(
@@ -776,22 +775,6 @@ pub async fn update_dock(
                     {
                         tracing::warn!(dock_id = %dock_id_for_task, task_id = %task_id_for_task, item_id = %item_id, error = %e, "docks: failed to update item state");
                     }
-                }
-            }
-
-            if root_path_changed_for_task {
-                let sizes = migration_state
-                    .sync_item_repo
-                    .get_dock_sizes()
-                    .await
-                    .unwrap_or_default();
-                let total_size = *sizes.get(&dock_id_for_task).unwrap_or(&0);
-                if let Err(e) = migration_state
-                    .dock_repo
-                    .update_path_size(&dock_id_for_task, total_size, 0)
-                    .await
-                {
-                    tracing::warn!(dock_id = %dock_id_for_task, task_id = %task_id_for_task, error = %e, "docks: failed to update path_size");
                 }
             }
 

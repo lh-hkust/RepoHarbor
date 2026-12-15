@@ -31,12 +31,27 @@ Run all repository checks in a fixed order, stopping at the first failure.
   -h, --help        print this help and exit
 
 Exit codes: 0 when all checks pass; the failing step's exit code (or 1)
-on failure; 2 for an unknown argument.
+on failure; 2 for a usage error (an unknown argument, more than one
+argument, or --frontend-only combined with --rust-only).
 
 On Windows, cargo parallelism defaults to 4 when CARGO_BUILD_JOBS is unset.
 The script does not modify build artifacts.
 EOF
 }
+
+# usage_error <message>
+# Reports a usage error on stderr and exits with 2.
+usage_error() {
+    echo "Error: $1" >&2
+    usage >&2
+    exit 2
+}
+
+# At most one mode argument is accepted. --frontend-only and --rust-only
+# are mutually exclusive modes, so passing both is rejected here as well.
+if [ "$#" -gt 1 ]; then
+    usage_error "expected at most one argument, got $#: $*"
+fi
 
 case "${1:-}" in
     "")
@@ -53,8 +68,7 @@ case "${1:-}" in
         exit 0
         ;;
     *)
-        usage >&2
-        exit 2
+        usage_error "unknown argument: $1"
         ;;
 esac
 
@@ -100,6 +114,7 @@ for step in "${steps[@]}"; do
             ;;
         deps)
             if [ -d "frontend/node_modules" ]; then
+                # Count the skipped step so the final line stays "N/N".
                 current=$((current + 1))
                 echo "==> [$current/$N] deps: npm ci (frontend/node_modules exists, skipping)"
                 echo "    ok (skipped)"
@@ -121,6 +136,10 @@ for step in "${steps[@]}"; do
             ;;
         cargo-test)
             run_step "cargo-test" "." cargo test --workspace
+            ;;
+        *)
+            echo "Error: unknown step '$step'" >&2
+            exit 2
             ;;
     esac
 done

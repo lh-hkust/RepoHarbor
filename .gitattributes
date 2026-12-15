@@ -1,0 +1,2 @@
+# Keep shell scripts LF-ended in every clone, whatever the Windows line-ending settings are.
+*.sh text eol=lf

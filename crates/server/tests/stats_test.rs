@@ -5,6 +5,7 @@ use axum::http::{Request, StatusCode};
 use repoharbor_core::models::*;
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
+use sea_orm::ConnectionTrait;
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -1251,10 +1252,15 @@ async fn test_storage_stats_dock_path_size_taken_from_snapshot() {
         .await
         .unwrap();
 
-    // A stale value in `docks.path_size` that must not be read anymore.
+    // A stale value in `docks.path_size` that must not be read anymore,
+    // written straight to the table because no repository method writes
+    // this column anymore.
     state
-        .dock_repo
-        .update_path_size(&dock.id, 111, 2)
+        .db
+        .execute_unprepared(&format!(
+            "UPDATE docks SET path_size = 111, path_files_count = 2 WHERE id = '{}'",
+            dock.id
+        ))
         .await
         .unwrap();
 
