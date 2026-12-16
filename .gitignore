@@ -106,3 +106,4 @@ openspec/changes/**/.comet/
 /.comet/*
 !/.comet/config.yaml
 # <<< Comet managed project state <<<
+/.cac/

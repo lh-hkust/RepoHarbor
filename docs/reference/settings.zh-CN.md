@@ -30,7 +30,7 @@
 
 ### 规划中：特性标志
 
-以下特性标志字段为运行时功能开关系统规划内容（详见 [VOC 分析](../internal/analysis/2026-09-30-modular-features-voc-analysis.md)）：
+以下特性标志字段为运行时功能开关系统规划内容（详见 [产品决策摘要](../analysis/product-decisions-summary.md)）：
 
 | 设置项 | 默认值 | 说明 |
 |---------|---------|-------------|

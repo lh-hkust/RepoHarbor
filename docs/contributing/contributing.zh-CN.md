@@ -431,7 +431,7 @@ RepoHarbor 已有 15 个 Trait 用于 DI（详见[架构](../explanation/archite
 - 提供预设（极简 / 标准 / 完整 / 静默）降低认知负担
 - 每个开关必须有一句话影响说明和可展开详情
 
-完整的 VOC 分析详见[功能可选化分析报告](../internal/analysis/2026-09-30-modular-features-voc-analysis.md)。
+功能开关的完整设计决策详见[产品决策摘要](../analysis/product-decisions-summary.md)。
 
 ---
 

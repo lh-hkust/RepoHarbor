@@ -364,7 +364,7 @@ When adding a Level 2 feature:
 - Provide presets (Minimal / Standard / Full / Silent) to reduce cognitive burden
 - Each toggle must have a one-line impact description and expandable details
 
-See the [full VOC analysis](../internal/analysis/2026-09-30-modular-features-voc-analysis.md) for the complete feature toggle design.
+See the [product decisions summary](../analysis/product-decisions-summary.md) for the complete feature toggle design.
 
 ---
 

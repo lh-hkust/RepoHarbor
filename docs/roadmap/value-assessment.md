@@ -12,4 +12,4 @@ Optimization items are scored across 5 dimensions (each rated 1-5):
 
 Composite score = Σ(dimension score × weight)
 
-For full scoring details, see the [internal assessment document](../internal/analysis/2026-08-26-value-assessment.md).
+For full scoring details, see the [product decisions summary](../analysis/product-decisions-summary.md#2-value-assessment-framework-d1d5).

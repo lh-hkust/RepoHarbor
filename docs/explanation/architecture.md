@@ -72,7 +72,7 @@ RepoHarbor uses **trait-based dependency injection** throughout the backend. All
 
 ### Planned: Feature Flag Architecture
 
-A runtime feature flag system is planned (see [VOC analysis](../internal/analysis/2026-09-30-modular-features-voc-analysis.md#11-深度分析架构调整方案)). The approach combines:
+A runtime feature flag system is planned (see [product decisions summary](../analysis/product-decisions-summary.md#74-architecture-adjustment-plan)). The approach combines:
 
 1. **Trait conditional registration** — `AppState::new()` checks feature flags and conditionally registers trait implementations (e.g., skip `SnapshotCollector` when storage stats disabled)
 2. **Module-level flags** — `Settings` struct gains `Option<bool>` fields for each Level 2 feature

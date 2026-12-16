@@ -53,7 +53,7 @@ Any new feature that would push Level 2+3 beyond 7MB **must** be Level 2 (runtim
 
 A harbor provides: berths (Dock), cargo handling (Sync), cargo inspection (Preview), tidal scheduling (Scheduler), harbor logs (SyncTask). A harbor does not provide: city government (user management), commercial districts (analytics dashboards — optional), lighthouses (browser extensions — separate product).
 
-See the [full VOC analysis](../internal/analysis/2026-09-30-modular-features-voc-analysis.md) for the detailed feature classification rationale.
+See the [product decisions summary](../analysis/product-decisions-summary.md) for the detailed feature classification rationale.
 
 ## Port Number: 8427
 

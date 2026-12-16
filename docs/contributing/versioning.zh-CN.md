@@ -174,13 +174,13 @@ for t in $(git tag --sort=-creatordate | head -5); do git grep -n "${t#v}" || tr
    后再继续。
 7. **先推 main。** `git push origin main`——tag 的目标提交必须先在远端
    可达，然后 tag 才能在远端存在。
-8. **再推 tag。** `git push origin vX.Y.Z`（CI 平台可达时触发 Build
-   Release Artifacts workflow——条件条款，见 §7）。
+8. **再推 tag。** `git push origin vX.Y.Z`（在 GitHub Actions 上触发 Build
+   Release Artifacts workflow——见 §7）。
 
 ## 7. 发布后验证
 
-两级：本地机械验证必做、无条件；CI 平台验证以平台确认可达为条件（本仓
-origin 托管于华为 CodeHub——GitHub 侧 workflow 是否实际运行未证实）。
+两级均必做、无条件：本地机械验证；CI 平台验证（平台已确认——CI 运行于
+GitHub Actions，origin→GitHub 由维护者同步通道维护）。
 
 **本地机械验证（必做、无条件——四项全过即构成发布完成判定）：**
 
@@ -194,10 +194,9 @@ origin 托管于华为 CodeHub——GitHub 侧 workflow 是否实际运行未证
    链接区两行已更新、无重复 `[Unreleased]` 链接行。
 4. `node scripts/release-bump.mjs --verify` 返回 PASS。
 
-**CI 平台验证（条件条款——仅在平台确认可达时执行）：** 该 tag 的 Build
-Release Artifacts workflow 全绿（test → build-windows / build-linux →
-release）且制品核对无误；红 → §8。平台未确认期间不阻塞发布完成判定，但发布
-记录须注明「CI 平台未确认，跳过制品级验证」。
+**CI 平台验证：** 该 tag 的 Build Release Artifacts workflow（GitHub
+Actions）全绿（test → build-windows / build-linux → release）且制品核对
+无误；红 → §8。
 
 **可选、人工的运行时冒烟：** `curl http://localhost:8427/api/health` 返回
 X.Y.Z。
@@ -212,6 +211,6 @@ X.Y.Z。
 | push `main` 被拒（non-fast-forward） | `git fetch origin` 后变基到新 `origin/main`，**重走 §5 发布前门禁**（禁 force-push），再继续后续步骤 |
 | tag 推送失败（网络/权限） | 重试 `git push origin vX.Y.Z` |
 | 远端同名 tag 已存在（竞态） | 停止；核对远端 tag 指向。**禁止 `git push --force` 覆盖 tag** |
-| tag 已推、CI 红、build 失败——GitHub Release 尚未创建（release job 依赖两个 build job）*（CI 条件条款）* | 安全删除 tag：`git push origin :refs/tags/vX.Y.Z` + `git tag -d vX.Y.Z`；修复 `main` 后重走完整协议。仅 CI 平台确认可达时适用 |
-| GitHub Release 已创建后发现缺陷 *（CI 条件条款）* | tag 与 Release 不删不改写（历史不可变）；在 `main` 修复并按协议发 X.Y.Z+1；可在 Release notes 附已知问题说明。仅 CI 平台确认可达时适用 |
+| tag 已推、CI 红、build 失败——GitHub Release 尚未创建（release job 依赖两个 build job） | 安全删除 tag：`git push origin :refs/tags/vX.Y.Z` + `git tag -d vX.Y.Z`；修复 `main` 后重走完整协议 |
+| GitHub Release 已创建后发现缺陷 | tag 与 Release 不删不改写（历史不可变）；在 `main` 修复并按协议发 X.Y.Z+1；可在 Release notes 附已知问题说明 |
 | 版本号写错且已打 tag | 不改写 tag；forward fix（下一版修正）并在波次报告记录失误 |

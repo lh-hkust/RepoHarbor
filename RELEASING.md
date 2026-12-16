@@ -111,8 +111,8 @@ All three crates must report X.Y.Z, and the last two outputs must be equal (the 
 Manual checklist:
 
 - [ ] Both CHANGELOGs: `[X.Y.Z]` section present, fresh empty `[Unreleased]` shell kept, link region updated, no duplicate `[Unreleased]` link lines
-- [ ] Check the GitHub Release page for all artifacts (Windows + Linux) *(CI platform verification — conditional; while the platform is unconfirmed, skip with a note, per versioning.md §7)*
-- [ ] Verify `SHA256SUMS.txt` is present and correct *(CI platform verification — conditional, as above)*
+- [ ] Check the GitHub Release page for all artifacts (Windows + Linux) *(CI platform verification on GitHub Actions, per versioning.md §7)*
+- [ ] Verify `SHA256SUMS.txt` is present and correct *(CI platform verification on GitHub Actions, per versioning.md §7)*
 - [ ] Download and test the installer on a clean Windows machine
 - [ ] Download and test the Linux archive on a clean Linux machine
 - [ ] Verify the health endpoint reports the correct version:

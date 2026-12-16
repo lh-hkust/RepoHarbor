@@ -12,4 +12,4 @@
 
 综合评分 = Σ(维度评分 × 权重)
 
-完整评分详情请参见[内部评估文档](../internal/analysis/2026-08-26-value-assessment.md)。
+完整评分详情请参见[产品决策摘要](../analysis/product-decisions-summary.md#2-value-assessment-framework-d1d5)。

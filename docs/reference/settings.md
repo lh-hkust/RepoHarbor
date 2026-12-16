@@ -30,7 +30,7 @@
 
 ### Planned: Feature Flags
 
-The following feature flag fields are planned for the runtime feature toggle system (see [VOC analysis](../internal/analysis/2026-09-30-modular-features-voc-analysis.md)):
+The following feature flag fields are planned for the runtime feature toggle system (see [product decisions summary](../analysis/product-decisions-summary.md)):
 
 | Setting | Default | Description |
 |---------|---------|-------------|

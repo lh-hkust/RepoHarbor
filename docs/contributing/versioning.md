@@ -205,14 +205,14 @@ The order is fixed; steps may not be reordered or skipped.
 7. **Push main first.** `git push origin main` — the tag's target commit must
    be reachable on the remote before the tag exists there.
 8. **Push the tag.** `git push origin vX.Y.Z` (triggers the Build Release
-   Artifacts workflow when the CI platform is reachable — conditional, §7).
+   Artifacts workflow on GitHub Actions — see §7).
 
 ## 7. Post-Release Verification
 
-Two levels: local mechanical verification is mandatory and unconditional; CI
-platform verification is conditional on the platform being confirmed reachable
-(the repository's origin is hosted on Huawei CodeHub — whether the GitHub-side
-workflow actually runs has not been confirmed).
+Two levels, both mandatory and unconditional: local mechanical verification, and
+CI platform verification (the CI platform is confirmed — CI runs on GitHub
+Actions; the origin→GitHub mirror is maintained by the maintainer's sync
+channel).
 
 **Local mechanical verification (mandatory — all four passing constitutes the
 release completion criterion):**
@@ -227,12 +227,9 @@ release completion criterion):**
    no duplicate `[Unreleased]` link line remains.
 4. `node scripts/release-bump.mjs --verify` returns PASS.
 
-**CI platform verification (conditional — only when the platform is confirmed
-reachable):** the tag's Build Release Artifacts workflow is green
-(test → build-windows / build-linux → release) and the artifacts check out;
-red → §8. Until the platform is confirmed, this does not block the release
-completion determination, but the release record must state
-"CI platform unconfirmed — artifact-level verification skipped".
+**CI platform verification:** the tag's Build Release Artifacts workflow
+(GitHub Actions) is green (test → build-windows / build-linux → release) and
+the artifacts check out; red → §8.
 
 **Optional, manual runtime smoke:** `curl http://localhost:8427/api/health`
 reports X.Y.Z.
@@ -247,6 +244,6 @@ reports X.Y.Z.
 | Push of `main` rejected (non-fast-forward) | `git fetch origin`, rebase onto the new `origin/main`, **redo the §5 pre-release gate** (no force-push), then continue |
 | Tag push failed (network/permission) | Retry `git push origin vX.Y.Z` |
 | Same-name tag already on the remote (race) | Stop; check where the remote tag points. **Never `git push --force` over a tag** |
-| Tag pushed, CI red, build failed — GitHub Release not yet created (the release job needs both build jobs) *(CI conditional)* | Safe tag removal: `git push origin :refs/tags/vX.Y.Z` + `git tag -d vX.Y.Z`; fix `main` and re-run the whole protocol. Applies only when the CI platform is confirmed reachable |
-| Defect found after the GitHub Release was created *(CI conditional)* | The tag and the Release stay untouched (history is immutable); fix on `main` and release X.Y.Z+1 per the protocol; a known-issues note may be appended to the Release notes. Applies only when the CI platform is confirmed reachable |
+| Tag pushed, CI red, build failed — GitHub Release not yet created (the release job needs both build jobs) | Safe tag removal: `git push origin :refs/tags/vX.Y.Z` + `git tag -d vX.Y.Z`; fix `main` and re-run the whole protocol |
+| Defect found after the GitHub Release was created | The tag and the Release stay untouched (history is immutable); fix on `main` and release X.Y.Z+1 per the protocol; a known-issues note may be appended to the Release notes |
 | Wrong version number, tag already created | Do not rewrite the tag; forward-fix (the next release corrects it) and record the mistake in the wave report |
