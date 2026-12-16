@@ -2,8 +2,8 @@
 
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
-    StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, RepoStorageSnapshotRepo,
+    SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
@@ -11,8 +11,8 @@ use repoharbor_core::models::NewSyncItem;
 use repoharbor_core::platform::{github::GitHubPlatform, gitlab::GitLabPlatform, PlatformRegistry};
 use repoharbor_core::repository::{
     ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-    PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
-    StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
+    PlatformTokenRepository, RepoStorageSnapshotRepository, SettingsRepository,
+    StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
 use repoharbor_server::autostart::{default_autostart_manager, AutostartManager};
@@ -130,6 +130,8 @@ fn build_state_from_conn(
         Arc::new(StorageSnapshotRepo::new(db.clone()));
     let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
         Arc::new(StorageStatsCacheRepo::new(db.clone()));
+    let repo_storage_snapshot_repo: Arc<dyn RepoStorageSnapshotRepository> =
+        Arc::new(RepoStorageSnapshotRepo::new(db.clone()));
 
     let cache_dir = keep_temp_dir(tempfile::tempdir().unwrap());
     let settings = Arc::new(RwLock::new(repoharbor_core::models::Settings::default()));
@@ -179,6 +181,7 @@ fn build_state_from_conn(
         settings_repo,
         storage_snapshot_repo,
         storage_stats_cache_repo,
+        repo_storage_snapshot_repo,
         preview_cache,
         settings,
         cache_dir: Arc::new(RwLock::new(cache_dir)),

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Per-repository daily storage snapshot: a new `repo_storage_snapshots` table records, for every UTC day on which RepoHarbor runs, one row per repository-and-dock combination holding the summed `storage_size` of the combination's sync items — the same figure the storage ranking shows — split into source and release parts; every round of the statistics cache task (the first one five seconds after startup, then every 30 minutes) and every disk snapshot (the "scan disk" button, the midnight collection) replaces the current day's rows, so each combination keeps exactly one up-to-date row, a combination whose sync items were all removed or moved away disappears from the day, and rows older than 90 days are deleted; a failed write is logged as a warning and the day keeps its previous rows. Nothing reads the table yet — it prepares the data for the per-repository growth ranking
+
+### Fixed
+
+- Daily disk snapshot: a day now gets its `storage_snapshots` rows even when RepoHarbor was not running at UTC midnight — thirty seconds after startup the snapshot task records the current day whenever the newest stored snapshot predates it, whereas before it did so only when the table was empty (an installation used only during working hours never gained a daily trend point); the midnight collection and the 24-hour cadence are unchanged
+
 ## [1.4.0] - 2026-12-16
 
 ### Changed

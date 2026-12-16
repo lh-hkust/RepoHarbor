@@ -1,5 +1,5 @@
 use crate::state::AppState;
-use repoharbor_core::models::{StorageSnapshot, StorageStatsCache};
+use repoharbor_core::models::{RepoStorageSnapshot, StorageSnapshot, StorageStatsCache};
 use repoharbor_core::paths;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -149,6 +149,8 @@ pub async fn collect_snapshot(state: &AppState) {
         tracing::error!(error = %e, "snapshot: failed to upsert global snapshot");
     }
 
+    collect_repo_snapshot(state).await;
+
     let cutoff_date = (chrono::Utc::now().date_naive() - chrono::Duration::days(90))
         .format("%Y-%m-%d")
         .to_string();
@@ -171,6 +173,79 @@ pub async fn collect_snapshot(state: &AppState) {
         .broadcast_sync_completed("", "snapshot", "snapshot", duration_secs);
 }
 
+/// Records one row per repository-and-dock combination for the current UTC
+/// day in `repo_storage_snapshots`. Reads the database only: every size is
+/// the summed `storage_size` of the combination's sync items, the same
+/// figure the storage ranking reports, so the two never disagree.
+pub async fn collect_repo_snapshot(state: &AppState) {
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
+    let now_str = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+    let breakdown = match state
+        .sync_item_repo
+        .get_storage_breakdown_by_dock_repo(None)
+        .await
+    {
+        Ok(breakdown) => breakdown,
+        Err(e) => {
+            tracing::warn!(
+                error = %e,
+                snapshot_date = %today,
+                "snapshot: failed to load per-repository sizes"
+            );
+            return;
+        }
+    };
+
+    let rows: Vec<RepoStorageSnapshot> = breakdown
+        .into_iter()
+        .map(|item| RepoStorageSnapshot {
+            id: 0,
+            snapshot_date: today.clone(),
+            repo_id: item.repo_id,
+            dock_id: item.dock_id,
+            storage_size: item.total_size,
+            source_size: item.source_size,
+            release_size: item.release_size,
+            created_at: now_str.clone(),
+        })
+        .collect();
+    let row_count = rows.len();
+
+    // Replacing the whole day keeps one row per combination and drops the
+    // combinations whose sync items were all removed or moved. A failed
+    // write rolls back, so the day keeps the rows of the previous round.
+    if let Err(e) = state
+        .repo_storage_snapshot_repo
+        .replace_date(&today, rows)
+        .await
+    {
+        tracing::warn!(
+            error = %e,
+            snapshot_date = %today,
+            row_count = row_count,
+            "snapshot: failed to write per-repository snapshot"
+        );
+    }
+
+    let cutoff_date = (chrono::Utc::now().date_naive() - chrono::Duration::days(90))
+        .format("%Y-%m-%d")
+        .to_string();
+    if let Err(e) = state
+        .repo_storage_snapshot_repo
+        .delete_before_date(&cutoff_date)
+        .await
+    {
+        tracing::warn!(
+            error = %e,
+            "snapshot: failed to cleanup old per-repository snapshots"
+        );
+    }
+}
+
 async fn try_collect_snapshot(state: &AppState) {
     let acquired = state
         .snapshot_in_progress
@@ -183,38 +258,65 @@ async fn try_collect_snapshot(state: &AppState) {
     collect_snapshot(state).await;
 }
 
+/// Decides whether the snapshot task should collect right after startup:
+/// `true` when no snapshot exists yet (`latest_date` is `None`) or when the
+/// newest one predates `today`, so a day on which the application was not
+/// running at midnight still gets its snapshot. Both dates are `YYYY-MM-DD`
+/// strings, which compare like the dates they encode.
+pub fn should_collect_at_startup(latest_date: Option<&str>, today: &str) -> bool {
+    latest_date.is_none_or(|latest| latest < today)
+}
+
+/// Startup check of the snapshot task: collects a disk snapshot when the
+/// newest stored one predates today (UTC) and leaves the daily schedule to
+/// the caller. The newest date is read from the global rows because every
+/// collection writes its global row last, so that date tells whether a
+/// collection completed that day. An unreadable newest date counts as "no
+/// snapshot": the most a failed read costs is one redundant collection.
+pub async fn collect_snapshot_at_startup(state: &AppState) {
+    let latest_date = match state.storage_snapshot_repo.latest_snapshot(None).await {
+        Ok(latest) => latest.map(|snapshot| snapshot.snapshot_date),
+        Err(e) => {
+            tracing::warn!(error = %e, "snapshot: failed to read the latest snapshot date");
+            None
+        }
+    };
+    let today = chrono::Utc::now()
+        .date_naive()
+        .format("%Y-%m-%d")
+        .to_string();
+    if should_collect_at_startup(latest_date.as_deref(), &today) {
+        try_collect_snapshot(state).await;
+    }
+}
+
 pub async fn spawn_snapshot_task(
     state: Arc<AppState>,
     shutdown_flag: Arc<std::sync::atomic::AtomicBool>,
     is_paused: Arc<std::sync::atomic::AtomicBool>,
 ) {
-    let has_snapshot = state
-        .storage_snapshot_repo
-        .has_any_snapshot()
-        .await
-        .unwrap_or(false);
-
-    if !has_snapshot {
-        tokio::select! {
-            _ = tokio::time::sleep(Duration::from_secs(30)) => {}
-            _ = wait_for_shutdown_or_pause(&shutdown_flag, &is_paused) => { return; }
-        }
-        try_collect_snapshot(&state).await;
-    } else {
-        let now = chrono::Utc::now();
-        let next_date = now.date_naive().succ_opt().unwrap_or(now.date_naive());
-        let next_midnight = next_date
-            .and_hms_opt(0, 0, 0)
-            .expect("midnight (00:00:00) is always a valid time")
-            .and_utc();
-        let duration_until_midnight = next_midnight - now;
-
-        tokio::select! {
-            _ = tokio::time::sleep(duration_until_midnight.to_std().unwrap_or(Duration::from_secs(86400))) => {}
-            _ = wait_for_shutdown_or_pause(&shutdown_flag, &is_paused) => { return; }
-        }
-        try_collect_snapshot(&state).await;
+    // An application that is not running at midnight would never record the
+    // current day, so the first collection happens shortly after startup
+    // whenever the newest snapshot predates today.
+    tokio::select! {
+        _ = tokio::time::sleep(Duration::from_secs(30)) => {}
+        _ = wait_for_shutdown_or_pause(&shutdown_flag, &is_paused) => { return; }
     }
+    collect_snapshot_at_startup(&state).await;
+
+    let now = chrono::Utc::now();
+    let next_date = now.date_naive().succ_opt().unwrap_or(now.date_naive());
+    let next_midnight = next_date
+        .and_hms_opt(0, 0, 0)
+        .expect("midnight (00:00:00) is always a valid time")
+        .and_utc();
+    let duration_until_midnight = next_midnight - now;
+
+    tokio::select! {
+        _ = tokio::time::sleep(duration_until_midnight.to_std().unwrap_or(Duration::from_secs(86400))) => {}
+        _ = wait_for_shutdown_or_pause(&shutdown_flag, &is_paused) => { return; }
+    }
+    try_collect_snapshot(&state).await;
 
     let mut interval = tokio::time::interval(Duration::from_secs(86400));
     interval.tick().await;
@@ -415,6 +517,14 @@ pub async fn collect_stats_cache(state: &AppState) {
         tracing::warn!(error = %e, "stats_cache: failed to cleanup old cache rows");
     }
 
+    // A manual disk scan is writing the day's rows at this moment; a second
+    // writer would only make one of the two transactions fail.
+    if state.snapshot_in_progress.load(Ordering::SeqCst) {
+        tracing::debug!("stats_cache: skipped per-repository snapshot, a disk scan is in progress");
+    } else {
+        collect_repo_snapshot(state).await;
+    }
+
     tracing::debug!("stats_cache: collected and cached storage stats");
 }
 
@@ -448,5 +558,36 @@ pub async fn spawn_stats_cache_task(
                 return;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::should_collect_at_startup;
+
+    #[test]
+    fn startup_collects_when_no_snapshot_exists() {
+        assert!(should_collect_at_startup(None, "2026-12-16"));
+    }
+
+    #[test]
+    fn startup_collects_when_the_newest_snapshot_predates_today() {
+        assert!(should_collect_at_startup(Some("2026-12-15"), "2026-12-16"));
+        assert!(
+            should_collect_at_startup(Some("2025-12-31"), "2026-01-01"),
+            "dates order across a year boundary"
+        );
+    }
+
+    #[test]
+    fn startup_skips_when_today_is_already_recorded() {
+        assert!(!should_collect_at_startup(Some("2026-12-16"), "2026-12-16"));
+    }
+
+    #[test]
+    fn startup_skips_when_the_newest_snapshot_is_dated_in_the_future() {
+        // A clock set back can leave a row newer than today; collecting
+        // again would not add a day.
+        assert!(!should_collect_at_startup(Some("2026-12-17"), "2026-12-16"));
     }
 }

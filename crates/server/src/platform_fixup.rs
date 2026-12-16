@@ -36,8 +36,9 @@ mod tests {
     use repoharbor_core::db::entity::git_repository;
     use repoharbor_core::db::migration::Migrator;
     use repoharbor_core::db::repository::{
-        ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
-        StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
+        ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo,
+        RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo,
+        SyncItemRepo, SyncTaskRepo,
     };
     use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
     use repoharbor_core::models::Settings;
@@ -45,8 +46,9 @@ mod tests {
     use repoharbor_core::quota::QuotaTracker;
     use repoharbor_core::repository::{
         ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-        PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
-        StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
+        PlatformTokenRepository, RepoStorageSnapshotRepository, SettingsRepository,
+        StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository,
+        SyncTaskRepository,
     };
     use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
     use sea_orm::{Database, DatabaseConnection, EntityTrait, Set};
@@ -73,6 +75,8 @@ mod tests {
             Arc::new(StorageSnapshotRepo::new(db.clone()));
         let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
             Arc::new(StorageStatsCacheRepo::new(db.clone()));
+        let repo_storage_snapshot_repo: Arc<dyn RepoStorageSnapshotRepository> =
+            Arc::new(RepoStorageSnapshotRepo::new(db.clone()));
         let platform_token_repo: Arc<dyn PlatformTokenRepository> =
             Arc::new(PlatformTokenRepo::new(db.clone()));
 
@@ -173,6 +177,7 @@ mod tests {
             settings_repo,
             storage_snapshot_repo,
             storage_stats_cache_repo,
+            repo_storage_snapshot_repo,
             preview_cache,
             settings: settings_arc,
             cache_dir,

@@ -1,7 +1,7 @@
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, SettingsRepo,
-    StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, RepoStorageSnapshotRepo,
+    SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::load_monitor::{LoadMonitor, SysinfoLoadMonitor};
@@ -11,8 +11,8 @@ use repoharbor_core::platform::PlatformRegistry;
 use repoharbor_core::quota::QuotaTracker;
 use repoharbor_core::repository::{
     ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-    PlatformTokenRepository, SettingsRepository, StorageSnapshotRepository,
-    StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
+    PlatformTokenRepository, RepoStorageSnapshotRepository, SettingsRepository,
+    StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
 use sea_orm::ConnectionTrait;
@@ -61,6 +61,7 @@ pub struct AppState {
     pub settings_repo: Arc<dyn SettingsRepository>,
     pub storage_snapshot_repo: Arc<dyn StorageSnapshotRepository>,
     pub storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository>,
+    pub repo_storage_snapshot_repo: Arc<dyn RepoStorageSnapshotRepository>,
     pub preview_cache: Arc<Mutex<HashMap<Uuid, CachedPreview>>>,
     pub settings: Arc<RwLock<Settings>>,
     pub cache_dir: Arc<RwLock<PathBuf>>,
@@ -119,6 +120,7 @@ fn create_repos(
     Arc<dyn SettingsRepository>,
     Arc<dyn StorageSnapshotRepository>,
     Arc<dyn StorageStatsCacheRepository>,
+    Arc<dyn RepoStorageSnapshotRepository>,
 ) {
     let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db_conn.clone()));
     let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db_conn.clone()));
@@ -130,6 +132,8 @@ fn create_repos(
     let settings_repo: Arc<dyn SettingsRepository> = Arc::new(SettingsRepo::new(db_conn.clone()));
     let storage_snapshot_repo: Arc<dyn StorageSnapshotRepository> =
         Arc::new(StorageSnapshotRepo::new(db_conn.clone()));
+    let repo_storage_snapshot_repo: Arc<dyn RepoStorageSnapshotRepository> =
+        Arc::new(RepoStorageSnapshotRepo::new(db_conn.clone()));
     let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
         Arc::new(StorageStatsCacheRepo::new(db_conn));
     (
@@ -142,6 +146,7 @@ fn create_repos(
         settings_repo,
         storage_snapshot_repo,
         storage_stats_cache_repo,
+        repo_storage_snapshot_repo,
     )
 }
 
@@ -184,6 +189,7 @@ fn build_app_state(
         settings_repo,
         storage_snapshot_repo,
         storage_stats_cache_repo,
+        repo_storage_snapshot_repo,
     ) = create_repos(db_conn.clone());
 
     let settings = Settings::from_map(&settings_map).unwrap_or_else(|e| {
@@ -268,6 +274,7 @@ fn build_app_state(
         settings_repo,
         storage_snapshot_repo,
         storage_stats_cache_repo,
+        repo_storage_snapshot_repo,
         preview_cache,
         settings: settings_arc,
         cache_dir: Arc::new(RwLock::new(cache_dir)),
