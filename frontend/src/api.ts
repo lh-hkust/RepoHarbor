@@ -15,6 +15,7 @@ import type {
   BranchInfo, TaskStatusResponse,
   Destination, NewDestination,
   AsyncOperationAccepted,
+  DiskScanStatus,
 } from './domain';
 import { logger } from './utils/logger';
 
@@ -292,6 +293,7 @@ export const api = {
   },
 
   triggerStorageSnapshot: () => req<{ status: string; task_id: string }>('/stats/storage-snapshot', { method: 'POST' }),
+  getStorageSnapshotStatus: () => req<DiskScanStatus>('/stats/storage-snapshot'),
 
   // Disk usage
   getDiskUsage: (dockId?: string) => {

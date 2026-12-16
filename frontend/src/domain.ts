@@ -370,6 +370,87 @@ export interface OperationCompletedData {
   summary?: Record<string, unknown> | null;
 }
 
+/**
+ * Progress sample of a disk scan: the nested `scan` object of its
+ * `operation_progress` events. Every counter is cumulative for the whole scan;
+ * `current_path` is relative to the current dock root and already truncated by
+ * the server.
+ */
+export interface DiskScanProgressData {
+  dock_name: string | null;
+  /** 1-based index of the dock being walked; null while no dock is active. */
+  dock_index: number | null;
+  files_scanned: number;
+  bytes_scanned: number;
+  /** Sum of the previous snapshot's dock sizes; null when it cannot be estimated. */
+  total_bytes_expected: number | null;
+  current_path: string | null;
+  errors: number;
+  last_error: string | null;
+  /** Seconds since the walk started, excluding the waiting phase. */
+  elapsed_secs: number;
+}
+
+/** The `operation_progress` event of a disk scan: the shared operation fields plus `scan`. */
+export interface DiskScanProgressEvent extends OperationProgressData {
+  scan: DiskScanProgressData;
+}
+
+/** Why a disk scan failed. */
+export type DiskScanErrorCode = 'list_docks_failed' | 'walk_failed' | 'panicked' | 'aborted';
+
+/**
+ * Final summary of a disk scan: the `summary` of its `operation_completed`
+ * event and the `outcome` of the status endpoint. The completion emitted after
+ * a background panic carries only `error`; read events through the disk scan
+ * state machine, which fills in the remaining fields.
+ */
+export interface DiskScanOutcome {
+  success: boolean;
+  docks_total: number;
+  docks_done: number;
+  /** Ids of the docks that could not be walked. */
+  docks_failed: string[];
+  files_count: number;
+  total_size: number;
+  errors: number;
+  last_error: string | null;
+  duration_secs: number;
+  error_code: DiskScanErrorCode | null;
+  error: string | null;
+}
+
+/** Phases of a disk scan that is still running. */
+export type DiskScanRunningState = 'waiting' | 'scanning' | 'finalizing';
+
+/** The status endpoint's answer when no scan is running and none has ended yet. */
+export interface DiskScanStatusIdle {
+  state: 'idle';
+}
+
+/** The status endpoint's copy of the in-memory scan record (running or finished). */
+export interface DiskScanStatusRecord {
+  state: DiskScanRunningState | 'completed' | 'failed';
+  task_id: string;
+  started_at: string;
+  docks_total: number;
+  docks_done: number;
+  current_dock_id: string | null;
+  current_dock_name: string | null;
+  files_scanned: number;
+  bytes_scanned: number;
+  total_bytes_expected: number | null;
+  current_path: string | null;
+  errors: number;
+  last_error: string | null;
+  elapsed_secs: number;
+  /** Null while the scan runs; set once it has ended. */
+  outcome: DiskScanOutcome | null;
+}
+
+/** Response of `GET /api/stats/storage-snapshot`: the in-memory scan record, read without touching the disk. */
+export type DiskScanStatus = DiskScanStatusIdle | DiskScanStatusRecord;
+
 export interface ClassifiedAsset {
   name: string;
   os: string | null;
