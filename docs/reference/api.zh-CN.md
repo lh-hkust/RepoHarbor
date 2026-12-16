@@ -97,7 +97,7 @@
 | `POST` | `/api/tasks/:id/cancel` | 取消正在运行的任务（返回 200 及 `{ status: "cancel_requested" }`），或终结性取消处于 `awaiting_confirmation` 的持久化任务——即用户显式放弃的校验和冲突或大量删除守卫决策点（返回 200 及 `{ status: "cancelled" }`）。放弃大量删除挂起任务时会同时清除条目的 `awaiting_confirmation` 状态。任务不存在或已处于其他终态时返回 404。 |
 | `GET` | `/api/tasks/:id/status` | 获取单个任务状态：运行中报告阶段/进度；终态报告持久化状态及 `error_message`/`error_category`，便于轮询方解释任务结束原因。 |
 | `GET` | `/api/tasks/:id/events` | SSE 事件流（`text/event-stream`）。推送 `phase_change` 和 `task_completed` 事件，30 秒心跳。如果任务不存在返回 404。 |
-| `GET` | `/api/events/stream` | 全局 SSE 事件流（`text/event-stream`）。推送所有任务的事件。 |
+| `GET` | `/api/events/stream` | 全局 SSE 事件流（`text/event-stream`）。推送所有任务的事件，包括磁盘扫描的事件（见[磁盘扫描状态与事件](#磁盘扫描状态与事件)）。 |
 
 ### 任务事件类型 (SSE)
 
@@ -159,7 +159,8 @@
 | `GET` | `/api/stats/storage` | 获取存储统计 |
 | `GET` | `/api/stats/storage-analysis` | 获取详细存储分析 |
 | `GET` | `/api/stats/storage-overview` | 获取存储概览摘要 |
-| `POST` | `/api/stats/storage-snapshot` | 触发存储快照 |
+| `POST` | `/api/stats/storage-snapshot` | 触发存储快照（磁盘扫描）。返回 202 及 `{ status, task_id }`；扫描进行中返回 409，`error_code` 为 `snapshot_in_progress` |
+| `GET` | `/api/stats/storage-snapshot` | 获取磁盘扫描的状态：空闲、进行中的扫描，或上一次扫描的结束情况。只读内存，不遍历目录 |
 | `GET` | `/api/stats/storage-trend` | 获取存储趋势 |
 | `GET` | `/api/stats/storage-by-platform` | 按平台获取存储分布 |
 | `GET` | `/api/stats/storage-top-repos` | 获取存储使用量最高的仓库（可选查询参数：`?dock_id=&limit=&with_growth=`；`with_growth` 为每一行追加 `growth` 对象，见下方字段说明） |
@@ -248,6 +249,44 @@
   开始），两者不会合并。同步项占用在同步时测量：长期未同步的同步项保留上一次的大小，在
   RepoHarbor 之外删除的文件不会反映进来，所以实际已经缩小的仓库可能显示 `delta` 为 0。
   没有快照的日期不会被补造，起点取容差范围内最近的一行。
+
+### 磁盘扫描状态与事件
+
+磁盘扫描在 `POST /api/stats/storage-snapshot` 之后于后台运行，启动之后和 UTC 零点
+的定时采集同样会触发。每次扫描都以自己的 `task_id` 上报：手动触发时即 202 响应中的
+任务标识，定时采集则为新生成的标识。
+
+`GET /api/stats/storage-snapshot` 从内存返回扫描状态，页面打开或事件流重连时可以直接查询：
+
+- 服务启动后尚未扫描过时返回 `{ "state": "idle" }`。
+- 扫描进行中 `state` 为 `waiting`（等待运行中的同步任务结束）、`scanning` 或
+  `finalizing`（写入快照行），`phase` 为同一取值。其余字段描述这次扫描：`task_id`、
+  `started_at`（RFC 3339）、`docks_total`、`docks_done`、`current_dock_id`、
+  `current_dock_name`、`files_scanned`、`bytes_scanned`、`total_bytes_expected`（各渡口
+  上一次快照大小之和，有渡口还没有快照时为 `null`）、`current_path`、`errors`、
+  `last_error`、`elapsed_secs`（不含等待阶段）以及 `outcome: null`。
+- 扫描结束后 `state` 为 `completed` 或 `failed`，其余字段相同，`phase` 保留扫描结束时
+  所处的阶段，`outcome` 为下文所述的结果摘要。上一次扫描的记录保留到下一次扫描开始。
+
+全局事件流用两种事件承载同一次扫描：
+
+- `operation_progress`：`{ task_id, dock_id, phase, current, total, message, scan }`。
+  外层字段含义不变：`phase` 为 `waiting`、`scanning` 或 `finalizing`；`dock_id` 为正在
+  统计的渡口，否则为空串 `""`；`current` 与 `total` 按渡口计数；`message` 为 `null`。
+  新增的 `scan` 对象为
+  `{ dock_name, dock_index, files_scanned, bytes_scanned, total_bytes_expected, current_path, errors, last_error, elapsed_secs }`。
+  进入每个阶段、开始和结束每个渡口时各发出 1 条，统计渡口期间此外每秒最多 4 条。
+- `operation_completed`：扫描结束时发出一次，为 `{ task_id, dock_id: "", success, summary }`。
+  `summary` 为 `{ success, docks_total, docks_done, docks_failed, files_count, total_size, errors, last_error, duration_secs, error_code, error, warning }`。
+  `error_code` 为 `list_docks_failed`（无法读取渡口列表）、`walk_failed`（渡口目录无法统计，或整个
+  目录无法读取——缺失、无法列出、所在磁盘未挂载）或 `aborted`（服务在扫描结束前停止）；扫描任务
+  本身 panic 时 `summary` 只有 `error`；同一次扫描在只读接口的记录中以
+  `outcome.error_code` = `panicked` 结束，因为记录中会保留原因，即使事件里没有。
+  扫描完成但存在无法读取的条目时 `warning` 有值，表示统计结果可能偏小。
+
+`current_path` 与 `last_error` 为相对渡口目录的路径，最长 120 个字符，因此不会泄露本机
+路径。条目 `snapshot` 的渡口级 `sync_progress` 与 `sync_completed` 事件，以及采集中止时的
+`sync_failed`，均保持不变。
 
 ## 平台
 

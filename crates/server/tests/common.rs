@@ -187,6 +187,7 @@ fn build_state_from_conn(
         cache_dir: Arc::new(RwLock::new(cache_dir)),
         data_dir,
         snapshot_in_progress: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        scan_progress: Arc::new(std::sync::Mutex::new(None)),
         last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),
         scheduler_enabled: Arc::new(RwLock::new(true)),
         task_manager,

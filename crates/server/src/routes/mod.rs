@@ -235,7 +235,9 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         )
         .route(
             "/api/stats/storage-snapshot",
-            post(stats::trigger_snapshot).layer(small),
+            get(stats::get_storage_snapshot_status)
+                .post(stats::trigger_snapshot)
+                .layer(small),
         )
         .route("/api/stats/storage-trend", get(stats::get_storage_trend))
         .route(

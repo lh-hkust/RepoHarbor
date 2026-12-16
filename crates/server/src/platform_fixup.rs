@@ -183,6 +183,7 @@ mod tests {
             cache_dir,
             data_dir: PathBuf::from("/tmp/test_data"),
             snapshot_in_progress: Arc::new(AtomicBool::new(false)),
+            scan_progress: Arc::new(std::sync::Mutex::new(None)),
             last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),
             scheduler_enabled: Arc::new(RwLock::new(true)),
             task_manager,

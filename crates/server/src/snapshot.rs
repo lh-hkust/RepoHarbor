@@ -1,8 +1,9 @@
 use crate::event_broadcaster::EventBroadcaster;
+use crate::scan_progress::{self, ScanOutcomeGuard};
 use crate::state::AppState;
-use repoharbor_core::models::{RepoStorageSnapshot, StorageSnapshot, StorageStatsCache};
+use repoharbor_core::models::{Dock, RepoStorageSnapshot, StorageSnapshot, StorageStatsCache};
 use repoharbor_core::paths;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Duration;
@@ -10,12 +11,12 @@ use std::time::Duration;
 /// A dock size enumeration: `(files, bytes)` under the dock's root path.
 type DockEnumeration = (u64, u64);
 
-/// The consumer of a size enumeration; it names the entity in the log line of
-/// a failure.
+/// The consumer of a size enumeration; it names the entities in the log line
+/// of a failure.
 #[derive(Clone, Copy)]
 enum EnumerationFor<'a> {
-    /// A dock root, measured for the storage snapshot.
-    SnapshotDock(&'a str),
+    /// A dock root, measured for the storage snapshot that runs as `task_id`.
+    SnapshotDock { task_id: &'a str, dock_id: &'a str },
     /// The data and cache directories, measured for the statistics cache.
     StatsCache,
 }
@@ -25,8 +26,9 @@ impl EnumerationFor<'_> {
     /// exists — and returns the text that describes the failure.
     fn report_failure(self, error: &tokio::task::JoinError) -> String {
         match self {
-            Self::SnapshotDock(dock_id) => {
+            Self::SnapshotDock { task_id, dock_id } => {
                 tracing::error!(
+                    task_id = %task_id,
                     dock_id = %dock_id,
                     panicked = error.is_panic(),
                     error = %error,
@@ -77,8 +79,27 @@ fn announce_aborted_snapshot(broadcaster: &EventBroadcaster, dock_id: &str, reas
     );
 }
 
-pub async fn collect_snapshot(state: &AppState) {
+/// How a disk scan measures one dock folder: walks `root`, reports the samples
+/// of the walk to `on_progress` and stops when it returns `false`. Every scan
+/// uses [`paths::count_files_and_size_with_progress`]; tests substitute a walk
+/// that fails.
+pub type DockWalk = fn(
+    root: &Path,
+    on_progress: &mut dyn FnMut(paths::WalkProgress<'_>) -> bool,
+) -> paths::WalkResult;
+
+/// Measures every dock folder, writes the storage snapshot and reports the scan
+/// under `task_id`: its progress and its outcome on the event stream, and its
+/// record for the status endpoint.
+pub async fn collect_snapshot(state: &AppState, task_id: &str) {
+    collect_snapshot_with(state, task_id, paths::count_files_and_size_with_progress).await;
+}
+
+/// [`collect_snapshot`], measuring every dock folder with `walk` instead of
+/// the directory walk.
+pub async fn collect_snapshot_with(state: &AppState, task_id: &str, walk: DockWalk) {
     let _guard = SnapshotGuard::new(state);
+    let mut scan = ScanOutcomeGuard::begin(state, task_id);
 
     if state.shutdown_flag.load(Ordering::SeqCst) {
         return;
@@ -108,11 +129,14 @@ pub async fn collect_snapshot(state: &AppState) {
     let docks = match state.dock_repo.list().await {
         Ok(d) => d,
         Err(e) => {
-            tracing::error!(error = %e, "snapshot: failed to list docks");
-            announce_aborted_snapshot(
-                &state.event_broadcaster,
-                "",
-                &format!("the docks could not be listed ({e})"),
+            tracing::error!(task_id = %task_id, error = %e, "snapshot: failed to list docks");
+            let reason = format!("the docks could not be listed ({e})");
+            announce_aborted_snapshot(&state.event_broadcaster, "", &reason);
+            scan.finish_failed(
+                scan_progress::error_code::LIST_DOCKS_FAILED,
+                &reason,
+                None,
+                0.0,
             );
             return;
         }
@@ -123,6 +147,11 @@ pub async fn collect_snapshot(state: &AppState) {
     state
         .event_broadcaster
         .broadcast_sync_progress("", "snapshot", "snapshot", 0, total_docks);
+
+    // The previous snapshots tell how much there is to measure. The estimate
+    // only serves the progress percentage; no stored number is derived from it.
+    let total_bytes_expected = expected_total_bytes(state, task_id, &docks).await;
+    scan.enter_scanning(total_docks, total_bytes_expected, snapshot_start);
 
     let today = chrono::Utc::now()
         .date_naive()
@@ -147,21 +176,76 @@ pub async fn collect_snapshot(state: &AppState) {
         }
 
         let dock_path = PathBuf::from(&dock.root_path);
-        let enumeration =
-            tokio::task::spawn_blocking(move || paths::count_files_and_size_unbounded(&dock_path))
-                .await;
+        let mut progress = scan.enter_dock(dock, i as u64);
+        let shutdown_flag = state.shutdown_flag.clone();
+        let enumeration = tokio::task::spawn_blocking(move || {
+            walk(&dock_path, &mut |sample| {
+                // Stopping the walk answers the service shutting down; a scan
+                // cannot be cancelled by the user.
+                if shutdown_flag.load(Ordering::SeqCst) {
+                    return false;
+                }
+                progress.on_progress(sample);
+                true
+            })
+        })
+        .await;
+        // A walk stopped by the shutdown measured only part of the dock.
+        if state.shutdown_flag.load(Ordering::SeqCst) {
+            return;
+        }
         // A panicked or cancelled enumeration yields no measurement: abort the
         // round so the previous snapshot stays instead of a 0-byte one, and
         // tell the page that the scan ended without a result.
-        let measured = match settle_enumeration(EnumerationFor::SnapshotDock(&dock.id), enumeration)
-        {
+        let measured = match settle_enumeration(
+            EnumerationFor::SnapshotDock {
+                task_id,
+                dock_id: &dock.id,
+            },
+            enumeration,
+        ) {
             Ok(measured) => measured,
             Err(reason) => {
-                announce_aborted_snapshot(&state.event_broadcaster, &dock.id, &reason);
+                abort_round_for_dock(
+                    state,
+                    &mut scan,
+                    &reason,
+                    &dock.id,
+                    snapshot_start.elapsed().as_secs_f64(),
+                );
                 return;
             }
         };
-        measurements.push(measured);
+        // A dock folder that cannot be read at all — it is missing, cannot be
+        // listed or lies on a disk that is not mounted — yields no measurement
+        // either. Recording its 0 files and 0 bytes would read as "nothing is
+        // used", so the round aborts the same way instead.
+        if measured.root_unreadable {
+            let detail = measured
+                .last_error
+                .as_deref()
+                .unwrap_or("the folder could not be read");
+            tracing::error!(
+                task_id = %task_id,
+                dock_id = %dock.id,
+                error = %detail,
+                "snapshot: dock folder could not be read, aborting collection"
+            );
+            let reason = format!(
+                "the folder of dock {} could not be read ({detail})",
+                dock.id
+            );
+            abort_round_for_dock(
+                state,
+                &mut scan,
+                &reason,
+                &dock.id,
+                snapshot_start.elapsed().as_secs_f64(),
+            );
+            return;
+        }
+        measurements.push((measured.files_count, measured.total_size));
+        scan.dock_measured(&measured);
 
         state.event_broadcaster.broadcast_sync_progress(
             &dock.id,
@@ -171,6 +255,8 @@ pub async fn collect_snapshot(state: &AppState) {
             total_docks,
         );
     }
+
+    scan.enter_finalizing();
 
     // Every dock was measured, so the round can be written for all of them.
     for (dock, (files_count, total_size)) in docks.iter().zip(measurements.iter().copied()) {
@@ -266,9 +352,58 @@ pub async fn collect_snapshot(state: &AppState) {
         .unwrap_or_else(|e| e.into_inner()) = Some(std::time::Instant::now());
 
     let duration_secs = snapshot_start.elapsed().as_secs_f64();
+    scan.finish_success(duration_secs);
     state
         .event_broadcaster
         .broadcast_sync_completed("", "snapshot", "snapshot", duration_secs);
+}
+
+/// Ends the round for the dock `dock_id`, whose measurement failed for `reason`:
+/// nothing is written, so the previous snapshot stays, and the page learns
+/// that the scan ended without a result.
+fn abort_round_for_dock(
+    state: &AppState,
+    scan: &mut ScanOutcomeGuard<'_>,
+    reason: &str,
+    dock_id: &str,
+    elapsed_secs: f64,
+) {
+    announce_aborted_snapshot(&state.event_broadcaster, dock_id, reason);
+    scan.finish_failed(
+        scan_progress::error_code::WALK_FAILED,
+        reason,
+        Some(dock_id),
+        elapsed_secs,
+    );
+}
+
+/// The size a scan expects to measure: the latest stored snapshot size of
+/// every dock added up. `None` when a dock has no snapshot yet or its
+/// snapshot cannot be read; the scan then reports no estimate.
+async fn expected_total_bytes(state: &AppState, task_id: &str, docks: &[Dock]) -> Option<u64> {
+    let mut total = 0u64;
+    for dock in docks {
+        match state
+            .storage_snapshot_repo
+            .latest_snapshot(Some(&dock.id))
+            .await
+        {
+            Ok(Some(snapshot)) => {
+                total = total.saturating_add(snapshot.dock_path_size.max(0) as u64);
+            }
+            Ok(None) => return None,
+            Err(e) => {
+                tracing::warn!(
+                    task_id = %task_id,
+                    dock_id = %dock.id,
+                    error = %e,
+                    "snapshot: failed to read the latest snapshot of a dock, reporting no size estimate"
+                );
+                return None;
+            }
+        }
+    }
+    Some(total)
 }
 
 /// Records one row per repository-and-dock combination for the current UTC
@@ -353,7 +488,9 @@ async fn try_collect_snapshot(state: &AppState) {
         tracing::info!("snapshot: already in progress, skipping scheduled collection");
         return;
     }
-    collect_snapshot(state).await;
+    // A scheduled collection reports under its own task id, like a triggered one.
+    let task_id = uuid::Uuid::new_v4().to_string();
+    collect_snapshot(state, &task_id).await;
 }
 
 /// Decides whether the snapshot task should collect right after startup:
@@ -722,7 +859,13 @@ mod tests {
     #[test]
     fn settle_enumeration_keeps_a_successful_measurement() {
         let (log, outcome) = capturing_errors(|| {
-            settle_enumeration(EnumerationFor::SnapshotDock("dock-1"), Ok((7, 4096)))
+            settle_enumeration(
+                EnumerationFor::SnapshotDock {
+                    task_id: "task-1",
+                    dock_id: "dock-1",
+                },
+                Ok((7, 4096)),
+            )
         });
 
         assert_eq!(outcome, Ok((7, 4096)));
@@ -738,8 +881,15 @@ mod tests {
         assert!(join_error.is_panic());
         let failed: Result<DockEnumeration, tokio::task::JoinError> = Err(join_error);
 
-        let (log, outcome) =
-            capturing_errors(|| settle_enumeration(EnumerationFor::SnapshotDock("dock-1"), failed));
+        let (log, outcome) = capturing_errors(|| {
+            settle_enumeration(
+                EnumerationFor::SnapshotDock {
+                    task_id: "task-1",
+                    dock_id: "dock-1",
+                },
+                failed,
+            )
+        });
 
         // Nothing stands in for the failed measurement: the caller gets the
         // text that explains the abort instead.
@@ -754,6 +904,7 @@ mod tests {
             log.contains("snapshot: dock size enumeration failed, aborting collection"),
             "log: {log}"
         );
+        assert!(log.contains("task_id=task-1"), "log: {log}");
         assert!(log.contains("dock_id=dock-1"), "log: {log}");
         assert!(log.contains("panicked=true"), "log: {log}");
         assert!(log.contains("injected enumeration panic"), "log: {log}");
@@ -776,8 +927,15 @@ mod tests {
         assert!(join_error.is_cancelled());
         let failed: Result<DockEnumeration, tokio::task::JoinError> = Err(join_error);
 
-        let (log, outcome) =
-            capturing_errors(|| settle_enumeration(EnumerationFor::SnapshotDock("dock-2"), failed));
+        let (log, outcome) = capturing_errors(|| {
+            settle_enumeration(
+                EnumerationFor::SnapshotDock {
+                    task_id: "task-2",
+                    dock_id: "dock-2",
+                },
+                failed,
+            )
+        });
 
         let reason = outcome.expect_err("a cancelled enumeration must not yield a measurement");
         assert!(reason.contains("dock-2"), "reason: {reason}");
@@ -785,6 +943,7 @@ mod tests {
             log.contains("snapshot: dock size enumeration failed, aborting collection"),
             "log: {log}"
         );
+        assert!(log.contains("task_id=task-2"), "log: {log}");
         assert!(log.contains("dock_id=dock-2"), "log: {log}");
         assert!(log.contains("panicked=false"), "log: {log}");
     }

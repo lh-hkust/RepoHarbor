@@ -5,13 +5,18 @@ use axum::http::{Request, StatusCode};
 use chrono::Datelike;
 use repoharbor_core::error::DbError;
 use repoharbor_core::models::*;
+use repoharbor_core::paths::{WalkProgress, WalkResult};
 use repoharbor_core::repository::RepoStorageSnapshotRepository;
+use repoharbor_server::event_broadcaster::SystemEvent;
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
 use sea_orm::ConnectionTrait;
 use std::collections::BTreeMap;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::Mutex;
+use std::time::Duration;
+use tokio::sync::broadcast;
 use tower::ServiceExt;
 use tracing_subscriber::prelude::*;
 
@@ -716,6 +721,457 @@ async fn test_storage_snapshot_accept() {
         .unwrap();
 
     assert_eq!(response.status(), StatusCode::ACCEPTED);
+}
+
+// ---- Disk scan: progress, outcome and status (design 06b, SP-B2) ----
+
+/// A dock whose folder holds `files` small files in a sub-folder, so a scan
+/// has something to walk and to report.
+async fn create_scanned_dock(
+    state: &Arc<AppState>,
+    name: &str,
+    files: usize,
+) -> (String, tempfile::TempDir) {
+    let dock_dir = tempfile::tempdir().expect("failed to create temp dir for test");
+    let sub = dock_dir.path().join("owner").join("repo");
+    std::fs::create_dir_all(&sub).unwrap();
+    for i in 0..files {
+        std::fs::write(sub.join(format!("file-{i:04}.txt")), "x").unwrap();
+    }
+    let dock = state
+        .dock_repo
+        .create(name, dock_dir.path().to_str().unwrap(), "{owner}/{repo}")
+        .await
+        .unwrap();
+    (dock.id, dock_dir)
+}
+
+/// `POST /api/stats/storage-snapshot`: asserts the 202 and returns its task id.
+async fn trigger_storage_snapshot(state: Arc<AppState>) -> String {
+    let response = routes::create_router(state)
+        .oneshot(
+            Request::builder()
+                .method("POST")
+                .uri("/api/stats/storage-snapshot")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["status"], "accepted");
+    json["task_id"]
+        .as_str()
+        .expect("the response names the task id of the scan")
+        .to_string()
+}
+
+/// `GET /api/stats/storage-snapshot`.
+async fn storage_snapshot_status(state: Arc<AppState>) -> serde_json::Value {
+    let response = routes::create_router(state)
+        .oneshot(
+            Request::builder()
+                .uri("/api/stats/storage-snapshot")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    serde_json::from_slice(&body).unwrap()
+}
+
+/// Reads the events of a scan until the one that `is_last` accepts and returns
+/// all of them.
+async fn read_events_until(
+    events: &mut broadcast::Receiver<SystemEvent>,
+    is_last: fn(&SystemEvent) -> bool,
+) -> Vec<SystemEvent> {
+    tokio::time::timeout(Duration::from_secs(30), async {
+        let mut collected = Vec::new();
+        loop {
+            let event = match events.recv().await {
+                Ok(event) => event,
+                Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                Err(e) => panic!("the event stream closed: {e}"),
+            };
+            let finished = is_last(&event);
+            collected.push(event);
+            if finished {
+                return collected;
+            }
+        }
+    })
+    .await
+    .expect("the disk scan did not finish")
+}
+
+/// The last event of a scan that wrote its snapshot.
+fn is_scan_completed(event: &SystemEvent) -> bool {
+    event.event_type == "sync_completed" && event.data["item_id"] == "snapshot"
+}
+
+/// The last event of a scan that aborted without a snapshot.
+fn is_scan_outcome_announced(event: &SystemEvent) -> bool {
+    event.event_type == "operation_completed"
+}
+
+async fn read_events_until_scan_completed(
+    events: &mut broadcast::Receiver<SystemEvent>,
+) -> Vec<SystemEvent> {
+    read_events_until(events, is_scan_completed).await
+}
+
+fn events_of_type<'a>(events: &'a [SystemEvent], event_type: &str) -> Vec<&'a SystemEvent> {
+    events
+        .iter()
+        .filter(|event| event.event_type == event_type)
+        .collect()
+}
+
+/// B-T6 and B-T7: a triggered scan reports its progress and its outcome under
+/// the task id of the 202 response, with 4 to 6 progress events, next to the
+/// dock-level events that older pages read; the status endpoint then reports
+/// the finished scan under the same task id.
+#[tokio::test]
+async fn test_storage_snapshot_reports_progress_under_the_task_id_of_the_response() {
+    let state = common::setup_test_state().await;
+    let (dock_id, dock_dir) = create_scanned_dock(&state, "scan-dock", 300).await;
+    let dock_root = dock_dir.path().to_str().unwrap().to_string();
+    let mut events = state.event_broadcaster.subscribe();
+
+    let task_id = trigger_storage_snapshot(state.clone()).await;
+    let events = read_events_until_scan_completed(&mut events).await;
+
+    let progress = events_of_type(&events, "operation_progress");
+    let completed = events_of_type(&events, "operation_completed");
+    assert_eq!(completed.len(), 1);
+    for event in progress.iter().copied().chain(completed.iter().copied()) {
+        assert_eq!(event.data["task_id"], task_id.as_str());
+    }
+    assert!(
+        (4..=6).contains(&progress.len()),
+        "{} progress events, expected 4 to 6",
+        progress.len()
+    );
+    assert_eq!(completed[0].data["success"], true);
+    assert_eq!(completed[0].data["summary"]["files_count"], 300);
+    assert_eq!(completed[0].data["summary"]["docks_total"], 1);
+    assert_eq!(completed[0].data["summary"]["docks_done"], 1);
+    assert_eq!(completed[0].data["summary"]["errors"], 0);
+
+    // The boundary events: waiting, the dock's start, its end, finalizing.
+    assert_eq!(progress[0].data["phase"], "waiting");
+    assert_eq!(progress[0].data["dock_id"], "");
+    assert_eq!(progress.last().unwrap().data["phase"], "finalizing");
+    let scanning: Vec<&SystemEvent> = progress
+        .iter()
+        .copied()
+        .filter(|event| event.data["phase"] == "scanning")
+        .collect();
+    assert!(scanning.len() >= 2, "a dock start and a dock end event");
+    for event in &scanning {
+        assert_eq!(event.data["dock_id"], dock_id.as_str());
+        assert_eq!(event.data["total"], 1);
+        assert_eq!(event.data["scan"]["dock_name"], "scan-dock");
+        assert_eq!(event.data["scan"]["dock_index"], 1);
+        assert_eq!(
+            event.data["scan"]["total_bytes_expected"],
+            serde_json::Value::Null
+        );
+        if let Some(current_path) = event.data["scan"]["current_path"].as_str() {
+            assert!(current_path.len() <= 120, "{current_path}");
+            assert!(
+                !current_path.contains(&dock_root),
+                "the path is relative to the dock: {current_path}"
+            );
+        }
+    }
+    // The event of the dock's end carries its final numbers.
+    let dock_end = scanning.last().unwrap();
+    assert_eq!(dock_end.data["current"], 1);
+    assert_eq!(dock_end.data["scan"]["files_scanned"], 300);
+    assert_eq!(dock_end.data["scan"]["bytes_scanned"], 300);
+
+    // The dock-level events older pages read are unchanged.
+    assert_eq!(events_of_type(&events, "sync_progress").len(), 2);
+    assert_eq!(events_of_type(&events, "sync_completed").len(), 1);
+
+    // B-T7: the status endpoint reports the finished scan.
+    let status = storage_snapshot_status(state).await;
+    assert_eq!(status["state"], "completed");
+    assert_eq!(status["task_id"], task_id.as_str());
+    assert_eq!(status["outcome"]["files_count"], 300);
+    assert_eq!(status["outcome"]["success"], true);
+    assert_eq!(status["files_scanned"], 300);
+    assert!(
+        !status.to_string().contains(&dock_root),
+        "no absolute path in {status}"
+    );
+}
+
+/// B-T7: without a scan there is nothing to report.
+#[tokio::test]
+async fn test_storage_snapshot_status_is_idle_without_a_scan() {
+    let state = common::setup_test_state().await;
+
+    let status = storage_snapshot_status(state).await;
+
+    assert_eq!(status, serde_json::json!({"state": "idle"}));
+}
+
+/// B-T7: a scan that was accepted but whose task has not started yet is
+/// reported as waiting, so a page that reloads right after the 202 joins it.
+#[tokio::test]
+async fn test_storage_snapshot_status_reports_a_waiting_scan() {
+    let state = common::setup_test_state().await;
+    repoharbor_server::scan_progress::record_start(&state.scan_progress, "task-waiting");
+
+    let status = storage_snapshot_status(state).await;
+
+    assert_eq!(status["state"], "waiting");
+    assert_eq!(status["task_id"], "task-waiting");
+    assert_eq!(status["phase"], "waiting");
+    assert_eq!(status["docks_total"], 0);
+    assert_eq!(status["files_scanned"], 0);
+    assert!(status["outcome"].is_null());
+}
+
+/// B-T8: a finished scan releases the flag that deduplicates the scans, so
+/// the next trigger starts a new scan under a new task id.
+#[tokio::test]
+async fn test_storage_snapshot_can_be_triggered_again_after_a_scan_finished() {
+    let state = common::setup_test_state().await;
+    let (_dock_id, _dock_dir) = create_scanned_dock(&state, "again-dock", 3).await;
+    let mut events = state.event_broadcaster.subscribe();
+    let first_task_id = trigger_storage_snapshot(state.clone()).await;
+    read_events_until_scan_completed(&mut events).await;
+
+    let second_task_id = trigger_storage_snapshot(state.clone()).await;
+
+    assert_ne!(first_task_id, second_task_id);
+    read_events_until_scan_completed(&mut events).await;
+    assert!(!state
+        .snapshot_in_progress
+        .load(std::sync::atomic::Ordering::SeqCst));
+    let status = storage_snapshot_status(state).await;
+    assert_eq!(status["task_id"], second_task_id.as_str());
+    assert_eq!(status["state"], "completed");
+}
+
+/// A dock walk that fails the way a broken enumeration does: it panics before
+/// measuring anything.
+fn panicking_walk(_: &Path, _: &mut dyn FnMut(WalkProgress<'_>) -> bool) -> WalkResult {
+    panic!("injected walk panic")
+}
+
+/// B-T9 (b): a dock walk that panics ends the scan as `walk_failed`. Nothing
+/// is written for the dock or globally, the `sync_failed` of the aborted
+/// round is still sent, and the completion event reports the failure.
+#[tokio::test]
+async fn test_storage_snapshot_fails_without_writing_when_a_dock_walk_panics() {
+    let state = common::setup_test_state().await;
+    let (dock_id, _dock_dir) = create_scanned_dock(&state, "panicking-dock", 5).await;
+    let mut events = state.event_broadcaster.subscribe();
+    let previous_hook = std::panic::take_hook();
+    std::panic::set_hook(Box::new(|_| {}));
+
+    repoharbor_server::snapshot::collect_snapshot_with(&state, "task-panicking", panicking_walk)
+        .await;
+
+    std::panic::set_hook(previous_hook);
+    assert!(!state
+        .snapshot_in_progress
+        .load(std::sync::atomic::Ordering::SeqCst));
+    assert!(
+        state
+            .storage_snapshot_repo
+            .latest_snapshot(Some(&dock_id))
+            .await
+            .unwrap()
+            .is_none(),
+        "no snapshot row for the dock"
+    );
+    assert!(
+        state
+            .storage_snapshot_repo
+            .latest_snapshot(None)
+            .await
+            .unwrap()
+            .is_none(),
+        "no global snapshot row"
+    );
+
+    let events: Vec<SystemEvent> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    let failed = events_of_type(&events, "sync_failed");
+    assert_eq!(failed.len(), 1);
+    assert_eq!(failed[0].data["item_id"], "snapshot");
+    assert_eq!(failed[0].data["dock_id"], dock_id.as_str());
+    let completed = events_of_type(&events, "operation_completed");
+    assert_eq!(completed.len(), 1);
+    assert_eq!(completed[0].data["task_id"], "task-panicking");
+    assert_eq!(completed[0].data["success"], false);
+    assert_eq!(completed[0].data["summary"]["error_code"], "walk_failed");
+    assert_eq!(
+        completed[0].data["summary"]["docks_failed"],
+        serde_json::json!([dock_id.clone()])
+    );
+    assert!(completed[0].data["summary"]["error"]
+        .as_str()
+        .unwrap()
+        .contains("injected walk panic"));
+
+    let status = storage_snapshot_status(state).await;
+    assert_eq!(status["state"], "failed");
+    assert_eq!(status["outcome"]["error_code"], "walk_failed");
+    assert_eq!(status["outcome"]["success"], false);
+}
+
+/// A dock walk that measured the dock but could not read some of its entries.
+fn partially_unreadable_walk(_: &Path, _: &mut dyn FnMut(WalkProgress<'_>) -> bool) -> WalkResult {
+    WalkResult {
+        files_count: 3,
+        total_size: 30,
+        errors: 2,
+        root_unreadable: false,
+        last_error: Some("owner/repo/locked: permission denied".to_string()),
+    }
+}
+
+/// B-T9 (c): a dock folder that can be listed but holds entries that cannot
+/// be read is still measured. The scan completes, writes what it counted and
+/// warns that the sizes may be understated.
+#[tokio::test]
+async fn test_storage_snapshot_completes_with_a_warning_when_some_entries_are_unreadable() {
+    let state = common::setup_test_state().await;
+    let (dock_id, _dock_dir) = create_scanned_dock(&state, "partly-readable-dock", 5).await;
+    let mut events = state.event_broadcaster.subscribe();
+
+    repoharbor_server::snapshot::collect_snapshot_with(
+        &state,
+        "task-partly-readable",
+        partially_unreadable_walk,
+    )
+    .await;
+
+    let snapshot = state
+        .storage_snapshot_repo
+        .latest_snapshot(Some(&dock_id))
+        .await
+        .unwrap()
+        .expect("the dock's snapshot is written with what could be read");
+    assert_eq!((snapshot.files_count, snapshot.dock_path_size), (3, 30));
+    assert!(
+        state
+            .storage_snapshot_repo
+            .latest_snapshot(None)
+            .await
+            .unwrap()
+            .is_some(),
+        "the global snapshot is written"
+    );
+
+    let events: Vec<SystemEvent> = std::iter::from_fn(|| events.try_recv().ok()).collect();
+    assert!(events_of_type(&events, "sync_failed").is_empty());
+    let completed = events_of_type(&events, "operation_completed");
+    assert_eq!(completed.len(), 1);
+    assert_eq!(completed[0].data["task_id"], "task-partly-readable");
+    assert_eq!(completed[0].data["success"], true);
+    assert_eq!(completed[0].data["summary"]["errors"], 2);
+    assert_eq!(
+        completed[0].data["summary"]["last_error"],
+        "owner/repo/locked: permission denied"
+    );
+    assert!(completed[0].data["summary"]["warning"]
+        .as_str()
+        .unwrap()
+        .contains("understated"));
+
+    let status = storage_snapshot_status(state).await;
+    assert_eq!(status["state"], "completed");
+    assert_eq!(status["errors"], 2);
+}
+
+/// B-T9 (c): a dock folder that cannot be read at all — here it is missing —
+/// is not recorded as 0 bytes. The round aborts like a failed measurement: no
+/// row for the dock and no global row, the `sync_failed` of the aborted
+/// round, and a completion event that reports the failure.
+#[tokio::test]
+async fn test_storage_snapshot_fails_without_writing_for_an_unreadable_dock_root() {
+    let state = common::setup_test_state().await;
+    let gone = tempfile::tempdir().unwrap();
+    let missing_root = gone.path().to_path_buf();
+    drop(gone);
+    assert!(!missing_root.exists());
+    let dock = state
+        .dock_repo
+        .create(
+            "missing-dock",
+            missing_root.to_str().unwrap(),
+            "{owner}/{repo}",
+        )
+        .await
+        .unwrap();
+    let mut events = state.event_broadcaster.subscribe();
+
+    trigger_storage_snapshot(state.clone()).await;
+    let events = read_events_until(&mut events, is_scan_outcome_announced).await;
+
+    assert!(
+        state
+            .storage_snapshot_repo
+            .latest_snapshot(Some(&dock.id))
+            .await
+            .unwrap()
+            .is_none(),
+        "no snapshot row for the dock"
+    );
+    assert!(
+        state
+            .storage_snapshot_repo
+            .latest_snapshot(None)
+            .await
+            .unwrap()
+            .is_none(),
+        "no global snapshot row"
+    );
+    assert!(state.last_snapshot_at.lock().unwrap().is_none());
+
+    let failed = events_of_type(&events, "sync_failed");
+    assert_eq!(failed.len(), 1, "the aborted round is announced");
+    assert_eq!(failed[0].data["item_id"], "snapshot");
+    assert_eq!(failed[0].data["dock_id"], dock.id.as_str());
+    assert!(!failed[0].data["error"]
+        .as_str()
+        .unwrap()
+        .contains(missing_root.to_str().unwrap()));
+    let completed = events_of_type(&events, "operation_completed");
+    assert_eq!(completed.len(), 1);
+    assert_eq!(completed[0].data["success"], false);
+    assert_eq!(completed[0].data["summary"]["error_code"], "walk_failed");
+    assert_eq!(
+        completed[0].data["summary"]["docks_failed"],
+        serde_json::json!([dock.id.clone()])
+    );
+    assert!(
+        !completed[0]
+            .data
+            .to_string()
+            .contains(missing_root.to_str().unwrap()),
+        "the events name no absolute path: {}",
+        completed[0].data
+    );
+
+    let status = storage_snapshot_status(state).await;
+    assert_eq!(status["state"], "failed");
+    assert_eq!(status["outcome"]["error_code"], "walk_failed");
 }
 
 #[tokio::test]

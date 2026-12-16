@@ -484,20 +484,32 @@ pub async fn trigger_snapshot(
     }
 
     let task_id = uuid::Uuid::new_v4().to_string();
+    // The record is stored before the task starts, so the status endpoint
+    // reports the scan as waiting as soon as this response is sent.
+    crate::scan_progress::record_start(&state.scan_progress, &task_id);
     let snapshot_state = state.clone();
     let snapshot_broadcaster = state.event_broadcaster.clone();
+    let scan_task_id = task_id.clone();
     crate::event_broadcaster::spawn_with_panic_recovery(
         task_id.clone(),
         String::new(),
         snapshot_broadcaster,
         async move {
-            crate::snapshot::collect_snapshot(&snapshot_state).await;
+            crate::snapshot::collect_snapshot(&snapshot_state, &scan_task_id).await;
         },
     );
     Ok((
         axum::http::StatusCode::ACCEPTED,
         Json(serde_json::json!({"status": "accepted", "task_id": task_id})),
     ))
+}
+
+/// `GET /api/stats/storage-snapshot`: the state of the disk scan, read from
+/// memory. It never walks a directory, so it is safe to poll.
+pub async fn get_storage_snapshot_status(
+    State(state): State<Arc<AppState>>,
+) -> Json<crate::scan_progress::ScanStatus> {
+    Json(crate::scan_progress::status(&state.scan_progress))
 }
 
 #[derive(Deserialize)]

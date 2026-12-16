@@ -407,6 +407,11 @@ pub struct WalkResult {
     pub total_size: u64,
     /// Number of entries that could not be read; they are skipped rather than counted.
     pub errors: u64,
+    /// Set when the walk root itself could not be read — it is missing, cannot be
+    /// listed, or lies on a disk that is not mounted. The counts then cover
+    /// nothing, unlike a walk that merely skipped unreadable entries below the
+    /// root.
+    pub root_unreadable: bool,
     /// `<relative path>: <error>` of the entry that failed last. Never contains the
     /// absolute walk root.
     pub last_error: Option<String>,
@@ -424,7 +429,8 @@ impl WalkResult {
 ///
 /// The walk is single-threaded, does not follow symbolic links and counts the same files
 /// and bytes as [`count_files_and_size_unbounded`]. Entries that cannot be read are skipped
-/// and counted in [`WalkResult::errors`] instead of ending the walk.
+/// and counted in [`WalkResult::errors`] instead of ending the walk; a root that cannot
+/// be read at all is additionally flagged in [`WalkResult::root_unreadable`].
 ///
 /// `on_progress` receives a sample whenever the walk moves to another directory, after at
 /// most 64 processed entries, and once more when the walk ends. Returning `false` stops
@@ -472,6 +478,11 @@ where
                 }
             }
             Err(err) => {
+                // An error on the root itself means nothing below it could be
+                // walked; an error on an entry below the root only skips that entry.
+                if entry_path == root {
+                    result.root_unreadable = true;
+                }
                 result.record_error(relative_to_root(root, entry_path), &walk_error_message(err))
             }
         }
@@ -850,6 +861,26 @@ mod tests {
     }
 
     #[test]
+    fn test_walk_flags_a_root_that_cannot_be_read() {
+        let root =
+            std::env::temp_dir().join(format!("rh_walk_unreadable_root_{}", uuid::Uuid::new_v4()));
+        let result = count_files_and_size_with_progress(&root, &mut |_| true);
+
+        assert!(
+            result.root_unreadable,
+            "nothing below the root could be walked"
+        );
+        assert_eq!(
+            (result.files_count, result.total_size, result.errors),
+            (0, 0, 1)
+        );
+        assert!(!result
+            .last_error
+            .unwrap()
+            .contains(root.to_string_lossy().as_ref()));
+    }
+
+    #[test]
     fn test_walk_keeps_counting_after_a_read_error() {
         let root = make_walk_tree("read_error");
         // A real walk failure for a path below the root, yielded right after the root
@@ -875,6 +906,10 @@ mod tests {
         let last_error = result.last_error.unwrap();
         assert!(last_error.starts_with("gone: "), "{last_error}");
         assert!(!last_error.contains(root.to_string_lossy().as_ref()));
+        assert!(
+            !result.root_unreadable,
+            "an entry below the root failed, not the root"
+        );
         assert_eq!(samples.last().unwrap().errors, 1);
         std::fs::remove_dir_all(&root).ok();
     }
@@ -898,6 +933,7 @@ mod tests {
             );
             let last_error = result.last_error.unwrap();
             assert!(last_error.starts_with(&locked_dir_prefix()), "{last_error}");
+            assert!(!result.root_unreadable);
             assert_eq!(samples.last().unwrap().errors, 1);
         }
         std::fs::remove_dir_all(&root).ok();
@@ -932,6 +968,7 @@ mod tests {
             );
             let last_error = result.last_error.unwrap();
             assert!(last_error.starts_with(&locked_dir_prefix()), "{last_error}");
+            assert!(!result.root_unreadable);
             assert_eq!(samples.last().unwrap().errors, 1);
         }
         std::fs::remove_dir_all(&root).ok();

@@ -97,7 +97,7 @@ Sync operations are asynchronous. Preview and execute return HTTP 202 with a tas
 | `POST` | `/api/tasks/:id/cancel` | Cancel a running task (returns 200 with `{ status: "cancel_requested" }`), or terminally cancel a persisted `awaiting_confirmation` task — a checksum conflict or mass-deletion guard decision point the user dismissed (returns 200 with `{ status: "cancelled" }`). Dismissing a mass-deletion park also clears the item's `awaiting_confirmation` state. Returns 404 if the task doesn't exist or is already in another terminal state. |
 | `GET` | `/api/tasks/:id/status` | Get one task's status: running tasks report phase/progress; terminal tasks report the persisted status plus `error_message`/`error_category` so polling clients can explain the outcome. |
 | `GET` | `/api/tasks/:id/events` | SSE event stream (`text/event-stream`). Pushes `phase_change` and `task_completed` events with a 30-second heartbeat. Returns 404 if the task doesn't exist. |
-| `GET` | `/api/events/stream` | Global SSE event stream (`text/event-stream`). Pushes all task events across all tasks. |
+| `GET` | `/api/events/stream` | Global SSE event stream (`text/event-stream`). Pushes all task events across all tasks, including the events of a disk scan (see [Disk scan status and events](#disk-scan-status-and-events)). |
 
 ### Task Event Types (SSE)
 
@@ -159,7 +159,8 @@ A maximum of 4 concurrent tasks. Excess tasks are queued, with status `current_s
 | `GET` | `/api/stats/storage` | Get storage statistics |
 | `GET` | `/api/stats/storage-analysis` | Get detailed storage analysis |
 | `GET` | `/api/stats/storage-overview` | Get storage overview summary |
-| `POST` | `/api/stats/storage-snapshot` | Trigger a storage snapshot |
+| `POST` | `/api/stats/storage-snapshot` | Trigger a storage snapshot (disk scan). Returns 202 with `{ status, task_id }`; 409 with `error_code` `snapshot_in_progress` while a scan runs |
+| `GET` | `/api/stats/storage-snapshot` | Get the state of the disk scan: idle, the running scan, or how the last one ended. Read from memory, never walks a directory |
 | `GET` | `/api/stats/storage-trend` | Get storage trend over time |
 | `GET` | `/api/stats/storage-by-platform` | Get storage breakdown by platform |
 | `GET` | `/api/stats/storage-top-repos` | Get top repositories by storage usage (optional query: `?dock_id=&limit=&with_growth=`; `with_growth` adds a `growth` object to every row, see the field notes) |
@@ -274,6 +275,55 @@ A maximum of 4 concurrent tasks. Excess tasks are queued, with status `current_s
   so a repository that actually shrank can show a `delta` of 0. Days without a
   snapshot are not reconstructed; the baseline is the closest row within the
   tolerance.
+
+### Disk scan status and events
+
+A disk scan runs in the background after `POST /api/stats/storage-snapshot`
+and also after startup and at UTC midnight. Every scan reports under its
+`task_id`: the one of the 202 response, or a new one for a scheduled scan.
+
+`GET /api/stats/storage-snapshot` returns the scan from memory, so a page can
+ask for it when it opens or when its event stream reconnects:
+
+- `{ "state": "idle" }` when no scan ran since the service started.
+- `state` is `waiting` (for the running sync tasks), `scanning` or `finalizing`
+  (writing the snapshot rows) while a scan runs, and `phase` holds the same
+  value. The other fields describe the scan: `task_id`, `started_at`
+  (RFC 3339), `docks_total`, `docks_done`, `current_dock_id`,
+  `current_dock_name`, `files_scanned`, `bytes_scanned`, `total_bytes_expected`
+  (the sum of the docks' previous snapshot sizes, `null` when a dock has no
+  snapshot yet), `current_path`, `errors`, `last_error`, `elapsed_secs`
+  (without the waiting phase) and `outcome: null`.
+- `state` is `completed` or `failed` once the scan ended. The fields are the
+  same, `phase` keeps the phase the scan ended in, and `outcome` is the summary
+  described below. The record of the last scan is kept until the next scan
+  starts.
+
+The global event stream carries the same scan as two event types:
+
+- `operation_progress`: `{ task_id, dock_id, phase, current, total, message, scan }`.
+  The outer fields keep their meaning: `phase` is `waiting`, `scanning` or
+  `finalizing`; `dock_id` is the dock being measured or `""`; `current` and
+  `total` count docks; `message` is `null`. The `scan` object is new and holds
+  `{ dock_name, dock_index, files_scanned, bytes_scanned, total_bytes_expected, current_path, errors, last_error, elapsed_secs }`.
+  A scan emits one event when it enters a phase and when it starts or finishes
+  a dock, and at most four more per second while it measures a dock.
+- `operation_completed`: `{ task_id, dock_id: "", success, summary }` once the
+  scan ended. `summary` is `{ success, docks_total, docks_done, docks_failed, files_count, total_size, errors, last_error, duration_secs, error_code, error, warning }`.
+  `error_code` is `list_docks_failed` (the dock list could not be read),
+  `walk_failed` (a dock folder could not be measured, or could not be read at
+  all — missing, not listable, on a disk that is not mounted) or `aborted`
+  (the service stopped before the scan finished); when the scan task itself
+  panics, `summary` holds only `error`. In the record of the status endpoint
+  the same scan ends with `outcome.error_code` = `panicked`, because there the
+  reason is kept even without the event. `warning` is set when the scan
+  completed although entries could not be read, which means the sizes are
+  understated.
+
+`current_path` and `last_error` are relative to the dock folder and cut to 120
+characters, so no path of the machine is published. The dock-level
+`sync_progress` and `sync_completed` events of the item `snapshot`, and the
+`sync_failed` of an aborted round, are unchanged.
 
 ## Platforms
 

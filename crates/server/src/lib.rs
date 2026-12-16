@@ -6,6 +6,7 @@ pub mod middleware;
 pub mod notification_persistence;
 pub mod platform_fixup;
 pub mod routes;
+pub mod scan_progress;
 pub mod scheduler_loop;
 pub mod snapshot;
 pub mod state;

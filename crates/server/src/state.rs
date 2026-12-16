@@ -67,6 +67,8 @@ pub struct AppState {
     pub cache_dir: Arc<RwLock<PathBuf>>,
     pub data_dir: std::path::PathBuf,
     pub snapshot_in_progress: Arc<AtomicBool>,
+    /// The disk scan that runs now, or how the last one ended.
+    pub scan_progress: crate::scan_progress::ScanProgressStore,
     pub last_snapshot_at: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     pub scheduler_enabled: Arc<RwLock<bool>>,
     pub task_manager: Arc<dyn TaskManager>,
@@ -280,6 +282,7 @@ fn build_app_state(
         cache_dir: Arc::new(RwLock::new(cache_dir)),
         data_dir,
         snapshot_in_progress: Arc::new(AtomicBool::new(false)),
+        scan_progress: Arc::new(std::sync::Mutex::new(None)),
         last_snapshot_at: Arc::new(std::sync::Mutex::new(None)),
         scheduler_enabled: Arc::new(RwLock::new(
             settings_map
