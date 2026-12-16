@@ -10,23 +10,12 @@ export default defineConfig({
   },
   build: {
     outDir: 'dist',
-    rolldownOptions: {
+    rollupOptions: {
       output: {
-        codeSplitting: {
-          groups: [
-            {
-              name: 'vendor-mui',
-              test: /node_modules[\\/]@mui[\\/](material|icons-material)[\\/]/,
-            },
-            {
-              name: 'vendor-recharts',
-              test: /node_modules[\\/]recharts[\\/]/,
-            },
-            {
-              name: 'vendor-react',
-              test: /node_modules[\\/](react|react-dom|react-router-dom)[\\/]/,
-            },
-          ],
+        manualChunks: {
+          "vendor-mui": ["@mui/material", "@mui/icons-material"],
+          "vendor-recharts": ["recharts"],
+          "vendor-react": ["react", "react-dom", "react-router-dom"],
         },
       },
     },
