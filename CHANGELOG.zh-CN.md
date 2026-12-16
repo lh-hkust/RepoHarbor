@@ -12,6 +12,8 @@
 - 存储统计概览页：回应「页面只有三张卡片且大量文字」的反馈，概览标签页改为指标卡 + 图表优先的布局——首屏是 8 张指标卡（数据盘剩余，超过磁盘空间阈值时显示为警示色；RepoHarbor 占用；近 7 天增量；预计写满；可回收缓存，附清理缓存入口；同步项占用；程序数据；仓库 · 同步项），其下是三张图（每个渡口所在盘一个使用率环形图，缓存所在盘不同时另加一个较小的环形图；RepoHarbor 占用构成环形图；近 30 天趋势迷你面积图，无快照的日期连线不断开），再往下一行是仓库排行（占用最大的 10 个仓库以横向条形展示，「查看全部」切换为完整列表）、平台分布环形图（图例可筛选仓库排行）与渡口列表（点击「查看各仓库」进入按渡口下钻）；解释性文字移入提示与图例弹层，「数据采集于」移到标签页行右侧，引导锚点与 `dock_repository` 下钻保持不变，并删除不再使用的磁盘行、次要行、仓库排行表格组件及仅被它们引用的 21 个存储文案键
 - 存储趋势面板：「每日明细」默认收起，通过「展开」/「收起」按钮切换；展开后只列出有快照的日期（不再出现「无快照」行），并精简为 4 列——日期、存储大小、相对前一快照的带符号增长（首日显示「—」）、文件数；去掉「增长率」「文件增长」「状态」三列，异常日已在图上标出，点击图下方的异常提示会自动展开明细并定位到对应行
 - 存储趋势面板：存储大小与数量两张趋势图的折线（及面积）在没有快照的日期不再断开——通过 recharts 的 `connectNulls` 直接连到下一个有数据的日期，横轴上标记这些日期的空心刻度随之去掉（两张图下方仅显示一次的「区间内有 N 天没有快照」仍是唯一的缺口提示），图下方的异常提示最多显示 3 条，超过时提供「查看全部」/「收起」切换
+- 前端测试工具链：强耦合三件套一次性升级——vitest `^2.1.0` → `^5.1.0`（实锁 5.1.2）、vite `^5.4.11` → `^8.4.0`（实锁 8.4.4）与 jsdom `^25.0.0` → `^31.0.0`（实锁 31.3.0），配套 @vitejs/plugin-react `^4.3.4` → `^6.3.0`（实锁 6.3.1），并把 `engines.node` 下限从 `>=20` 提升至 `>=22.12`（vitest 5 要求 Node ≥22.12 且 peer 依赖 Vite ≥6.4）；vite 8 已移除的 `manualChunks` 对象形式迁移为等义的 `build.rolldownOptions.output.codeSplitting` 分组，三个 vendor 分块（vendor-mui、vendor-recharts、vendor-react）保持原有拆分；共享测试 setup 改为导入 `@testing-library/jest-dom/vitest`，因为 vitest 5 删除了根入口匹配器类型所依赖的全局 jest 类型桥；StatCard 网格轨道断言改读 `minmax(0px, 1fr)`，因为 jsdom 31 重写的 CSS 引擎会为零长度轨道序列化出单位
+
 - 工具链：Rust 工具链 pin 自 1.94.0 抬升至 1.97.0（`rust-toolchain.toml` 及 `ci.yml`、`build-release.yml` 中五处 `dtolnay/rust-toolchain@` 步骤），CI/发布工作流的 Node 运行时自 20 抬升至 22（四处 `setup-node` 的 `node-version` 步骤——`frontend/package.json` 的 engines 归前端任务处理）：本地 rustup、CI 与发布构建自此用同一编译器编译，CI Node 运行时落在满足 vitest 5 Node >= 22.12 下限的 LTS 上，为前端测试运行器升级铺路；`Cargo.lock` 逐字节不变（工具链 pin 不移动依赖图），edition 保持 2021、rustfmt 1.97 无任何重排版，且 1.97.0 下 fmt、clippy 与整个 workspace 测试套件全部通过——五处最小改写（core 平台检测一处 `clippy::question_mark`、服务端事件桥一处 `clippy::collapsible_match`、三处 `clippy::unnecessary_sort_by` 排序键改写）让新 clippy 在 `-D warnings` 下零警告
 - 存储统计页收尾：存储页引导再弹出一次（版本由 2 升为 3），因为引导第 2、3 步的文案已改为描述「指标卡 + 图表」的概览页；趋势面板改版后不再被任何代码引用的 5 个存储趋势文案键（`storageTrendGrowthRate`、`storageTrendStatus`、`storageTrendNoSnapshot`、`storageTrendAnomaly`、`storageTrendNormal`）从中英两段一并删除
 - 文档：存储统计页 E2E 用例文档（`docs/integration-tests/storage-dashboard-redesign/e2e-test-cases.md`）按当前页面更新——8 张指标卡、三张图、带「查看全部」列表的仓库排行条形图、图例可筛选的平台分布环形图、渡口列表、默认收起的 4 列每日明细以及版本 3 的引导——不再描述此前的磁盘行、次级行与前 5 行排行表格
@@ -21,6 +23,9 @@
 - 存储概览页：趋势接口失败时，近 30 天趋势迷你图显示「加载趋势数据失败」；此前会显示「暂无趋势数据」，该文案现在只用于接口成功但没有快照的情况
 - 存储趋势面板：连点同一条异常提示时，每次都会滚动到每日明细的对应行——此前第二次点击没有反应，并且残留的待滚动日期会在之后收起再展开明细时意外触发滚动
 - 存储趋势面板：异常提示的「查看全部 / 收起」按钮与每日明细的「展开 / 收起」按钮带有 `aria-controls`，指向各自控制的区域
+### 安全
+
+- 前端 `npm audit`：工具链升级加上锁内传递依赖刷新（`@typescript-eslint` 至 8.76.0、`cross-spawn` 至 7.1.2、`minimatch` 至 11.0.13、`semver` 至 6.3.2）把 devDependencies 告警数从 17 项（critical 3 / high 4 / moderate 10，2026-12-15 实测）收敛到已知残留 2 项——react-router（high，传递依赖）与 react-router-dom（moderate，直接依赖）——其修复版 react-router-dom@7.18.7 属 6→7 跨主版本升级，不在本波已批准范围内；CI 的 `npm audit --audit-level=high` 步骤因此在后续波次裁决该升级前保持红
 
 ## [1.3.0] - 2026-12-15
 

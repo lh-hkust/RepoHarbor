@@ -477,19 +477,22 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
     ]);
     expect(window.getComputedStyle(overview).flexDirection).toBe('column');
     // Three equal chart tracks at lg, one below; 2fr / 1fr for the detail row at lg.
+    // jsdom 31's rewritten CSS engine serializes zero-length min tracks as `0px`,
+    // so the CSSOM values read back from the stylesheet rules carry the unit
+    // while the components still declare `minmax(0, ...)`.
     expect(gridTracksByBreakpoint(charts).map(([minWidth, tracks]) => [minWidth, tracks])).toEqual([
-      [0, 'minmax(0, 1fr)'],
-      [1200, 'repeat(3, minmax(0, 1fr))'],
+      [0, 'minmax(0px, 1fr)'],
+      [1200, 'repeat(3, minmax(0px, 1fr))'],
     ]);
     expect(gridTracksByBreakpoint(detail).map(([minWidth, tracks]) => [minWidth, tracks])).toEqual([
-      [0, 'minmax(0, 1fr)'],
-      [1200, 'minmax(0, 2fr) minmax(0, 1fr)'],
+      [0, 'minmax(0px, 1fr)'],
+      [1200, 'minmax(0px, 2fr) minmax(0px, 1fr)'],
     ]);
     // Eight equal KPI tracks at lg, 4 × 2 at md and 2 × 4 below.
     expect(gridTracksByBreakpoint(screen.getByTestId('storage-kpi-strip')).map(([minWidth, tracks]) => [minWidth, tracks])).toEqual([
-      [0, 'repeat(2, minmax(0, 1fr))'],
-      [900, 'repeat(4, minmax(0, 1fr))'],
-      [1200, 'repeat(8, minmax(0, 1fr))'],
+      [0, 'repeat(2, minmax(0px, 1fr))'],
+      [900, 'repeat(4, minmax(0px, 1fr))'],
+      [1200, 'repeat(8, minmax(0px, 1fr))'],
     ]);
   });
 

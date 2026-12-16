@@ -9,7 +9,11 @@ import { SectionHeader } from '../components/shared/SectionHeader';
 import { LegendDot } from '../components/shared/LegendDot';
 import StorageIcon from '@mui/icons-material/StorageOutlined';
 
-const EQUAL_TRACK = 'minmax(0, 1fr)';
+// jsdom 31's rewritten CSS engine serializes a zero-length min track as
+// `0px` instead of `0`, so the CSSOM value read back from the stylesheet
+// rule is `minmax(0px, 1fr)` while the component still declares
+// `minmax(0, 1fr)`.
+const EQUAL_TRACK = 'minmax(0px, 1fr)';
 
 // T20 / VI-19/20: StatCard is the single top-stat paradigm shared by
 // Dashboard and the storage stats page. These assertions pin its anatomy

@@ -117,7 +117,13 @@ describe('BatchAddReposModal - Rendering', () => {
 
 describe('BatchAddReposModal - URL Parsing and Preview', () => {
   it('parses multiple newline-separated URLs and shows preview rows', async () => {
-    const user = userEvent.setup();
+    // delay: null at setup drops the per-keystroke setTimeout(0) wait: these
+    // are the longest inputs in the suite, and under the full-suite parallel
+    // worker load the ~90 macro-task hops push the test over the default
+    // 5000ms timeout. Applied to every userEvent setup in this file; the
+    // raised per-case timeouts keep margin for a contended worker pool
+    // (vitest 5 + jsdom 31 run a heavier environment than the old chain).
+    const user = userEvent.setup({ delay: null });
     renderWithTheme(
       <BatchAddReposModal open={true} onClose={vi.fn()} dockId="dock1" onAdded={vi.fn()} />
     );
@@ -133,10 +139,11 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
 
     const rows = document.querySelectorAll('tbody > tr');
     expect(rows.length).toBe(3);
-  });
+  }, 15000);
 
   it('deduplicates URLs that differ only by trailing slash (case-insensitive)', async () => {
-    const user = userEvent.setup();
+    // delay: null — same reasoning as the multi-URL test above.
+    const user = userEvent.setup({ delay: null });
     renderWithTheme(
       <BatchAddReposModal open={true} onClose={vi.fn()} dockId="dock1" onAdded={vi.fn()} />
     );
@@ -150,10 +157,10 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
 
     const rows = document.querySelectorAll('tbody > tr');
     expect(rows.length).toBe(1);
-  });
+  }, 15000);
 
   it('marks invalid URLs as conflict in preview', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderWithTheme(
       <BatchAddReposModal open={true} onClose={vi.fn()} dockId="dock1" onAdded={vi.fn()} />
     );
@@ -170,7 +177,7 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
   });
 
   it('shows valid URL with parsed name and no conflict', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderWithTheme(
       <BatchAddReposModal open={true} onClose={vi.fn()} dockId="dock1" onAdded={vi.fn()} />
     );
@@ -188,7 +195,7 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
   });
 
   it('handles mixed valid and invalid URLs in preview', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     renderWithTheme(
       <BatchAddReposModal open={true} onClose={vi.fn()} dockId="dock1" onAdded={vi.fn()} />
     );
@@ -204,7 +211,7 @@ describe('BatchAddReposModal - URL Parsing and Preview', () => {
 
     const rows = document.querySelectorAll('tbody > tr');
     expect(rows.length).toBe(3);
-  });
+  }, 15000);
 });
 
 describe('BatchAddReposModal - Concurrency', () => {
@@ -260,7 +267,7 @@ describe('BatchAddReposModal - Concurrency', () => {
 
 describe('BatchAddReposModal - Status Transitions', () => {
   it('transitions status from pending to adding to success', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let resolveCreate: ((value: GitRepository) => void) | null = null;
 
     vi.mocked(api.createRepository).mockImplementation((_url: string) => {
@@ -288,7 +295,7 @@ describe('BatchAddReposModal - Status Transitions', () => {
   });
 
   it('shows failed status when createRepository rejects', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.createRepository).mockRejectedValue(new Error('Network error'));
 
     renderWithTheme(
@@ -306,7 +313,7 @@ describe('BatchAddReposModal - Status Transitions', () => {
 
 describe('BatchAddReposModal - Retry Failed', () => {
   it('retries only failed repos when Retry Failed is clicked', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
     vi.mocked(api.createRepository)
       .mockRejectedValueOnce(new Error('Network error'))
@@ -335,10 +342,10 @@ describe('BatchAddReposModal - Retry Failed', () => {
       'https://github.com/a/repo',
       expect.any(AbortSignal)
     );
-  });
+  }, 15000);
 
   it('shows Retry Failed button only when there are failures and adding is complete', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.createRepository).mockRejectedValue(new Error('Network error'));
 
     renderWithTheme(
@@ -359,7 +366,7 @@ describe('BatchAddReposModal - Retry Failed', () => {
 
 describe('BatchAddReposModal - Cancel', () => {
   it('aborts in-flight requests when Cancel is clicked', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     let capturedSignal: AbortSignal | null = null;
 
     vi.mocked(api.createRepository).mockImplementation((_url: string, signal?: AbortSignal) => {
@@ -392,7 +399,7 @@ describe('BatchAddReposModal - Cancel', () => {
   });
 
   it('shows Cancel button only during adding state', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
 
     renderWithTheme(
       <BatchAddReposModal open={true} onClose={vi.fn()} dockId="dock1" onAdded={vi.fn()} />
@@ -413,7 +420,7 @@ describe('BatchAddReposModal - Cancel', () => {
 
 describe('BatchAddReposModal - Auto-close', () => {
   it('auto-closes dialog when all repos succeed', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onClose = vi.fn();
     const onAdded = vi.fn();
 
@@ -432,10 +439,10 @@ describe('BatchAddReposModal - Auto-close', () => {
       expect(onAdded).toHaveBeenCalled();
       expect(onClose).toHaveBeenCalled();
     });
-  });
+  }, 15000);
 
   it('keeps dialog open when some repos fail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     const onClose = vi.fn();
 
     vi.mocked(api.createRepository)
@@ -456,10 +463,10 @@ describe('BatchAddReposModal - Auto-close', () => {
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'batchAddRetryFailed' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'batchAddCloseAfterComplete' })).toBeInTheDocument();
-  });
+  }, 15000);
 
   it('shows failure count message when repos fail', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.createRepository).mockRejectedValue(new Error('Network error'));
 
     renderWithTheme(
@@ -472,10 +479,10 @@ describe('BatchAddReposModal - Auto-close', () => {
     await waitFor(() => {
       expect(screen.getByText(/batchAddFailedCount/)).toBeInTheDocument();
     });
-  });
+  }, 15000);
 
   it('calls api.addRepoToDock with correct arguments after createRepository succeeds', async () => {
-    const user = userEvent.setup();
+    const user = userEvent.setup({ delay: null });
     vi.mocked(api.createRepository).mockResolvedValue(mockRepo('repo-abc', 'https://github.com/test/repo'));
 
     renderWithTheme(
