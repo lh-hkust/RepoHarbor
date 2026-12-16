@@ -2,12 +2,18 @@ mod common;
 
 use axum::body::Body;
 use axum::http::{Request, StatusCode};
+use chrono::Datelike;
+use repoharbor_core::error::DbError;
 use repoharbor_core::models::*;
+use repoharbor_core::repository::RepoStorageSnapshotRepository;
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
 use sea_orm::ConnectionTrait;
+use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::Mutex;
 use tower::ServiceExt;
+use tracing_subscriber::prelude::*;
 
 #[tokio::test]
 async fn test_global_stats_empty() {
@@ -1682,4 +1688,640 @@ async fn test_storage_overview_snapshot_taken_at_null_without_snapshot() {
         json.get("snapshot_taken_at"),
         Some(&serde_json::Value::Null)
     );
+}
+
+// ---- `with_growth` on GET /api/stats/storage-top-repos (GR-10 to GR-21) ----
+
+/// Latest snapshot day D of the growth scenarios: a Friday, so that the
+/// weekend gap of GR-17 can be expressed.
+fn latest_snapshot_day() -> chrono::NaiveDate {
+    chrono::NaiveDate::from_ymd_opt(2026, 12, 18).unwrap()
+}
+
+/// The day `offset` days before D, in the table's `YYYY-MM-DD` form.
+fn snapshot_day(offset: i64) -> String {
+    (latest_snapshot_day() + chrono::Duration::days(offset))
+        .format("%Y-%m-%d")
+        .to_string()
+}
+
+fn repo_snapshot_row(
+    date: &str,
+    repo_id: &str,
+    dock_id: &str,
+    storage_size: i64,
+) -> RepoStorageSnapshot {
+    RepoStorageSnapshot {
+        id: 0,
+        snapshot_date: date.to_string(),
+        repo_id: repo_id.to_string(),
+        dock_id: dock_id.to_string(),
+        storage_size,
+        source_size: storage_size,
+        release_size: 0,
+        created_at: format!("{date} 00:00:00"),
+    }
+}
+
+/// Replaces the snapshot rows of the day `offset` days before D with one row
+/// of the given size per `(repo_id, dock_id)` pair.
+async fn write_repo_snapshot_day(state: &Arc<AppState>, offset: i64, combos: &[(&str, &str, i64)]) {
+    let date = snapshot_day(offset);
+    let rows = combos
+        .iter()
+        .map(|(repo_id, dock_id, size)| repo_snapshot_row(&date, repo_id, dock_id, *size))
+        .collect();
+    state
+        .repo_storage_snapshot_repo
+        .replace_date(&date, rows)
+        .await
+        .unwrap();
+}
+
+fn source_item(repo_id: &str, dock_id: &str) -> NewSyncItem {
+    NewSyncItem {
+        repo_id: repo_id.to_string(),
+        dock_id: dock_id.to_string(),
+        item_type: "source".to_string(),
+        branch: "main".to_string(),
+        source_path: "/".to_string(),
+        mirror: true,
+        proxy: None,
+        exclude_patterns: vec![],
+        release_filter: None,
+        local_path_override: None,
+        sync_frequency: None,
+        dirty: false,
+        dirty_old_path: None,
+        sync_timeout_seconds: None,
+    }
+}
+
+/// Adds a repository with one synced source item of `storage_size` bytes in
+/// the dock, which makes it one more row of the ranking.
+async fn add_ranked_repo(
+    state: &Arc<AppState>,
+    dock_id: &str,
+    name: &str,
+    storage_size: i64,
+) -> String {
+    let repo = state
+        .git_repo
+        .create(&format!("https://github.com/owner1/{name}"), &[])
+        .await
+        .unwrap();
+    let item = state
+        .sync_item_repo
+        .create(source_item(&repo.id, dock_id))
+        .await
+        .unwrap();
+    state
+        .sync_item_repo
+        .update_storage_size(&item.id, storage_size)
+        .await
+        .unwrap();
+    repo.id
+}
+
+/// Sends `GET /api/stats/storage-top-repos{query}` and returns the status
+/// and the raw body.
+async fn fetch_top_repos(state: Arc<AppState>, query: &str) -> (StatusCode, String) {
+    let app = routes::create_router(state);
+    let response = app
+        .oneshot(
+            Request::builder()
+                .uri(format!("/api/stats/storage-top-repos{query}"))
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    (status, String::from_utf8(body.to_vec()).unwrap())
+}
+
+async fn fetch_top_repo_rows(state: Arc<AppState>, query: &str) -> Vec<serde_json::Value> {
+    let (status, body) = fetch_top_repos(state, query).await;
+    assert_eq!(status, StatusCode::OK, "body: {body}");
+    serde_json::from_str(&body).unwrap()
+}
+
+/// The `growth` object of a row whose windows are both `null`.
+const NULL_GROWTH: &str = r#","growth":{"7d":null,"30d":null}"#;
+
+/// The row of the fixture repository exactly as the endpoint serializes it,
+/// with `growth` appended verbatim.
+fn fixture_row_json(repo_id: &str, dock_id: &str, growth: &str) -> String {
+    format!(
+        "{{\"repo_id\":\"{repo_id}\",\"repo_name\":\"repo1\",\"repo_owner\":\"owner1\",\
+         \"dock_id\":\"{dock_id}\",\"dock_name\":\"test-dock\",\"platform\":\"github\",\
+         \"storage_size\":3000,\"sync_items_count\":2,\"source_count\":1,\
+         \"release_count\":1{growth}}}"
+    )
+}
+
+/// `(delta, rate_pct, from_date, to_date, calendar_days)` of one serialized
+/// window, or `None` when the window is `null`.
+fn window_fields(window: &serde_json::Value) -> Option<(i64, Option<f64>, String, String, i64)> {
+    if window.is_null() {
+        return None;
+    }
+    Some((
+        window["delta"].as_i64().unwrap(),
+        window["rate_pct"].as_f64(),
+        window["from_date"].as_str().unwrap().to_string(),
+        window["to_date"].as_str().unwrap().to_string(),
+        window["calendar_days"].as_i64().unwrap(),
+    ))
+}
+
+fn row_of<'a>(rows: &'a [serde_json::Value], repo_name: &str) -> &'a serde_json::Value {
+    rows.iter()
+        .find(|row| row["repo_name"] == repo_name)
+        .expect("the row is part of the ranking")
+}
+
+/// GR-10: without `with_growth`, and with it set to `false`, the response is
+/// byte for byte the ten-field array the endpoint produced before.
+#[tokio::test]
+async fn test_storage_top_repos_without_with_growth_is_unchanged() {
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    let expected = format!("[{}]", fixture_row_json(&repo_id, &dock_id, ""));
+
+    for query in ["?limit=1000", "?limit=1000&with_growth=false"] {
+        let (status, body) = fetch_top_repos(state.clone(), query).await;
+        assert_eq!(status, StatusCode::OK, "query {query}");
+        assert_eq!(body, expected, "query {query}");
+    }
+}
+
+/// GR-11: with an empty snapshot table every row reports both windows as `null`.
+#[tokio::test]
+async fn test_storage_top_repos_growth_is_null_on_an_empty_snapshot_table() {
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+
+    let (status, body) = fetch_top_repos(state, "?limit=1000&with_growth=true").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        format!("[{}]", fixture_row_json(&repo_id, &dock_id, NULL_GROWTH))
+    );
+}
+
+/// GR-12: rows of the latest day alone give every row `null` windows.
+#[tokio::test]
+async fn test_storage_top_repos_growth_is_null_with_only_the_latest_day() {
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    write_repo_snapshot_day(&state, 0, &[(&repo_id, &dock_id, 3000)]).await;
+
+    let (status, body) = fetch_top_repos(state, "?limit=1000&with_growth=true").await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        format!("[{}]", fixture_row_json(&repo_id, &dock_id, NULL_GROWTH))
+    );
+}
+
+/// GR-13: sizes 1000 and 1500 on the two latest days give `delta` 500 and
+/// `rate_pct` 50 for both windows, and the rows keep their `storage_size` order.
+#[tokio::test]
+async fn test_storage_top_repos_growth_reports_the_delta_and_rate() {
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    let larger = add_ranked_repo(&state, &dock_id, "repo2", 9000).await;
+    write_repo_snapshot_day(
+        &state,
+        -1,
+        &[(&repo_id, &dock_id, 1000), (&larger, &dock_id, 1000)],
+    )
+    .await;
+    write_repo_snapshot_day(
+        &state,
+        0,
+        &[(&repo_id, &dock_id, 1500), (&larger, &dock_id, 1500)],
+    )
+    .await;
+
+    let rows = fetch_top_repo_rows(state, "?limit=1000&with_growth=true").await;
+
+    let sizes: Vec<i64> = rows
+        .iter()
+        .map(|row| row["storage_size"].as_i64().unwrap())
+        .collect();
+    assert_eq!(sizes, [9000, 3000], "rows stay ordered by storage_size");
+    let expected = Some((500, Some(50.0), snapshot_day(-1), snapshot_day(0), 2));
+    for row in &rows {
+        assert_eq!(window_fields(&row["growth"]["7d"]), expected);
+        assert_eq!(window_fields(&row["growth"]["30d"]), expected);
+    }
+}
+
+/// GR-14 and GR-15: shrinking from 1000 to 900 gives `delta` -100 and
+/// `rate_pct` -10; growing from 0 bytes gives `rate_pct` null.
+#[tokio::test]
+async fn test_storage_top_repos_growth_reports_shrink_and_zero_baseline() {
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    let from_nothing = add_ranked_repo(&state, &dock_id, "repo2", 500).await;
+    write_repo_snapshot_day(
+        &state,
+        -1,
+        &[(&repo_id, &dock_id, 1000), (&from_nothing, &dock_id, 0)],
+    )
+    .await;
+    write_repo_snapshot_day(
+        &state,
+        0,
+        &[(&repo_id, &dock_id, 900), (&from_nothing, &dock_id, 500)],
+    )
+    .await;
+
+    let rows = fetch_top_repo_rows(state, "?limit=1000&with_growth=true").await;
+
+    assert_eq!(
+        window_fields(&row_of(&rows, "repo1")["growth"]["7d"]),
+        Some((-100, Some(-10.0), snapshot_day(-1), snapshot_day(0), 2))
+    );
+    assert_eq!(
+        window_fields(&row_of(&rows, "repo2")["growth"]["30d"]),
+        Some((500, None, snapshot_day(-1), snapshot_day(0), 2))
+    );
+}
+
+/// GR-16: with a row on every day each window starts on its nominal start
+/// date and spans exactly its own length.
+#[tokio::test]
+async fn test_storage_top_repos_growth_daily_rows_start_at_the_window_start() {
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    for offset in -40..=0 {
+        let size = if offset == 0 { 1500 } else { 1000 };
+        write_repo_snapshot_day(&state, offset, &[(&repo_id, &dock_id, size)]).await;
+    }
+
+    let rows = fetch_top_repo_rows(state, "?limit=1000&with_growth=true").await;
+
+    let growth = &rows[0]["growth"];
+    assert_eq!(
+        window_fields(&growth["7d"]),
+        Some((500, Some(50.0), snapshot_day(-6), snapshot_day(0), 7))
+    );
+    assert_eq!(
+        window_fields(&growth["30d"]),
+        Some((500, Some(50.0), snapshot_day(-29), snapshot_day(0), 30))
+    );
+}
+
+/// GR-17: when D is a Friday and the weekend has no rows, the 7-day window
+/// starts on the previous Friday and spans 8 days.
+#[tokio::test]
+async fn test_storage_top_repos_growth_skips_a_weekend_without_rows() {
+    assert_eq!(latest_snapshot_day().weekday(), chrono::Weekday::Fri);
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    // The working days of both weeks: -7 is the previous Friday, -6 and -5
+    // the weekend without rows.
+    for offset in [-11, -10, -9, -8, -7, -4, -3, -2, -1, 0] {
+        let size = if offset == 0 { 900 } else { 1000 };
+        write_repo_snapshot_day(&state, offset, &[(&repo_id, &dock_id, size)]).await;
+    }
+
+    let rows = fetch_top_repo_rows(state, "?limit=1000&with_growth=true").await;
+
+    let growth = &rows[0]["growth"];
+    assert_eq!(
+        window_fields(&growth["7d"]),
+        Some((-100, Some(-10.0), snapshot_day(-7), snapshot_day(0), 8))
+    );
+    // The nominal 30-day start lies before every row, so the baseline is the
+    // oldest row inside the slack.
+    assert_eq!(
+        window_fields(&growth["30d"]),
+        Some((-100, Some(-10.0), snapshot_day(-11), snapshot_day(0), 12))
+    );
+}
+
+/// GR-18: a window is `null` when only the latest day exists or when the only
+/// earlier row lies four days before the window's nominal start.
+#[tokio::test]
+async fn test_storage_top_repos_growth_is_null_without_a_row_in_the_slack() {
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    let late = add_ranked_repo(&state, &dock_id, "repo2", 2000).await;
+    let old = add_ranked_repo(&state, &dock_id, "repo3", 1000).await;
+    write_repo_snapshot_day(&state, -10, &[(&late, &dock_id, 1000)]).await;
+    write_repo_snapshot_day(&state, -33, &[(&old, &dock_id, 1000)]).await;
+    write_repo_snapshot_day(
+        &state,
+        0,
+        &[
+            (&repo_id, &dock_id, 3000),
+            (&late, &dock_id, 1000),
+            (&old, &dock_id, 1000),
+        ],
+    )
+    .await;
+
+    let rows = fetch_top_repo_rows(state, "?limit=1000&with_growth=true").await;
+
+    let only_latest = &row_of(&rows, "repo1")["growth"];
+    assert!(only_latest["7d"].is_null());
+    assert!(only_latest["30d"].is_null());
+    // Four days before the 7-day start: outside that window's slack, but the
+    // nearest row of the 30-day window.
+    let late = &row_of(&rows, "repo2")["growth"];
+    assert!(late["7d"].is_null());
+    assert_eq!(
+        window_fields(&late["30d"]),
+        Some((0, Some(0.0), snapshot_day(-10), snapshot_day(0), 11))
+    );
+    // Four days before the 30-day start.
+    let old = &row_of(&rows, "repo3")["growth"];
+    assert!(old["7d"].is_null());
+    assert!(old["30d"].is_null());
+}
+
+/// GR-19: `with_growth` accepts only `true` or `false`; any other value is
+/// rejected with the endpoint's JSON error body in the `validation` category.
+#[tokio::test]
+async fn test_storage_top_repos_rejects_an_invalid_with_growth() {
+    let state = common::setup_test_state().await;
+    let (_, _, _guard) = setup_storage_test_data(&state).await;
+
+    for value in ["abc", "TRUE", "1", ""] {
+        let (status, body) = fetch_top_repos(state.clone(), &format!("?with_growth={value}")).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "with_growth={value:?}");
+        let json: serde_json::Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(json["error_category"], "validation");
+        assert_eq!(json["error"], "with_growth must be true or false");
+        assert_eq!(json["status"], 400);
+    }
+}
+
+/// GR-20: `limit=9999` still returns at most 1000 rows, now each with `growth`.
+#[tokio::test]
+async fn test_storage_top_repos_growth_keeps_the_limit_cap() {
+    let state = common::setup_test_state().await;
+    let (dock_id, _, _guard) = setup_storage_test_data(&state).await;
+    // Together with the fixture repository these exceed the cap of 1000 rows.
+    for i in 0..1000 {
+        add_ranked_repo(&state, &dock_id, &format!("bulk{i}"), 1000 + i).await;
+    }
+
+    let rows = fetch_top_repo_rows(state, "?limit=9999&with_growth=true").await;
+
+    assert_eq!(rows.len(), 1000);
+    assert!(rows.iter().all(|row| row["growth"]["7d"].is_null()));
+    assert!(rows.iter().all(|row| row["growth"]["30d"].is_null()));
+}
+
+/// GR-21: when the latest snapshot date cannot be read, the ranking still
+/// answers 200 with `null` windows and logs one `stats:` warning that
+/// carries the error.
+#[tokio::test]
+async fn test_storage_top_repos_growth_latest_date_read_failure_warns() {
+    let mut state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    Arc::get_mut(&mut state)
+        .expect("the test state is not shared yet")
+        .repo_storage_snapshot_repo = Arc::new(ReadFailingRepo {
+        fail_latest_date: true,
+    });
+
+    let logs = LogCapture::default();
+    let (status, body) = {
+        let _log_guard = logs.install();
+        fetch_top_repos(state, "?with_growth=true").await
+    };
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        format!("[{}]", fixture_row_json(&repo_id, &dock_id, NULL_GROWTH))
+    );
+    let warning = logs.single_warning();
+    assert_eq!(warning.target, "repoharbor_server::routes::stats");
+    assert!(warning.message.starts_with("stats: "), "{warning:?}");
+    assert!(
+        warning.fields["error"].contains("injected read failure"),
+        "{warning:?}"
+    );
+    assert!(
+        !warning.fields.contains_key("dock_id"),
+        "no dock filter was requested: {warning:?}"
+    );
+}
+
+/// GR-21: the same degradation when the date is readable but the rows are
+/// not; the warning then carries the `dock_id` filter of the request.
+#[tokio::test]
+async fn test_storage_top_repos_growth_range_read_failure_warns() {
+    let mut state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    Arc::get_mut(&mut state)
+        .expect("the test state is not shared yet")
+        .repo_storage_snapshot_repo = Arc::new(ReadFailingRepo {
+        fail_latest_date: false,
+    });
+
+    let logs = LogCapture::default();
+    let (status, body) = {
+        let _log_guard = logs.install();
+        fetch_top_repos(state, &format!("?dock_id={dock_id}&with_growth=true")).await
+    };
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        format!("[{}]", fixture_row_json(&repo_id, &dock_id, NULL_GROWTH))
+    );
+    let warning = logs.single_warning();
+    assert!(
+        warning.fields["error"].contains("injected read failure"),
+        "{warning:?}"
+    );
+    assert_eq!(warning.fields["dock_id"], dock_id, "{warning:?}");
+}
+
+/// `dock_id` keeps narrowing the rows, and each row carries the growth of its
+/// own "repository × dock" combination.
+#[tokio::test]
+async fn test_storage_top_repos_growth_with_dock_filter() {
+    let state = common::setup_test_state().await;
+    let (dock_a, repo_id, _guard) = setup_storage_test_data(&state).await;
+    let second_dock_dir = tempfile::tempdir().unwrap();
+    let dock_b = state
+        .dock_repo
+        .create(
+            "other-dock",
+            second_dock_dir.path().to_str().unwrap(),
+            "{owner}/{repo}",
+        )
+        .await
+        .unwrap()
+        .id;
+    let item_in_b = state
+        .sync_item_repo
+        .create(source_item(&repo_id, &dock_b))
+        .await
+        .unwrap();
+    state
+        .sync_item_repo
+        .update_storage_size(&item_in_b.id, 5000)
+        .await
+        .unwrap();
+    write_repo_snapshot_day(
+        &state,
+        -1,
+        &[(&repo_id, &dock_a, 1000), (&repo_id, &dock_b, 1000)],
+    )
+    .await;
+    write_repo_snapshot_day(
+        &state,
+        0,
+        &[(&repo_id, &dock_a, 1500), (&repo_id, &dock_b, 900)],
+    )
+    .await;
+
+    let rows = fetch_top_repo_rows(
+        state.clone(),
+        &format!("?dock_id={dock_a}&with_growth=true"),
+    )
+    .await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        window_fields(&rows[0]["growth"]["7d"]),
+        Some((500, Some(50.0), snapshot_day(-1), snapshot_day(0), 2))
+    );
+
+    let rows = fetch_top_repo_rows(state, &format!("?dock_id={dock_b}&with_growth=true")).await;
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        window_fields(&rows[0]["growth"]["7d"]),
+        Some((-100, Some(-10.0), snapshot_day(-1), snapshot_day(0), 2))
+    );
+}
+
+/// Stands in for a snapshot table whose reads fail. With `fail_latest_date`
+/// unset the latest date is readable, which moves the failure to the row read.
+struct ReadFailingRepo {
+    fail_latest_date: bool,
+}
+
+#[async_trait::async_trait]
+impl RepoStorageSnapshotRepository for ReadFailingRepo {
+    async fn replace_date(
+        &self,
+        _date: &str,
+        _rows: Vec<RepoStorageSnapshot>,
+    ) -> Result<(), DbError> {
+        Ok(())
+    }
+
+    async fn query_range(
+        &self,
+        _from_date: &str,
+        _to_date: &str,
+    ) -> Result<Vec<RepoStorageSnapshot>, DbError> {
+        Err(DbError::Validation("injected read failure".to_string()))
+    }
+
+    async fn latest_date(&self) -> Result<Option<String>, DbError> {
+        if self.fail_latest_date {
+            Err(DbError::Validation("injected read failure".to_string()))
+        } else {
+            Ok(Some(snapshot_day(0)))
+        }
+    }
+
+    async fn delete_before_date(&self, _date: &str) -> Result<u64, DbError> {
+        Ok(0)
+    }
+}
+
+/// Every `tracing` event emitted on the thread the capture is installed on.
+#[derive(Clone, Default)]
+struct LogCapture(Arc<Mutex<Vec<CapturedLog>>>);
+
+#[derive(Debug)]
+struct CapturedLog {
+    level: tracing::Level,
+    target: String,
+    message: String,
+    fields: BTreeMap<String, String>,
+}
+
+impl LogCapture {
+    /// Captures the events of the current thread until the guard is dropped.
+    fn install(&self) -> tracing::subscriber::DefaultGuard {
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(self.clone()))
+    }
+
+    /// The only warning captured so far.
+    fn single_warning(self) -> CapturedLog {
+        let warnings: Vec<CapturedLog> = self
+            .0
+            .lock()
+            .unwrap()
+            .drain(..)
+            .filter(|log| log.level == tracing::Level::WARN)
+            .collect();
+        assert_eq!(warnings.len(), 1, "exactly one warning: {warnings:?}");
+        warnings.into_iter().next().unwrap()
+    }
+}
+
+impl<S> tracing_subscriber::Layer<S> for LogCapture
+where
+    S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+{
+    fn on_event(
+        &self,
+        event: &tracing::Event<'_>,
+        _ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        let mut collector = FieldCollector::default();
+        event.record(&mut collector);
+        self.0.lock().unwrap().push(CapturedLog {
+            level: *event.metadata().level(),
+            target: event.metadata().target().to_string(),
+            message: collector.message,
+            fields: collector.fields,
+        });
+    }
+}
+
+#[derive(Default)]
+struct FieldCollector {
+    message: String,
+    fields: BTreeMap<String, String>,
+}
+
+impl tracing::field::Visit for FieldCollector {
+    fn record_str(&mut self, field: &tracing::field::Field, value: &str) {
+        self.store(field.name(), value.to_string());
+    }
+
+    fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+        self.store(field.name(), format!("{value:?}"));
+    }
+}
+
+impl FieldCollector {
+    fn store(&mut self, name: &str, value: String) {
+        if name == "message" {
+            // A message recorded through `Debug` carries surrounding quotes.
+            self.message = value.trim_matches('"').to_string();
+        } else {
+            self.fields.insert(name.to_string(), value);
+        }
+    }
 }

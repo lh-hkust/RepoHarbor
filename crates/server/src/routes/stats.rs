@@ -4,11 +4,13 @@ use axum::{
     extract::{Query, State},
     Json,
 };
-use chrono::Utc;
-use repoharbor_core::models::{Dock, ItemFilter};
+use chrono::{NaiveDate, Utc};
+use repoharbor_core::error::DbError;
+use repoharbor_core::models::{Dock, ItemFilter, RepoStorageSnapshot};
 use repoharbor_core::paths;
-use repoharbor_core::repository::StorageSnapshotRepository;
+use repoharbor_core::repository::{RepoStorageSnapshotRepository, StorageSnapshotRepository};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::Arc;
@@ -651,6 +653,17 @@ pub async fn get_storage_by_platform(
     Ok(Json(items))
 }
 
+/// Days a growth window's baseline may lie before its nominal start date, so
+/// that weekends or holidays on which the app did not run still leave a row
+/// to compare against.
+const GROWTH_BASELINE_SLACK_DAYS: i64 = 3;
+
+/// Length in days of the short growth window (serialized as `7d`).
+const GROWTH_WINDOW_DAYS_7: i64 = 7;
+
+/// Length in days of the long growth window (serialized as `30d`).
+const GROWTH_WINDOW_DAYS_30: i64 = 30;
+
 #[derive(Serialize)]
 pub struct StorageTopRepoItem {
     pub repo_id: String,
@@ -663,12 +676,43 @@ pub struct StorageTopRepoItem {
     pub sync_items_count: i64,
     pub source_count: i64,
     pub release_count: i64,
+    /// Present only when the request asked for `with_growth=true`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub growth: Option<RepoGrowth>,
+}
+
+/// Growth of one "repository × dock" combination over one window, measured
+/// between two daily snapshots.
+#[derive(Serialize, Clone, Debug, PartialEq)]
+pub struct RepoGrowthWindow {
+    /// Size on the end date minus size on the start date, in bytes.
+    pub delta: i64,
+    /// `delta` as a percentage of the start size; `None` when the start size is 0.
+    pub rate_pct: Option<f64>,
+    /// Snapshot date the growth starts from.
+    pub from_date: String,
+    /// Snapshot date the growth ends on.
+    pub to_date: String,
+    /// End date minus start date, plus one.
+    pub calendar_days: i64,
+}
+
+/// Growth of one "repository × dock" combination over the 7-day and 30-day
+/// windows. A window is `None` ("insufficient data") when the combination has
+/// no row on the latest snapshot day or no baseline row within the slack.
+#[derive(Serialize, Clone, Debug, Default, PartialEq)]
+pub struct RepoGrowth {
+    #[serde(rename = "7d")]
+    pub d7: Option<RepoGrowthWindow>,
+    #[serde(rename = "30d")]
+    pub d30: Option<RepoGrowthWindow>,
 }
 
 #[derive(Deserialize)]
 pub struct StorageTopReposQuery {
     pub dock_id: Option<String>,
     pub limit: Option<String>,
+    pub with_growth: Option<String>,
 }
 
 pub async fn get_storage_top_repos(
@@ -690,29 +734,205 @@ pub async fn get_storage_top_repos(
         }
     };
 
+    let with_growth = match query.with_growth.as_deref() {
+        None | Some("false") => false,
+        Some("true") => true,
+        Some(_) => {
+            return Err(ApiError::BadRequest(
+                "with_growth must be true or false".to_string(),
+            ))
+        }
+    };
+
     let dock_id = query.dock_id.as_deref();
     let rows = state
         .sync_item_repo
         .get_storage_top_repos(dock_id, limit)
         .await?;
 
+    // Only a growth-enabled request pays for reading the snapshot table.
+    let growth_by_combo = if with_growth {
+        load_repo_growth(state.repo_storage_snapshot_repo.as_ref(), dock_id).await
+    } else {
+        HashMap::new()
+    };
+
     let items: Vec<StorageTopRepoItem> = rows
         .into_iter()
-        .map(|r| StorageTopRepoItem {
-            repo_id: r.repo_id,
-            repo_name: r.repo_name,
-            repo_owner: r.repo_owner,
-            dock_id: r.dock_id,
-            dock_name: r.dock_name,
-            platform: r.platform,
-            storage_size: r.storage_size,
-            sync_items_count: r.sync_items_count,
-            source_count: r.source_count,
-            release_count: r.release_count,
+        .map(|r| {
+            let growth = if with_growth {
+                Some(
+                    growth_by_combo
+                        .get(&(r.repo_id.clone(), r.dock_id.clone()))
+                        .cloned()
+                        .unwrap_or_default(),
+                )
+            } else {
+                None
+            };
+            StorageTopRepoItem {
+                repo_id: r.repo_id,
+                repo_name: r.repo_name,
+                repo_owner: r.repo_owner,
+                dock_id: r.dock_id,
+                dock_name: r.dock_name,
+                platform: r.platform,
+                storage_size: r.storage_size,
+                sync_items_count: r.sync_items_count,
+                source_count: r.source_count,
+                release_count: r.release_count,
+                growth,
+            }
         })
         .collect();
 
     Ok(Json(items))
+}
+
+/// Growth of every combination that has a snapshot row in the 30-day window
+/// plus slack, keyed by `(repo_id, dock_id)`. The table is read at most
+/// twice: once for its latest date and once for those rows.
+///
+/// An empty map means "no growth data". That is the normal result for an
+/// empty table; a failed read is logged and mapped to the same result, so the
+/// ranking still answers with `null` windows instead of failing.
+async fn load_repo_growth(
+    repo: &dyn RepoStorageSnapshotRepository,
+    dock_id: Option<&str>,
+) -> HashMap<(String, String), RepoGrowth> {
+    let latest_date = match repo.latest_date().await {
+        Ok(Some(date)) => date,
+        Ok(None) => return HashMap::new(),
+        Err(e) => {
+            warn_growth_read_failure(dock_id, &e);
+            return HashMap::new();
+        }
+    };
+    let Ok(latest) = NaiveDate::parse_from_str(&latest_date, "%Y-%m-%d") else {
+        return HashMap::new();
+    };
+
+    let from_date =
+        latest - chrono::Duration::days(GROWTH_WINDOW_DAYS_30 - 1 + GROWTH_BASELINE_SLACK_DAYS);
+    let from_date = from_date.format("%Y-%m-%d").to_string();
+    match repo.query_range(&from_date, &latest_date).await {
+        Ok(rows) => compute_repo_growth(&rows, &latest_date),
+        Err(e) => {
+            warn_growth_read_failure(dock_id, &e);
+            HashMap::new()
+        }
+    }
+}
+
+/// Reports a failed read of the per-repository snapshots. The ranking keeps
+/// working without the growth data, so this is a warning rather than an error.
+fn warn_growth_read_failure(dock_id: Option<&str>, e: &DbError) {
+    match dock_id {
+        Some(dock_id) => tracing::warn!(
+            error = %e,
+            dock_id = %dock_id,
+            "stats: failed to read per-repository storage snapshots"
+        ),
+        None => tracing::warn!(
+            error = %e,
+            "stats: failed to read per-repository storage snapshots"
+        ),
+    }
+}
+
+/// Growth of every combination in `rows` that has a row on `latest_date`,
+/// keyed by `(repo_id, dock_id)`. `rows` may come in any order.
+fn compute_repo_growth(
+    rows: &[RepoStorageSnapshot],
+    latest_date: &str,
+) -> HashMap<(String, String), RepoGrowth> {
+    let Ok(latest) = NaiveDate::parse_from_str(latest_date, "%Y-%m-%d") else {
+        return HashMap::new();
+    };
+
+    let mut by_combo: HashMap<(&str, &str), Vec<&RepoStorageSnapshot>> = HashMap::new();
+    for row in rows {
+        by_combo
+            .entry((row.repo_id.as_str(), row.dock_id.as_str()))
+            .or_default()
+            .push(row);
+    }
+
+    by_combo
+        .into_iter()
+        .map(|((repo_id, dock_id), mut combo_rows)| {
+            combo_rows.sort_by_key(|row| row.snapshot_date.as_str());
+            let growth = match combo_rows
+                .iter()
+                .find(|row| row.snapshot_date == latest_date)
+            {
+                Some(end) => RepoGrowth {
+                    d7: compute_window(&combo_rows, latest, end, GROWTH_WINDOW_DAYS_7),
+                    d30: compute_window(&combo_rows, latest, end, GROWTH_WINDOW_DAYS_30),
+                },
+                None => RepoGrowth::default(),
+            };
+            ((repo_id.to_string(), dock_id.to_string()), growth)
+        })
+        .collect()
+}
+
+/// Growth of one combination over the `window_days` days ending on `latest`.
+/// `combo_rows` is the combination's rows sorted by date ascending and `end`
+/// is its row on `latest`.
+///
+/// The baseline is the row dated within `[S - GROWTH_BASELINE_SLACK_DAYS,
+/// D - 1]` that lies closest to the nominal start `S = D - (window_days - 1)`;
+/// when two rows are equally close, the earlier one wins. `None` when no row
+/// falls in that range.
+fn compute_window(
+    combo_rows: &[&RepoStorageSnapshot],
+    latest: NaiveDate,
+    end: &RepoStorageSnapshot,
+    window_days: i64,
+) -> Option<RepoGrowthWindow> {
+    let nominal_start = latest - chrono::Duration::days(window_days - 1);
+    let earliest = nominal_start - chrono::Duration::days(GROWTH_BASELINE_SLACK_DAYS);
+
+    // Rows are sorted by date, so the last row before `nominal_start` and the
+    // first row at or after it are the closest candidates on either side.
+    let (mut before_start, mut at_or_after_start) = (None, None);
+    for (row, date) in combo_rows.iter().filter_map(|row| {
+        NaiveDate::parse_from_str(&row.snapshot_date, "%Y-%m-%d")
+            .ok()
+            .map(|date| (*row, date))
+    }) {
+        if !(earliest..latest).contains(&date) {
+            continue;
+        }
+        if date < nominal_start {
+            before_start = Some((row, date));
+        } else {
+            at_or_after_start = Some((row, date));
+            break;
+        }
+    }
+
+    let (base, base_date) = match (before_start, at_or_after_start) {
+        (Some(before), Some(after)) => {
+            if (nominal_start - before.1).num_days() <= (after.1 - nominal_start).num_days() {
+                before
+            } else {
+                after
+            }
+        }
+        (Some(base), None) | (None, Some(base)) => base,
+        (None, None) => return None,
+    };
+
+    let delta = end.storage_size - base.storage_size;
+    Some(RepoGrowthWindow {
+        delta,
+        rate_pct: (base.storage_size > 0).then(|| delta as f64 / base.storage_size as f64 * 100.0),
+        from_date: base.snapshot_date.clone(),
+        to_date: end.snapshot_date.clone(),
+        calendar_days: (latest - base_date).num_days() + 1,
+    })
 }
 
 #[derive(Serialize)]
@@ -1051,5 +1271,271 @@ mod tests {
         ] {
             assert!(v[key].is_null(), "{key} should serialize as null when None");
         }
+    }
+
+    /// Latest snapshot day of the `compute_repo_growth` scenarios: a Friday.
+    const LATEST_DATE: &str = "2026-12-18";
+
+    fn snapshot_date(offset_from_latest: i64) -> String {
+        let date = NaiveDate::from_ymd_opt(2026, 12, 18).unwrap()
+            + chrono::Duration::days(offset_from_latest);
+        date.format("%Y-%m-%d").to_string()
+    }
+
+    fn growth_row(date: &str, repo_id: &str, dock_id: &str, size: i64) -> RepoStorageSnapshot {
+        RepoStorageSnapshot {
+            id: 0,
+            snapshot_date: date.to_string(),
+            repo_id: repo_id.to_string(),
+            dock_id: dock_id.to_string(),
+            storage_size: size,
+            source_size: 0,
+            release_size: 0,
+            created_at: String::new(),
+        }
+    }
+
+    fn growth_of(rows: &[RepoStorageSnapshot], repo_id: &str, dock_id: &str) -> RepoGrowth {
+        compute_repo_growth(rows, LATEST_DATE)
+            .remove(&(repo_id.to_string(), dock_id.to_string()))
+            .expect("the combination has rows")
+    }
+
+    /// `(delta, rate_pct, from_date, calendar_days)` of one window, or `None`
+    /// when the window is missing.
+    fn window_summary(
+        window: &Option<RepoGrowthWindow>,
+    ) -> Option<(i64, Option<f64>, String, i64)> {
+        window
+            .as_ref()
+            .map(|w| (w.delta, w.rate_pct, w.from_date.clone(), w.calendar_days))
+    }
+
+    #[test]
+    fn test_compute_repo_growth_takes_each_window_baseline_at_its_start() {
+        // Rows arrive newest first to show the function does not rely on order.
+        let rows: Vec<RepoStorageSnapshot> = (-40..=0)
+            .rev()
+            .map(|offset| {
+                let size = match offset {
+                    0 => 1500,
+                    -6..=-1 => 1000,
+                    _ => 500,
+                };
+                growth_row(&snapshot_date(offset), "repo-1", "dock-1", size)
+            })
+            .collect();
+
+        let growth = growth_of(&rows, "repo-1", "dock-1");
+        assert_eq!(
+            window_summary(&growth.d7),
+            Some((500, Some(50.0), snapshot_date(-6), 7))
+        );
+        assert_eq!(
+            window_summary(&growth.d30),
+            Some((1000, Some(200.0), snapshot_date(-29), 30))
+        );
+        assert_eq!(growth.d7.as_ref().unwrap().to_date, LATEST_DATE);
+        assert_eq!(growth.d30.as_ref().unwrap().to_date, LATEST_DATE);
+    }
+
+    #[test]
+    fn test_compute_repo_growth_skips_a_weekend_without_rows() {
+        // 2026-12-18 is a Friday: rows on the working days of both weeks and
+        // none on Saturday 12-12 and Sunday 12-13.
+        let rows: Vec<RepoStorageSnapshot> = [-11, -10, -9, -8, -7, -4, -3, -2, -1, 0]
+            .map(|offset| {
+                growth_row(
+                    &snapshot_date(offset),
+                    "repo-1",
+                    "dock-1",
+                    if offset == 0 { 900 } else { 1000 },
+                )
+            })
+            .into();
+
+        let growth = growth_of(&rows, "repo-1", "dock-1");
+        assert_eq!(
+            window_summary(&growth.d7),
+            Some((-100, Some(-10.0), snapshot_date(-7), 8)),
+            "the baseline is the previous Friday"
+        );
+        assert_eq!(
+            window_summary(&growth.d30),
+            Some((-100, Some(-10.0), snapshot_date(-11), 12))
+        );
+    }
+
+    #[test]
+    fn test_compute_repo_growth_breaks_a_distance_tie_with_the_earlier_row() {
+        // The nominal 7-day start (-6) has no row; -7 and -5 are equally close.
+        let rows: Vec<RepoStorageSnapshot> = [-5, 0, -7]
+            .map(|offset| growth_row(&snapshot_date(offset), "repo-1", "dock-1", 100))
+            .into();
+
+        let growth = growth_of(&rows, "repo-1", "dock-1");
+        assert_eq!(
+            window_summary(&growth.d7),
+            Some((0, Some(0.0), snapshot_date(-7), 8))
+        );
+    }
+
+    #[test]
+    fn test_compute_repo_growth_starts_a_new_combination_at_its_earliest_row() {
+        let rows: Vec<RepoStorageSnapshot> = [(-2, 0), (-1, 0), (0, 500)]
+            .map(|(offset, size)| growth_row(&snapshot_date(offset), "repo-1", "dock-1", size))
+            .into();
+
+        let growth = growth_of(&rows, "repo-1", "dock-1");
+        let expected = Some((500, None, snapshot_date(-2), 3));
+        assert_eq!(window_summary(&growth.d7), expected);
+        assert_eq!(window_summary(&growth.d30), expected);
+    }
+
+    #[test]
+    fn test_compute_repo_growth_is_none_without_a_row_inside_the_slack() {
+        let only_latest = [growth_row(LATEST_DATE, "repo-1", "dock-1", 100)];
+        let growth = growth_of(&only_latest, "repo-1", "dock-1");
+        assert_eq!(window_summary(&growth.d7), None);
+        assert_eq!(window_summary(&growth.d30), None);
+
+        // Four days before the 7-day start: too far for that window, but the
+        // nearest row of the 30-day window.
+        let before_short_window = [
+            growth_row(&snapshot_date(-10), "repo-1", "dock-1", 100),
+            growth_row(LATEST_DATE, "repo-1", "dock-1", 100),
+        ];
+        let growth = growth_of(&before_short_window, "repo-1", "dock-1");
+        assert_eq!(window_summary(&growth.d7), None);
+        assert_eq!(
+            window_summary(&growth.d30),
+            Some((0, Some(0.0), snapshot_date(-10), 11))
+        );
+
+        // Four days before the 30-day start: too far for both windows.
+        let before_long_window = [
+            growth_row(&snapshot_date(-33), "repo-1", "dock-1", 100),
+            growth_row(LATEST_DATE, "repo-1", "dock-1", 100),
+        ];
+        let growth = growth_of(&before_long_window, "repo-1", "dock-1");
+        assert_eq!(window_summary(&growth.d7), None);
+        assert_eq!(window_summary(&growth.d30), None);
+    }
+
+    #[test]
+    fn test_compute_repo_growth_keeps_combinations_apart() {
+        let rows = [
+            growth_row(&snapshot_date(-1), "repo-1", "dock-1", 1000),
+            growth_row(LATEST_DATE, "repo-1", "dock-1", 1500),
+            // No row on the latest day: no end point to measure from.
+            growth_row(&snapshot_date(-1), "repo-1", "dock-2", 1000),
+            // A different repository in the same dock.
+            growth_row(LATEST_DATE, "repo-2", "dock-1", 999),
+        ];
+
+        let growth = compute_repo_growth(&rows, LATEST_DATE);
+        assert_eq!(growth.len(), 3);
+        let grown = &growth[&("repo-1".to_string(), "dock-1".to_string())];
+        assert_eq!(
+            window_summary(&grown.d7),
+            Some((500, Some(50.0), snapshot_date(-1), 2))
+        );
+        assert_eq!(
+            window_summary(&grown.d30),
+            Some((500, Some(50.0), snapshot_date(-1), 2))
+        );
+        for key in [
+            ("repo-1".to_string(), "dock-2".to_string()),
+            ("repo-2".to_string(), "dock-1".to_string()),
+        ] {
+            assert_eq!(growth[&key], RepoGrowth::default(), "{key:?}");
+        }
+    }
+
+    #[test]
+    fn test_compute_repo_growth_ignores_an_unparseable_latest_date() {
+        let rows = [growth_row(LATEST_DATE, "repo-1", "dock-1", 100)];
+        assert!(compute_repo_growth(&rows, "not-a-date").is_empty());
+    }
+
+    #[test]
+    fn test_storage_top_repo_item_growth_field_contract() {
+        fn item(growth: Option<RepoGrowth>) -> StorageTopRepoItem {
+            StorageTopRepoItem {
+                repo_id: "r".to_string(),
+                repo_name: "n".to_string(),
+                repo_owner: "o".to_string(),
+                dock_id: "d".to_string(),
+                dock_name: "dn".to_string(),
+                platform: "github".to_string(),
+                storage_size: 1,
+                sync_items_count: 1,
+                source_count: 1,
+                release_count: 0,
+                growth,
+            }
+        }
+        let legacy = [
+            "repo_id",
+            "repo_name",
+            "repo_owner",
+            "dock_id",
+            "dock_name",
+            "platform",
+            "storage_size",
+            "sync_items_count",
+            "source_count",
+            "release_count",
+        ];
+        let window = RepoGrowthWindow {
+            delta: 500,
+            rate_pct: Some(50.0),
+            from_date: "2026-12-17".to_string(),
+            to_date: "2026-12-18".to_string(),
+            calendar_days: 2,
+        };
+
+        // Without growth the ten legacy fields serialize exactly as before.
+        let without = serde_json::to_value(item(None)).unwrap();
+        let without = without.as_object().unwrap();
+        assert_eq!(without.len(), legacy.len());
+        for key in legacy {
+            assert!(without.contains_key(key), "missing key {key}");
+        }
+
+        let with = serde_json::to_value(item(Some(RepoGrowth {
+            d7: Some(window.clone()),
+            d30: None,
+        })))
+        .unwrap();
+        assert_eq!(with.as_object().unwrap().len(), legacy.len() + 1);
+        assert_eq!(
+            with["growth"],
+            serde_json::json!({
+                "7d": {
+                    "delta": 500,
+                    "rate_pct": 50.0,
+                    "from_date": "2026-12-17",
+                    "to_date": "2026-12-18",
+                    "calendar_days": 2
+                },
+                "30d": null
+            })
+        );
+
+        let empty = serde_json::to_value(item(Some(RepoGrowth::default()))).unwrap();
+        assert_eq!(
+            empty["growth"],
+            serde_json::json!({ "7d": null, "30d": null })
+        );
+
+        let mut from_nothing = window.clone();
+        from_nothing.rate_pct = None;
+        let from_nothing = serde_json::to_value(item(Some(RepoGrowth {
+            d7: Some(from_nothing),
+            d30: None,
+        })))
+        .unwrap();
+        assert!(from_nothing["growth"]["7d"]["rate_pct"].is_null());
     }
 }
