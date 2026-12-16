@@ -65,7 +65,7 @@ impl SettingsRepository for SettingsRepo {
 
         let txn = self.db.begin().await?;
 
-        let tables: [&str; 13] = [
+        let tables: [&str; 14] = [
             "sync_tasks",
             "run_logs",
             "schedules",
@@ -77,6 +77,7 @@ impl SettingsRepository for SettingsRepo {
             "docks",
             "git_repositories",
             "storage_snapshots",
+            "repo_storage_snapshots",
             "storage_stats_cache",
             "platform_tokens",
         ];
@@ -94,6 +95,7 @@ impl SettingsRepository for SettingsRepo {
                 "docks" => "DELETE FROM docks",
                 "git_repositories" => "DELETE FROM git_repositories",
                 "storage_snapshots" => "DELETE FROM storage_snapshots",
+                "repo_storage_snapshots" => "DELETE FROM repo_storage_snapshots",
                 "storage_stats_cache" => "DELETE FROM storage_stats_cache",
                 "platform_tokens" => "DELETE FROM platform_tokens",
                 _ => unreachable!(),
@@ -440,6 +442,33 @@ mod tests {
         assert!(
             all.is_empty(),
             "all settings should be cleared after factory_reset"
+        );
+    }
+
+    #[tokio::test]
+    async fn factory_reset_clears_repo_storage_snapshots() {
+        let db = setup_test_db().await;
+        let repo = SettingsRepo::new(db.clone());
+
+        db.execute_unprepared(
+            "INSERT INTO repo_storage_snapshots (snapshot_date, repo_id, dock_id, storage_size, source_size, release_size, created_at) VALUES ('2026-01-05', 'repo-1', 'dock-1', 100, 60, 40, '2026-01-05 00:00:00')",
+        )
+        .await
+        .unwrap();
+
+        repo.factory_reset().await.unwrap();
+
+        let rows = db
+            .query_all_raw(Statement::from_string(
+                DatabaseBackend::Sqlite,
+                "SELECT COUNT(*) AS cnt FROM repo_storage_snapshots".to_string(),
+            ))
+            .await
+            .unwrap();
+        let count: i64 = rows[0].try_get("", "cnt").unwrap();
+        assert_eq!(
+            count, 0,
+            "repo_storage_snapshots should be empty after factory_reset"
         );
     }
 

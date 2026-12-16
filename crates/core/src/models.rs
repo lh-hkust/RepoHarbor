@@ -1155,6 +1155,20 @@ pub struct StorageSnapshot {
     pub created_at: String,
 }
 
+/// One row per repository and dock combination per UTC day, holding the
+/// summed `storage_size` of the sync items of that combination.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RepoStorageSnapshot {
+    pub id: i32,
+    pub snapshot_date: String,
+    pub repo_id: String,
+    pub dock_id: String,
+    pub storage_size: i64,
+    pub source_size: i64,
+    pub release_size: i64,
+    pub created_at: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct StorageStatsCache {
     pub cache_size: i64,

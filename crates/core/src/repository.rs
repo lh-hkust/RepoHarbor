@@ -248,6 +248,26 @@ pub trait StorageSnapshotRepository: Send + Sync {
 }
 
 #[async_trait]
+pub trait RepoStorageSnapshotRepository: Send + Sync {
+    /// Replaces every row of `date` with `rows` inside one transaction.
+    /// The rows are expected to carry `date` as their `snapshot_date`.
+    async fn replace_date(&self, date: &str, rows: Vec<RepoStorageSnapshot>)
+        -> Result<(), DbError>;
+    /// Rows whose `snapshot_date` lies in `[from_date, to_date]` (both
+    /// bounds inclusive), ordered by date, `repo_id`, `dock_id` ascending.
+    async fn query_range(
+        &self,
+        from_date: &str,
+        to_date: &str,
+    ) -> Result<Vec<RepoStorageSnapshot>, DbError>;
+    /// Largest `snapshot_date` in the table; `None` when the table is empty.
+    async fn latest_date(&self) -> Result<Option<String>, DbError>;
+    /// Deletes the rows whose `snapshot_date` is strictly earlier than
+    /// `date` and returns the number of deleted rows.
+    async fn delete_before_date(&self, date: &str) -> Result<u64, DbError>;
+}
+
+#[async_trait]
 pub trait StorageStatsCacheRepository: Send + Sync {
     async fn upsert(&self, cache: StorageStatsCache) -> Result<(), DbError>;
     async fn get_latest(&self) -> Result<Option<StorageStatsCache>, DbError>;
