@@ -382,22 +382,157 @@ fn normalize_path_str(path: &Path) -> String {
     normalized.to_string_lossy().replace('\\', "/")
 }
 
-pub fn count_files_and_size_unbounded(path: &Path) -> (u64, u64) {
-    let mut file_count: u64 = 0;
-    let mut total_size: u64 = 0;
-    for entry in walkdir::WalkDir::new(path)
-        .into_iter()
-        .filter_map(|e| e.ok())
-        .filter(|e| !e.file_type().is_symlink())
-    {
-        if entry.file_type().is_file() {
-            file_count += 1;
-            if let Ok(meta) = entry.metadata() {
-                total_size += meta.len();
+/// Number of entries processed between two automatic progress samples at most.
+const WALK_PROGRESS_INTERVAL: u32 = 64;
+
+/// One progress sample taken while a directory tree is being walked.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WalkProgress<'a> {
+    /// Number of files counted so far.
+    pub files: u64,
+    /// Number of bytes counted so far.
+    pub bytes: u64,
+    /// Entry that was processed last, relative to the walk root; `.` is the root itself.
+    pub dir: &'a Path,
+    /// Number of entries that could not be read so far.
+    pub errors: u64,
+}
+
+/// Totals of a directory walk.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct WalkResult {
+    /// Number of regular files counted.
+    pub files_count: u64,
+    /// Sum of the sizes of the counted files.
+    pub total_size: u64,
+    /// Number of entries that could not be read; they are skipped rather than counted.
+    pub errors: u64,
+    /// `<relative path>: <error>` of the entry that failed last. Never contains the
+    /// absolute walk root.
+    pub last_error: Option<String>,
+}
+
+impl WalkResult {
+    /// Records one entry that could not be read.
+    fn record_error(&mut self, relative_path: &Path, message: &str) {
+        self.errors += 1;
+        self.last_error = Some(format!("{}: {}", relative_path.display(), message));
+    }
+}
+
+/// Counts files and their total size under `path`, reporting progress while walking.
+///
+/// The walk is single-threaded, does not follow symbolic links and counts the same files
+/// and bytes as [`count_files_and_size_unbounded`]. Entries that cannot be read are skipped
+/// and counted in [`WalkResult::errors`] instead of ending the walk.
+///
+/// `on_progress` receives a sample whenever the walk moves to another directory, after at
+/// most 64 processed entries, and once more when the walk ends. Returning `false` stops
+/// the walk; the returned totals then cover only the entries that were processed before
+/// that sample.
+pub fn count_files_and_size_with_progress(
+    path: &Path,
+    on_progress: &mut dyn FnMut(WalkProgress<'_>) -> bool,
+) -> WalkResult {
+    walk_entries(path, walkdir::WalkDir::new(path).into_iter(), on_progress)
+}
+
+/// Counts the entries that `entries` yields below `root`; see
+/// [`count_files_and_size_with_progress`] for the rules.
+fn walk_entries<I>(
+    root: &Path,
+    entries: I,
+    on_progress: &mut dyn FnMut(WalkProgress<'_>) -> bool,
+) -> WalkResult
+where
+    I: Iterator<Item = Result<walkdir::DirEntry, walkdir::Error>>,
+{
+    let mut result = WalkResult::default();
+    let mut since_sample: u32 = 0;
+    // Parent directory of the entry reported last. It is empty until the first sample,
+    // which therefore always fires.
+    let mut last_dir = PathBuf::new();
+    let mut last_reported = PathBuf::from(".");
+    for item in entries {
+        let entry_path: &Path = match &item {
+            Ok(entry) => entry.path(),
+            Err(err) => err.path().unwrap_or(root),
+        };
+        let dir_changed = Some(last_dir.as_path()) != entry_path.parent();
+        match &item {
+            Ok(entry) => {
+                let file_type = entry.file_type();
+                if !file_type.is_symlink() && file_type.is_file() {
+                    result.files_count += 1;
+                    match entry.metadata() {
+                        Ok(meta) => result.total_size += meta.len(),
+                        Err(err) => result
+                            .record_error(relative_to_root(root, entry_path), &err.to_string()),
+                    }
+                }
+            }
+            Err(err) => {
+                result.record_error(relative_to_root(root, entry_path), &walk_error_message(err))
+            }
+        }
+        since_sample += 1;
+        if dir_changed || since_sample >= WALK_PROGRESS_INTERVAL {
+            since_sample = 0;
+            last_dir = entry_path
+                .parent()
+                .map(Path::to_path_buf)
+                .unwrap_or_default();
+            last_reported = relative_to_root(root, entry_path).to_path_buf();
+            let progress = WalkProgress {
+                files: result.files_count,
+                bytes: result.total_size,
+                dir: last_reported.as_path(),
+                errors: result.errors,
+            };
+            if !on_progress(progress) {
+                return result;
             }
         }
     }
-    (file_count, total_size)
+    // The last sample always carries the totals of the finished walk.
+    on_progress(WalkProgress {
+        files: result.files_count,
+        bytes: result.total_size,
+        dir: last_reported.as_path(),
+        errors: result.errors,
+    });
+    result
+}
+
+/// Returns `entry_path` relative to the walk root, or `.` when it is the root itself.
+///
+/// Every path that walkdir yields is built from the root, so stripping succeeds for real
+/// entries. The file name is only a fallback, so that an absolute path is never reported.
+fn relative_to_root<'a>(root: &Path, entry_path: &'a Path) -> &'a Path {
+    match entry_path.strip_prefix(root) {
+        Ok(relative) if !relative.as_os_str().is_empty() => relative,
+        Ok(_) => Path::new("."),
+        Err(_) => entry_path
+            .file_name()
+            .map(Path::new)
+            .unwrap_or(Path::new(".")),
+    }
+}
+
+/// Describes a walk failure without the absolute path that the `Display` implementation
+/// of `walkdir::Error` prints.
+fn walk_error_message(err: &walkdir::Error) -> String {
+    match err.io_error() {
+        Some(io_err) => io_err.to_string(),
+        None => "filesystem loop".to_string(),
+    }
+}
+
+/// Counts every file under `path` and their total size; see
+/// [`count_files_and_size_with_progress`] for the counting rules.
+pub fn count_files_and_size_unbounded(path: &Path) -> (u64, u64) {
+    let result = count_files_and_size_with_progress(path, &mut |_| true);
+    (result.files_count, result.total_size)
 }
 
 pub fn is_path_descendant(child: &Path, parent: &Path) -> bool {
@@ -569,6 +704,237 @@ mod tests {
         let (count, size) = count_files_and_size_unbounded(path);
         assert_eq!(count, 0);
         assert_eq!(size, 0);
+    }
+
+    /// One recorded progress sample, kept as owned values for assertions.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    struct Sample {
+        files: u64,
+        bytes: u64,
+        errors: u64,
+        dir: PathBuf,
+    }
+
+    fn sample_of(progress: WalkProgress<'_>) -> Sample {
+        Sample {
+            files: progress.files,
+            bytes: progress.bytes,
+            errors: progress.errors,
+            dir: PathBuf::from(progress.dir),
+        }
+    }
+
+    /// Builds the tree used by the walk tests and returns its root: `a.txt` (3 bytes),
+    /// `empty/`, `sub/b.bin` (5 bytes), `sub/locked/secret.txt` (6 bytes) and
+    /// `sub/deep/c.txt` (0 bytes).
+    fn make_walk_tree(tag: &str) -> PathBuf {
+        let root = std::env::temp_dir().join(format!("rh_walk_{}_{}", tag, uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("empty")).unwrap();
+        std::fs::create_dir_all(root.join("sub/locked")).unwrap();
+        std::fs::create_dir_all(root.join("sub/deep")).unwrap();
+        std::fs::write(root.join("a.txt"), "aaa").unwrap();
+        std::fs::write(root.join("sub/b.bin"), "bbbbb").unwrap();
+        std::fs::write(root.join("sub/locked/secret.txt"), "secret").unwrap();
+        std::fs::write(root.join("sub/deep/c.txt"), "").unwrap();
+        root
+    }
+
+    /// Creates `count` files in `dir`, the file at `index` being `index % 13` bytes long,
+    /// and returns their total size.
+    fn make_files(dir: &Path, count: usize) -> u64 {
+        let mut total = 0;
+        for index in 0..count {
+            let size = index % 13;
+            std::fs::write(dir.join(format!("f{index}.txt")), "x".repeat(size)).unwrap();
+            total += size as u64;
+        }
+        total
+    }
+
+    /// Walks `root` and keeps every progress sample that the callback receives.
+    fn collect_samples(root: &Path) -> (WalkResult, Vec<Sample>) {
+        let mut samples = Vec::new();
+        let result = count_files_and_size_with_progress(root, &mut |progress| {
+            samples.push(sample_of(progress));
+            true
+        });
+        (result, samples)
+    }
+
+    /// `sub/locked` as the walk reports it, followed by the message separator.
+    fn locked_dir_prefix() -> String {
+        format!("{}: ", Path::new("sub").join("locked").display())
+    }
+
+    #[test]
+    fn test_walk_with_progress_matches_unbounded_walk() {
+        let root = make_walk_tree("match");
+        let (result, samples) = collect_samples(&root);
+        assert_eq!(count_files_and_size_unbounded(&root), (4, 14));
+        assert_eq!((result.files_count, result.total_size), (4, 14));
+        assert_eq!(result.errors, 0);
+        assert_eq!(result.last_error, None);
+        let last = samples.last().unwrap();
+        assert_eq!((last.files, last.bytes, last.errors), (4, 14, 0));
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn test_walk_progress_samples_are_monotonic_and_relative() {
+        let root = std::env::temp_dir().join(format!("rh_walk_samples_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(root.join("flat")).unwrap();
+        std::fs::create_dir_all(root.join("nested/deep/deeper")).unwrap();
+        let mut expected_bytes = make_files(&root.join("flat"), 120);
+        expected_bytes += make_files(&root.join("nested/deep/deeper"), 80);
+        let (result, samples) = collect_samples(&root);
+        assert!(
+            samples.len() >= 2,
+            "the first entry and the end of the walk must both report"
+        );
+        assert_eq!(samples[0].files, 0);
+        assert_eq!(samples[0].dir, PathBuf::from("."));
+        for pair in samples.windows(2) {
+            assert!(pair[1].files >= pair[0].files);
+            assert!(pair[1].bytes >= pair[0].bytes);
+            assert!(pair[1].errors >= pair[0].errors);
+        }
+        let last = samples.last().unwrap();
+        assert_eq!(
+            (last.files, last.bytes, last.errors),
+            (200, expected_bytes, 0)
+        );
+        assert_eq!(
+            (result.files_count, result.total_size, result.errors),
+            (200, expected_bytes, 0)
+        );
+        let root_string = root.to_string_lossy();
+        for sample in &samples {
+            assert!(sample.dir.is_relative(), "{}", sample.dir.display());
+            assert!(!sample.dir.to_string_lossy().contains(root_string.as_ref()));
+            assert!(root.join(&sample.dir).exists(), "{}", sample.dir.display());
+        }
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn test_walk_progress_callback_can_stop_the_walk() {
+        let root = std::env::temp_dir().join(format!("rh_walk_stop_{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&root).unwrap();
+        make_files(&root, 200);
+        let mut samples = Vec::new();
+        let result = count_files_and_size_with_progress(&root, &mut |progress| {
+            samples.push(sample_of(progress));
+            progress.files < 5
+        });
+        assert!(result.files_count >= 5 && result.files_count < 200);
+        let last = samples.last().unwrap();
+        assert_eq!(
+            (last.files, last.bytes, last.errors),
+            (result.files_count, result.total_size, result.errors)
+        );
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[test]
+    fn test_walk_reports_a_missing_root_as_one_error() {
+        let root = std::env::temp_dir().join(format!("rh_walk_missing_{}", uuid::Uuid::new_v4()));
+        let (result, samples) = collect_samples(&root);
+        assert_eq!(
+            (result.files_count, result.total_size, result.errors),
+            (0, 0, 1)
+        );
+        let last_error = result.last_error.unwrap();
+        assert!(last_error.starts_with(".: "), "{last_error}");
+        assert!(!last_error.contains(root.to_string_lossy().as_ref()));
+        assert_eq!(samples.last().unwrap().errors, 1);
+    }
+
+    #[test]
+    fn test_walk_keeps_counting_after_a_read_error() {
+        let root = make_walk_tree("read_error");
+        // A real walk failure for a path below the root, yielded right after the root
+        // entry so that every file is still ahead of the walk.
+        let missing = root.join("gone");
+        let entries = walkdir::WalkDir::new(&root)
+            .into_iter()
+            .enumerate()
+            .flat_map(|(index, item)| {
+                let injected = (index == 1)
+                    .then(|| walkdir::WalkDir::new(&missing).into_iter().next().unwrap());
+                std::iter::once(item).chain(injected)
+            });
+        let mut samples = Vec::new();
+        let result = walk_entries(&root, entries, &mut |progress| {
+            samples.push(sample_of(progress));
+            true
+        });
+        assert_eq!(
+            (result.files_count, result.total_size, result.errors),
+            (4, 14, 1)
+        );
+        let last_error = result.last_error.unwrap();
+        assert!(last_error.starts_with("gone: "), "{last_error}");
+        assert!(!last_error.contains(root.to_string_lossy().as_ref()));
+        assert_eq!(samples.last().unwrap().errors, 1);
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn test_walk_counts_unreadable_directory_without_stopping() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = make_walk_tree("unreadable");
+        let locked = root.join("sub/locked");
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+        // Permission bits do not restrain root; keep the assertions meaningful there.
+        let walked = std::fs::read_dir(&locked)
+            .is_err()
+            .then(|| collect_samples(&root));
+        std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+        if let Some((result, samples)) = walked {
+            assert_eq!(
+                (result.files_count, result.total_size, result.errors),
+                (3, 8, 1)
+            );
+            let last_error = result.last_error.unwrap();
+            assert!(last_error.starts_with(&locked_dir_prefix()), "{last_error}");
+            assert_eq!(samples.last().unwrap().errors, 1);
+        }
+        std::fs::remove_dir_all(&root).ok();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn test_walk_counts_unreadable_directory_without_stopping() {
+        let root = make_walk_tree("unreadable");
+        let locked = root.join("sub/locked");
+        // Denying Everyone the right to list this directory keeps it unreadable for the
+        // walk, while the owner can still remove the deny entry afterwards.
+        let denied = std::process::Command::new("icacls")
+            .arg(&locked)
+            .args(["/deny", "*S-1-1-0:(RD)"])
+            .output()
+            .map(|output| output.status.success())
+            .unwrap_or(false);
+        let walked =
+            (denied && std::fs::read_dir(&locked).is_err()).then(|| collect_samples(&root));
+        if denied {
+            std::process::Command::new("icacls")
+                .arg(&locked)
+                .args(["/remove:d", "*S-1-1-0"])
+                .output()
+                .ok();
+        }
+        if let Some((result, samples)) = walked {
+            assert_eq!(
+                (result.files_count, result.total_size, result.errors),
+                (3, 8, 1)
+            );
+            let last_error = result.last_error.unwrap();
+            assert!(last_error.starts_with(&locked_dir_prefix()), "{last_error}");
+            assert_eq!(samples.last().unwrap().errors, 1);
+        }
+        std::fs::remove_dir_all(&root).ok();
     }
 
     #[test]
