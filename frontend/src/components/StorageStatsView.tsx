@@ -53,8 +53,25 @@ import { logger } from '../utils/logger';
 import { diskScanFreshness } from '../utils/storageMetrics';
 import { truncateDiskScanPath } from '../utils/diskScanProgress';
 import { useDiskScan } from '../hooks/useDiskScan';
+import { useChartTheme } from '../hooks/useChartTheme';
+import type { ChartSeriesKey } from '../hooks/useChartTheme';
 
 type StatsTab = 'overview' | 'trend';
+
+/**
+ * The colour key at the top of the legend popover: every chart role of the
+ * page with its label, in legend order. A colour is never the only carrier of
+ * a meaning (G12), so each dot is followed by its text.
+ */
+const LEGEND_COLOR_KEY: ReadonlyArray<{ key: ChartSeriesKey; label: TranslationKey }> = [
+  { key: 'source', label: 'storagePlatformSourceSize' },
+  { key: 'release', label: 'storagePlatformReleaseSize' },
+  { key: 'cache', label: 'storageCacheShort' },
+  { key: 'programData', label: 'storageProgramData' },
+  { key: 'otherFiles', label: 'storageOtherFilesShort' },
+  { key: 'total', label: 'storageDockPathSize' },
+  { key: 'anomaly', label: 'storageTrendAnomalyPoint' },
+];
 
 /**
  * Storage statistics page (v2 overview): the first screen is eight KPI cards
@@ -66,6 +83,7 @@ type StatsTab = 'overview' | 'trend';
 export function StorageStatsView({ onToast }: { onToast?: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
   const { t } = useConfig();
   const navigate = useNavigate();
+  const chartTheme = useChartTheme();
   const [tab, setTab] = useState<StatsTab>('overview');
   const [stats, setStats] = useState<StorageStats | null>(null);
   const [overview, setOverview] = useState<StorageOverview | null>(null);
@@ -679,8 +697,9 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
         />
       )}
 
-      {/* Legend & definitions: a keyboard-openable plain-text list (02b
-          section 6), opened from the info icon beside the ranking title. */}
+      {/* Legend & definitions: a keyboard-openable list (02b section 6),
+          opened from the info icon beside the ranking title. It opens with the
+          colour key of the page's charts; the definitions below stay text. */}
       <Popover
         open={Boolean(legendAnchorEl)}
         anchorEl={legendAnchorEl}
@@ -689,6 +708,25 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
         transformOrigin={{ vertical: 'top', horizontal: 'right' }}
       >
         <Box sx={{ p: 2, maxWidth: 340, display: 'flex', flexDirection: 'column', gap: 1 }}>
+          <Box
+            data-testid="legend-color-key"
+            sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 1.5, rowGap: 0.5, pb: 1, borderBottom: 1, borderColor: 'divider' }}
+          >
+            {LEGEND_COLOR_KEY.map(({ key, label }) => (
+              <Box key={key} component="div" sx={{ display: 'inline-flex', alignItems: 'center', gap: 0.5 }}>
+                {/* Same 8px dot as the shared LegendDot; the dot is decoration
+                    and carries the test id, so it is drawn here rather than by
+                    the shared component, which takes a colour only. */}
+                <Box
+                  component="span"
+                  data-testid={`legend-dot-${key}`}
+                  aria-hidden
+                  sx={{ width: 8, height: 8, borderRadius: '50%', display: 'inline-block', bgcolor: chartTheme.series[key], flexShrink: 0 }}
+                />
+                <Typography variant="body2">{t(label)}</Typography>
+              </Box>
+            ))}
+          </Box>
           <Typography variant="body2">{t('storageLegendRepoHarbor')}</Typography>
           <Typography variant="body2">{t('storageLegendOtherData')}</Typography>
           <Typography variant="body2">{t('storageLegendFree')}</Typography>

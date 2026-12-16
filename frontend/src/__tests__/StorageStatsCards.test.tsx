@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { useContext, useMemo } from 'react';
 import type { ReactNode } from 'react';
-import { screen, waitFor, fireEvent, within, act } from '@testing-library/react';
+import { screen, waitFor, fireEvent, within, act, renderHook } from '@testing-library/react';
 import { Card } from '@mui/material';
+import { ThemeProvider } from '@mui/material/styles';
 import StorageIcon from '@mui/icons-material/StorageOutlined';
 import { renderWithProviders, renderWithTheme } from '../test-utils';
-import { descendantFontSizesFor, gridTracksByBreakpoint, hoverDeclarationsFor } from '../test-style';
+import { computedColorOf, descendantFontSizesFor, gridTracksByBreakpoint, hoverDeclarationsFor } from '../test-style';
+import { createAppTheme } from '../theme/index';
+import { useChartTheme } from '../hooks/useChartTheme';
+import type { ChartSeriesKey } from '../hooks/useChartTheme';
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { StorageStatsView } from '../components/StorageStatsView';
 import { DashboardView } from '../components/DashboardView';
@@ -708,6 +712,58 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
     for (const key of ['storageLegendRepoHarbor', 'storageLegendOtherData', 'storageLegendFree', 'storageLegendComposition', 'storageLegendLengthBar', 'storageLegendGrowthBar']) {
       const text = screen.getByText(key);
       expect(text.className).toContain('MuiTypography-body2');
+    }
+  });
+
+  // The colour key at the top of the legend popover (CC-V8): one dot per chart
+  // role in legend order, coloured like the role and followed by its label.
+  const COLOR_KEY: ReadonlyArray<{ key: ChartSeriesKey; label: string }> = [
+    { key: 'source', label: 'storagePlatformSourceSize' },
+    { key: 'release', label: 'storagePlatformReleaseSize' },
+    { key: 'cache', label: 'storageCacheShort' },
+    { key: 'programData', label: 'storageProgramData' },
+    { key: 'otherFiles', label: 'storageOtherFilesShort' },
+    { key: 'total', label: 'storageDockPathSize' },
+    { key: 'anomaly', label: 'storageTrendAnomalyPoint' },
+  ];
+
+  /** The chart colours a component sees under the app theme of the given colour mode. */
+  function chartSeriesIn(mode: 'light' | 'dark') {
+    const theme = createAppTheme(mode, 'base');
+    const wrapper = ({ children }: { children: ReactNode }) => <ThemeProvider theme={theme}>{children}</ThemeProvider>;
+    return renderHook(() => useChartTheme(), { wrapper }).result.current.series;
+  }
+
+  /** Renders the page in the given colour mode, opens the legend popover and returns its colour key. */
+  async function openColorKeyIn(mode: 'light' | 'dark') {
+    const theme = createAppTheme(mode, 'base');
+    renderWithProviders(
+      <MemoryRouter>
+        <ThemeProvider theme={theme}><StorageStatsView /></ThemeProvider>
+        <LocationProbe />
+      </MemoryRouter>,
+    );
+    await waitFor(() => {
+      expect(screen.getByText('storageTabOverview')).toBeTruthy();
+    });
+    expect(screen.queryByTestId('legend-color-key')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'storageLegendAndScope' }));
+    return within(screen.getByTestId('legend-color-key'));
+  }
+
+  it.each(['light', 'dark'] as const)('the legend popover opens with a colour key of one dot per chart role, %s theme (CC-V8)', async (mode) => {
+    useDockedFixtures();
+    const series = chartSeriesIn(mode);
+    const colorKey = await openColorKeyIn(mode);
+    expect(colorKey.getAllByTestId(/^legend-dot-/)).toHaveLength(7);
+    for (const { key, label } of COLOR_KEY) {
+      const dot = colorKey.getByTestId(`legend-dot-${key}`);
+      // The dot is decorative and takes the colour of its role in this theme.
+      expect(dot).toHaveAttribute('aria-hidden', 'true');
+      expect(window.getComputedStyle(dot).backgroundColor).toBe(computedColorOf(series[key]));
+      // Its text follows it, so the meaning never rests on the colour alone.
+      const item = dot.parentElement as HTMLElement;
+      expect(item.querySelector('.MuiTypography-body2')?.textContent).toBe(label);
     }
   });
 
