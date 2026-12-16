@@ -162,7 +162,7 @@ A maximum of 4 concurrent tasks. Excess tasks are queued, with status `current_s
 | `POST` | `/api/stats/storage-snapshot` | Trigger a storage snapshot |
 | `GET` | `/api/stats/storage-trend` | Get storage trend over time |
 | `GET` | `/api/stats/storage-by-platform` | Get storage breakdown by platform |
-| `GET` | `/api/stats/storage-top-repos` | Get top repositories by storage usage |
+| `GET` | `/api/stats/storage-top-repos` | Get top repositories by storage usage (optional query: `?dock_id=&limit=&with_growth=`; `with_growth` adds a `growth` object to every row, see the field notes) |
 
 ### Statistics field notes
 
@@ -181,6 +181,99 @@ A maximum of 4 concurrent tasks. Excess tasks are queued, with status `current_s
   dock directories on that same disk over the last 30 days; it is `null` when
   the combined growth is not positive, the available space is zero, or fewer
   than three snapshot points exist.
+- `GET /api/stats/storage-top-repos`: each row is one repository-and-dock
+  combination, and `storage_size` is the summed `storage_size` of the
+  combination's sync items, measured when they were last synced (a disk scan
+  does not change it); the rows are ordered by `storage_size` descending. Query
+  parameters: `dock_id` (optional, only that dock), `limit` (optional, default
+  10, capped at 1000; anything but a positive integer returns `400`) and
+  `with_growth` (optional, see the next points).
+- `GET /api/stats/storage-top-repos`: `with_growth` accepts only `true` or
+  `false` (default `false`); any other value returns `400` with
+  `with_growth must be true or false` (`error_category` `validation`). Without
+  `with_growth`, or with `with_growth=false`, the response is unchanged.
+- `GET /api/stats/storage-top-repos?with_growth=true`: every row gains a
+  `growth` object holding a `7d` and a `30d` window. A window is `null` when the
+  combination has insufficient data; otherwise it is
+  `{ "delta", "rate_pct", "from_date", "to_date", "calendar_days" }`:
+  `delta` is the size on `to_date` minus the size on `from_date`, in bytes
+  (negative when the combination shrank); `rate_pct` is
+  `delta ÷ size on from_date × 100` and `null` when that size is 0;
+  `from_date` and `to_date` are the two snapshot dates (`YYYY-MM-DD`);
+  `calendar_days` is `to_date − from_date + 1`. The server keeps the
+  `storage_size` order; ranking by growth is left to the client. Example
+  response (`with_growth=true`; the first two rows bridged a weekend without
+  snapshots, the third row appeared three days ago with a size of 0, the last
+  row has insufficient data):
+
+  ```json
+  [
+    {
+      "repo_id": "6f1c…", "repo_name": "widget", "repo_owner": "acme",
+      "dock_id": "d1", "dock_name": "RepoHarbor", "platform": "github",
+      "storage_size": 524288000, "sync_items_count": 3, "source_count": 2, "release_count": 1,
+      "growth": {
+        "7d":  { "delta": 104857600, "rate_pct": 25.0,  "from_date": "2026-12-11", "to_date": "2026-12-18", "calendar_days": 8 },
+        "30d": { "delta": 188743680, "rate_pct": 56.25, "from_date": "2026-11-19", "to_date": "2026-12-18", "calendar_days": 30 }
+      }
+    },
+    {
+      "repo_id": "a93b…", "repo_name": "legacy-app", "repo_owner": "acme",
+      "dock_id": "d1", "dock_name": "RepoHarbor", "platform": "gitlab",
+      "storage_size": 104857600, "sync_items_count": 1, "source_count": 1, "release_count": 0,
+      "growth": {
+        "7d":  { "delta": -26214400, "rate_pct": -20.0, "from_date": "2026-12-11", "to_date": "2026-12-18", "calendar_days": 8 },
+        "30d": { "delta": 20971520,  "rate_pct": 25.0,  "from_date": "2026-11-19", "to_date": "2026-12-18", "calendar_days": 30 }
+      }
+    },
+    {
+      "repo_id": "c07d…", "repo_name": "new-service", "repo_owner": "acme",
+      "dock_id": "d2", "dock_name": "Alpha", "platform": "github",
+      "storage_size": 314572800, "sync_items_count": 2, "source_count": 2, "release_count": 0,
+      "growth": {
+        "7d":  { "delta": 314572800, "rate_pct": null, "from_date": "2026-12-16", "to_date": "2026-12-18", "calendar_days": 3 },
+        "30d": { "delta": 314572800, "rate_pct": null, "from_date": "2026-12-16", "to_date": "2026-12-18", "calendar_days": 3 }
+      }
+    },
+    {
+      "repo_id": "5be2…", "repo_name": "tools", "repo_owner": "acme",
+      "dock_id": "d2", "dock_name": "Alpha", "platform": "github",
+      "storage_size": 10485760, "sync_items_count": 1, "source_count": 1, "release_count": 0,
+      "growth": { "7d": null, "30d": null }
+    }
+  ]
+  ```
+
+- `GET /api/stats/storage-top-repos?with_growth=true`: how a window is
+  computed. `D` is the latest snapshot date in the table and the end point is
+  the combination's row on `D` (no row on `D`, or an empty table, makes both
+  windows `null`). For a window of N days (7 or 30) the nominal start is
+  `S = D − (N − 1)`; the baseline is the combination's row dated within
+  `[S − 3, D − 1]` that lies closest to `S` (the earlier row wins a tie), and
+  the window is `null` when no row falls in that range. The 3-day tolerance
+  bridges weekends or holidays on which RepoHarbor did not run, which is why
+  `calendar_days` can exceed N; a combination that first appeared inside the
+  window starts from its earliest row, so its `calendar_days` is smaller than N.
+- `GET /api/stats/storage-top-repos?with_growth=true`: data source and
+  availability. A window compares two rows of the per-repository daily snapshot
+  table (`repo_storage_snapshots`), which holds one row per
+  repository-and-dock combination for every UTC day on which RepoHarbor runs
+  (written by the statistics cache task every 30 minutes and by every disk
+  snapshot, kept for 90 days). History is not backfilled: growth is available
+  from the second day of snapshots, and until then both windows are `null` on
+  every row. The current day's row keeps being refreshed, so a window ending
+  today still changes during the day. When the table cannot be read, the
+  endpoint still answers `200` with both windows `null` on every row and logs a
+  warning.
+- `GET /api/stats/storage-top-repos?with_growth=true`: known limitations. A
+  repository that was renamed or transferred on its platform and re-added under
+  the new URL gets a new `repo_id`, so it is treated as a new repository (the
+  old combination shrinks away, the new one starts from 0); the two are not
+  merged. Sync-item usage is measured at sync time: an item that is not synced
+  keeps its last size, and files deleted outside RepoHarbor are not reflected,
+  so a repository that actually shrank can show a `delta` of 0. Days without a
+  snapshot are not reconstructed; the baseline is the closest row within the
+  tolerance.
 
 ## Platforms
 

@@ -162,7 +162,7 @@
 | `POST` | `/api/stats/storage-snapshot` | 触发存储快照 |
 | `GET` | `/api/stats/storage-trend` | 获取存储趋势 |
 | `GET` | `/api/stats/storage-by-platform` | 按平台获取存储分布 |
-| `GET` | `/api/stats/storage-top-repos` | 获取存储使用量最高的仓库 |
+| `GET` | `/api/stats/storage-top-repos` | 获取存储使用量最高的仓库（可选查询参数：`?dock_id=&limit=&with_growth=`；`with_growth` 为每一行追加 `growth` 对象，见下方字段说明） |
 
 ### 统计接口字段说明
 
@@ -176,6 +176,78 @@
 - `GET /api/stats/storage-overview`：`days_until_full` 等于 `disk_available_bytes`
   所在磁盘的剩余空间，除以该盘上各渡口目录最近 30 天的日增速之和；合计增速不为正、
   可用空间为 0 或有效快照点少于 3 个时为 `null`。
+- `GET /api/stats/storage-top-repos`：每一行是一个「仓库 × 渡口」组合，`storage_size` 是该组合
+  全部同步项的 `storage_size` 之和，在同步时测量（磁盘扫描不改变它）；各行按 `storage_size`
+  降序返回。查询参数：`dock_id`（可选，只取该渡口）、`limit`（可选，缺省 10，上限 1000；
+  不是正整数时返回 `400`）与 `with_growth`（可选，见下面几点）。
+- `GET /api/stats/storage-top-repos`：`with_growth` 只接受 `true` 或 `false`（缺省 `false`）；
+  其他取值返回 `400`，错误信息为 `with_growth must be true or false`（`error_category` 为
+  `validation`）。不带 `with_growth`，或 `with_growth=false` 时，响应与以往完全相同。
+- `GET /api/stats/storage-top-repos?with_growth=true`：每一行多出一个 `growth` 对象，包含 `7d`
+  与 `30d` 两个窗口。数据不足时窗口为 `null`；否则为
+  `{ "delta", "rate_pct", "from_date", "to_date", "calendar_days" }`：
+  `delta` 是 `to_date` 当天的大小减去 `from_date` 当天的大小，单位字节（缩小时为负）；
+  `rate_pct` 是 `delta ÷ from_date 当天的大小 × 100`，该大小为 0 时为 `null`；
+  `from_date` 与 `to_date` 是两个快照日（`YYYY-MM-DD`）；`calendar_days` 是
+  `to_date − from_date + 1`。服务端仍按 `storage_size` 排序，按增量排名由客户端完成。
+  响应示例（`with_growth=true`；前两行跨过了一个没有快照的周末，第三行三天前才出现且起点
+  大小为 0，最后一行数据不足）：
+
+  ```json
+  [
+    {
+      "repo_id": "6f1c…", "repo_name": "widget", "repo_owner": "acme",
+      "dock_id": "d1", "dock_name": "RepoHarbor", "platform": "github",
+      "storage_size": 524288000, "sync_items_count": 3, "source_count": 2, "release_count": 1,
+      "growth": {
+        "7d":  { "delta": 104857600, "rate_pct": 25.0,  "from_date": "2026-12-11", "to_date": "2026-12-18", "calendar_days": 8 },
+        "30d": { "delta": 188743680, "rate_pct": 56.25, "from_date": "2026-11-19", "to_date": "2026-12-18", "calendar_days": 30 }
+      }
+    },
+    {
+      "repo_id": "a93b…", "repo_name": "legacy-app", "repo_owner": "acme",
+      "dock_id": "d1", "dock_name": "RepoHarbor", "platform": "gitlab",
+      "storage_size": 104857600, "sync_items_count": 1, "source_count": 1, "release_count": 0,
+      "growth": {
+        "7d":  { "delta": -26214400, "rate_pct": -20.0, "from_date": "2026-12-11", "to_date": "2026-12-18", "calendar_days": 8 },
+        "30d": { "delta": 20971520,  "rate_pct": 25.0,  "from_date": "2026-11-19", "to_date": "2026-12-18", "calendar_days": 30 }
+      }
+    },
+    {
+      "repo_id": "c07d…", "repo_name": "new-service", "repo_owner": "acme",
+      "dock_id": "d2", "dock_name": "Alpha", "platform": "github",
+      "storage_size": 314572800, "sync_items_count": 2, "source_count": 2, "release_count": 0,
+      "growth": {
+        "7d":  { "delta": 314572800, "rate_pct": null, "from_date": "2026-12-16", "to_date": "2026-12-18", "calendar_days": 3 },
+        "30d": { "delta": 314572800, "rate_pct": null, "from_date": "2026-12-16", "to_date": "2026-12-18", "calendar_days": 3 }
+      }
+    },
+    {
+      "repo_id": "5be2…", "repo_name": "tools", "repo_owner": "acme",
+      "dock_id": "d2", "dock_name": "Alpha", "platform": "github",
+      "storage_size": 10485760, "sync_items_count": 1, "source_count": 1, "release_count": 0,
+      "growth": { "7d": null, "30d": null }
+    }
+  ]
+  ```
+
+- `GET /api/stats/storage-top-repos?with_growth=true`：窗口的计算规则。`D` 是表中最大的快照日，
+  终点是该组合在 `D` 当天的行（`D` 当天没有行，或表为空时，两个窗口都是 `null`）。对 N 天的
+  窗口（7 或 30），名义起点是 `S = D − (N − 1)`；在日期落于 `[S − 3, D − 1]` 内的行里取离 `S`
+  最近的一行作为起点（天数相同时取更早的一行），范围内没有行时该窗口为 `null`。3 天的容差
+  用于跨过 RepoHarbor 没有运行的周末和节假日，因此 `calendar_days` 可能大于 N；在窗口内才出现
+  的组合以它最早的一行为起点，其 `calendar_days` 小于 N。
+- `GET /api/stats/storage-top-repos?with_growth=true`：数据来源与可用时间。窗口比较的是按仓库的
+  每日快照表（`repo_storage_snapshots`）中的两行；该表在 RepoHarbor 运行的每个 UTC 日为每个
+  「仓库 × 渡口」组合记录一行（由统计缓存任务每 30 分钟以及每次磁盘快照写入，保留 90 天）。
+  不回填历史：从有快照的第二天起可以显示增量，在此之前所有行的两个窗口都是 `null`。当天的行
+  会持续刷新，因此终点为今天的窗口在当天内仍会变化。读取该表失败时，接口仍返回 `200`，所有行
+  的两个窗口都是 `null`，并记录一条警告日志。
+- `GET /api/stats/storage-top-repos?with_growth=true`：已知限制。仓库在平台上改名或转移后以新的
+  URL 重新添加时，会得到新的 `repo_id`，因此被视为新仓库（原组合逐渐缩小或消失，新组合从 0
+  开始），两者不会合并。同步项占用在同步时测量：长期未同步的同步项保留上一次的大小，在
+  RepoHarbor 之外删除的文件不会反映进来，所以实际已经缩小的仓库可能显示 `delta` 为 0。
+  没有快照的日期不会被补造，起点取容差范围内最近的一行。
 
 ## 平台
 
