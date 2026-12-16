@@ -29,6 +29,12 @@ import { resetTours } from '../tours/tourStorage';
 
 type TabName = 'general' | 'sync' | 'docks' | 'advanced';
 
+// Factory reset reports through the operation events (routes/settings.rs,
+// `factory_reset`), never through the sync events. Module level on purpose:
+// useSseReconnect keys its subscription on the array identity, so an inline
+// literal would tear down and reopen the event stream on every render.
+const FACTORY_RESET_SSE_EVENT_TYPES = ['operation_progress', 'operation_completed'];
+
 function TabPanel({ children, value, index }: { children: ReactNode; value: string; index: string }) {
   const hidden = value !== index;
   return (
@@ -245,13 +251,41 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
   const [isImporting, setIsImporting] = useState(false);
 
   const factoryResetCompleteRef = useRef<(() => void) | null>(null);
+  // Task id of the factory reset this page started. operation_completed carries
+  // no phase, so the completion of that reset is recognised by this id alone.
+  const factoryResetTaskIdRef = useRef<string | null>(null);
 
   const handleFactoryResetSse = useCallback((data: unknown) => {
-    const ev = data as Record<string, unknown>;
-    if (ev.phase === 'factory_reset' && typeof ev.current === 'number' && typeof ev.total === 'number') {
-      setFactoryResetProgress(ev.current);
+    // Every event arrives as { id, type, data, timestamp } and the fields the
+    // reset reports live inside `data`; a message without that envelope is
+    // not a reset event.
+    if (typeof data !== 'object' || data === null) return;
+    const event = data as { type?: unknown; data?: unknown };
+    if (typeof event.type !== 'string' || typeof event.data !== 'object' || event.data === null) return;
+    const eventData = event.data as Record<string, unknown>;
+    if (
+      event.type === 'operation_progress' &&
+      eventData.phase === 'factory_reset' &&
+      typeof eventData.current === 'number' &&
+      typeof eventData.total === 'number'
+    ) {
+      setFactoryResetProgress(eventData.current);
     }
-    if (ev.item_id === 'factory_reset' && typeof ev.duration_secs === 'number') {
+    if (
+      event.type === 'operation_completed' &&
+      typeof eventData.task_id === 'string' &&
+      eventData.task_id === factoryResetTaskIdRef.current
+    ) {
+      factoryResetTaskIdRef.current = null;
+      if (eventData.success === false) {
+        // The server stays up when the reset fails: leave the dialog usable
+        // and report why, instead of starting the restart countdown.
+        setFactoryResetLoading(false);
+        setFactoryResetProgress(0);
+        const summary = eventData.summary as Record<string, unknown> | null | undefined;
+        onToast(toastError(t, new Error(typeof summary?.error === 'string' ? summary.error : '')));
+        return;
+      }
       setFactoryResetLoading(false);
       setFactoryResetOpen(false);
       setFactoryResetStep(0);
@@ -260,9 +294,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       factoryResetCompleteRef.current?.();
       factoryResetCompleteRef.current = null;
     }
-  }, []);
+  }, [t, onToast]);
 
-  useSseReconnect('/api/events/stream', handleFactoryResetSse, ['sync_progress', 'sync_completed']);
+  useSseReconnect('/api/events/stream', handleFactoryResetSse, FACTORY_RESET_SSE_EVENT_TYPES);
 
   const pathOverlaps = useMemo(() => detectPathOverlaps(docks), [docks]);
 
@@ -1057,7 +1091,8 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     setFactoryResetLoading(true);
     setFactoryResetProgress(0);
     try {
-      await api.factoryReset();
+      const result = await api.factoryReset();
+      factoryResetTaskIdRef.current = result.task_id;
       onToast({ message: t('factoryResetStarted'), type: 'info' });
       factoryResetCompleteRef.current = () => {
         setRestartCountdown(5);

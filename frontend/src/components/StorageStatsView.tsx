@@ -54,6 +54,14 @@ import { useSseReconnect } from '../hooks/useSseReconnect';
 
 type StatsTab = 'overview' | 'trend';
 
+// The disk scan reports through these sync events (crates/server/src/snapshot.rs):
+// progress while it runs, a completion when it wrote a snapshot, and a
+// failure when it was aborted without one.
+// Module level on purpose: useSseReconnect keys its subscription on the array
+// identity, so an inline literal would tear down and reopen the event stream
+// on every render.
+const STORAGE_SSE_EVENT_TYPES = ['sync_progress', 'sync_completed', 'sync_failed'];
+
 /**
  * Storage statistics page (v2 overview): the first screen is eight KPI cards
  * followed by three charts (disk usage, RepoHarbor usage breakdown, 30-day
@@ -214,23 +222,46 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   }, [drillDockId, refreshKey]);
 
   const handleSseMessage = useCallback((data: unknown) => {
-    const ev = data as Record<string, unknown>;
-    if (ev.phase === 'snapshot' && typeof ev.current === 'number' && typeof ev.total === 'number') {
+    // The server serializes every event as { id, type, data, timestamp } and
+    // the scan fields live inside `data`; a message without that envelope
+    // (keep-alive text, a malformed payload) is not a scan event.
+    if (typeof data !== 'object' || data === null) return;
+    const event = data as { type?: unknown; data?: unknown };
+    if (typeof event.type !== 'string' || typeof event.data !== 'object' || event.data === null) return;
+    const eventData = event.data as Record<string, unknown>;
+    if (
+      event.type === 'sync_progress' &&
+      eventData.phase === 'snapshot' &&
+      typeof eventData.current === 'number' &&
+      typeof eventData.total === 'number'
+    ) {
       setSnapshotProgress({
-        current: ev.current,
-        total: ev.total,
-        dockId: typeof ev.dock_id === 'string' ? ev.dock_id : '',
+        current: eventData.current,
+        total: eventData.total,
+        dockId: typeof eventData.dock_id === 'string' ? eventData.dock_id : '',
       });
     }
-    if (ev.item_id === 'snapshot' && typeof ev.duration_secs === 'number') {
+    if (
+      event.type === 'sync_completed' &&
+      eventData.item_id === 'snapshot' &&
+      typeof eventData.duration_secs === 'number'
+    ) {
       setScanInProgress(false);
       setSnapshotProgress(null);
       setRefreshKey(prev => prev + 1);
       void fetchSharedData(true);
     }
-  }, [fetchSharedData]);
+    if (event.type === 'sync_failed' && eventData.item_id === 'snapshot') {
+      // The scan was aborted without a snapshot (a dock could not be measured,
+      // or the dock list could not be read): release the button and say so,
+      // instead of staying on "scanning" until the page is reloaded.
+      setScanInProgress(false);
+      setSnapshotProgress(null);
+      onToast?.({ message: t('storageSnapshotFailed'), type: 'error' });
+    }
+  }, [fetchSharedData, t, onToast]);
 
-  useSseReconnect('/api/events/stream', handleSseMessage, ['sync_progress', 'sync_completed']);
+  useSseReconnect('/api/events/stream', handleSseMessage, STORAGE_SSE_EVENT_TYPES);
 
   useEffect(() => {
     void fetchSharedData();

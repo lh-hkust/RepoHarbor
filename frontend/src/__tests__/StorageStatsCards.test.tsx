@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
-import { screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { Card } from '@mui/material';
 import StorageIcon from '@mui/icons-material/StorageOutlined';
 import { renderWithProviders, renderWithTheme } from '../test-utils';
@@ -8,6 +8,7 @@ import { MemoryRouter, useLocation } from 'react-router-dom';
 import { StorageStatsView } from '../components/StorageStatsView';
 import { DashboardView } from '../components/DashboardView';
 import { StatCard } from '../components/shared/StatCard';
+import { useSseReconnect } from '../hooks/useSseReconnect';
 import { formatSize } from '../utils/format';
 import { splitSizeText } from '../components/storage/StorageKpiStrip';
 import type {
@@ -250,9 +251,11 @@ function useDockedFixtures() {
   mockApi.getDiskUsage.mockResolvedValue(dockedDiskUsage);
 }
 
-async function renderStorageStats() {
+type ScanToast = { message: string; type: 'success' | 'info' | 'warning' | 'error' };
+
+async function renderStorageStats(onToast?: (toast: ScanToast) => void) {
   const utils = renderWithProviders(
-    <MemoryRouter><StorageStatsView /><LocationProbe /></MemoryRouter>,
+    <MemoryRouter><StorageStatsView onToast={onToast} /><LocationProbe /></MemoryRouter>,
   );
   await waitFor(() => {
     expect(screen.getByText('storageTabOverview')).toBeTruthy();
@@ -976,5 +979,168 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
     expect(within(shrinkRow as HTMLElement).queryByText('0 B')).toBeNull();
     // The summary line uses the same signed formatting.
     expect(screen.getByText('storageTrendTotalGrowth').nextElementSibling?.textContent).toBe('-12.5 MB');
+  });
+});
+
+/**
+ * The SSE subscription the storage page handed to `useSseReconnect` last. The
+ * hook is mocked module-wide (see the vi.mock above), so the page's handler is
+ * captured from the mock's calls instead of from a real EventSource.
+ */
+function storageSseSubscription() {
+  const calls = vi.mocked(useSseReconnect).mock.calls;
+  const [url, onMessage, eventTypes] = calls[calls.length - 1];
+  return { url, onMessage: onMessage as (data: unknown) => void, eventTypes };
+}
+
+/** The scan button: the page's only contained button, whatever its label. */
+function scanButton(): HTMLButtonElement {
+  return document.querySelector('.MuiButton-contained') as HTMLButtonElement;
+}
+
+describe('StorageStatsView scan feedback (SSE envelope)', () => {
+  beforeEach(() => {
+    useDockedFixtures();
+    vi.mocked(useSseReconnect).mockClear();
+  });
+
+  it('L2-01/L2-02: reads the scan progress and completion from the sync event envelope', async () => {
+    await renderStorageStats();
+    const { onMessage } = storageSseSubscription();
+    fireEvent.click(scanButton());
+    await waitFor(() => expect(mockApi.triggerStorageSnapshot).toHaveBeenCalledTimes(1));
+    expect(scanButton().disabled).toBe(true);
+    expect(scanButton().textContent).toContain('storageScanInProgress');
+    const requestsBefore = mockApi.getStorageStats.mock.calls.length;
+
+    // The server wraps every scan field in the event's data object
+    // (SystemEvent in crates/server/src/event_broadcaster.rs).
+    act(() => {
+      onMessage({
+        id: 'e1',
+        type: 'sync_progress',
+        data: { dock_id: 'd1', item_id: 'snapshot', phase: 'snapshot', current: 1, total: 2 },
+        timestamp: '2026-12-16T00:00:00Z',
+      });
+    });
+    const progress = screen.getByRole('progressbar', { name: 'storageScanInProgress' });
+    expect(progress.getAttribute('aria-valuenow')).toBe('1');
+    expect(progress.getAttribute('aria-valuemax')).toBe('2');
+    expect(progress.getAttribute('aria-valuetext')).toBe('1 / 2');
+    // The scan is still running: the button stays disabled and nothing is re-fetched yet.
+    expect(scanButton().disabled).toBe(true);
+    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore);
+
+    act(() => {
+      onMessage({
+        id: 'e2',
+        type: 'sync_completed',
+        data: { dock_id: '', item_id: 'snapshot', item_name: 'snapshot', duration_secs: 3 },
+        timestamp: '2026-12-16T00:00:03Z',
+      });
+    });
+    await waitFor(() => expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore + 1));
+    // The scan state ends: the button is usable again and the progress bar is gone.
+    expect(scanButton().disabled).toBe(false);
+    expect(scanButton().textContent).toContain('storageScanDisk');
+    expect(screen.queryByRole('progressbar', { name: 'storageScanInProgress' })).toBeNull();
+  });
+
+  it('L2-03: ignores messages that carry no data envelope, without changing state', async () => {
+    await renderStorageStats();
+    const { onMessage } = storageSseSubscription();
+    const requestsBefore = mockApi.getStorageStats.mock.calls.length;
+
+    act(() => {
+      // The legacy top-level shape: the fields sit next to `type`, not in `data`.
+      onMessage({ type: 'sync_progress', phase: 'snapshot', current: 1, total: 2, dock_id: 'd1' });
+      onMessage({ type: 'sync_completed', item_id: 'snapshot', duration_secs: 3 });
+      // An envelope whose data is missing or is not an object.
+      onMessage({ type: 'sync_progress' });
+      onMessage({ type: 'sync_completed', data: 'snapshot' });
+      onMessage({ type: 'sync_completed', data: null });
+      // Not an object at all.
+      onMessage(null);
+      onMessage(undefined);
+      onMessage('sync_progress');
+      onMessage(42);
+    });
+
+    expect(scanButton().disabled).toBe(false);
+    expect(scanButton().textContent).toContain('storageScanDisk');
+    expect(screen.queryByRole('progressbar', { name: 'storageScanInProgress' })).toBeNull();
+    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore);
+  });
+
+  it('ignores well-formed sync events that belong to another item', async () => {
+    await renderStorageStats();
+    const { onMessage } = storageSseSubscription();
+    const requestsBefore = mockApi.getStorageStats.mock.calls.length;
+
+    act(() => {
+      onMessage({ type: 'sync_progress', data: { dock_id: 'd1', item_id: 'item-1', phase: 'clone', current: 1, total: 2 } });
+      onMessage({ type: 'sync_completed', data: { dock_id: 'd1', item_id: 'item-1', item_name: 'repo', duration_secs: 1 } });
+    });
+
+    expect(scanButton().disabled).toBe(false);
+    expect(screen.queryByRole('progressbar', { name: 'storageScanInProgress' })).toBeNull();
+    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore);
+  });
+
+  it('L2-04: subscribes with one stable event-type list across re-renders', async () => {
+    await renderStorageStats();
+    const { url, eventTypes } = storageSseSubscription();
+    expect(url).toBe('/api/events/stream');
+    expect(eventTypes).toEqual(['sync_progress', 'sync_completed', 'sync_failed']);
+
+    // Tab switches, the legend popover and a scan each re-render the page.
+    fireEvent.click(screen.getByRole('tab', { name: 'storageTabTrend' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'storageTabOverview' }));
+    fireEvent.click(screen.getByRole('button', { name: 'storageLegendAndScope' }));
+    fireEvent.click(scanButton());
+
+    // useSseReconnect rebuilds its EventSource whenever the event-type array
+    // changes identity, so every render must pass the very same array.
+    const calls = vi.mocked(useSseReconnect).mock.calls;
+    expect(calls.length).toBeGreaterThan(1);
+    for (const [callUrl, , callTypes] of calls) {
+      expect(callUrl).toBe('/api/events/stream');
+      expect(callTypes).toBe(eventTypes);
+    }
+  });
+
+  it('L2-05: an aborted snapshot scan releases the button and reports the failure', async () => {
+    const onToast = vi.fn();
+    await renderStorageStats(onToast);
+    const { onMessage } = storageSseSubscription();
+    fireEvent.click(scanButton());
+    await waitFor(() => expect(mockApi.triggerStorageSnapshot).toHaveBeenCalledTimes(1));
+    expect(scanButton().disabled).toBe(true);
+    const requestsBefore = mockApi.getStorageStats.mock.calls.length;
+
+    // A failure of another item says nothing about the scan.
+    act(() => {
+      onMessage({ type: 'sync_failed', data: { dock_id: 'd1', item_id: 'item-1', item_name: 'repo', error: 'network unreachable' } });
+    });
+    expect(scanButton().disabled).toBe(true);
+    expect(onToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+
+    // The server announces an aborted round as the failure of the snapshot item.
+    act(() => {
+      onMessage({
+        id: 'e3',
+        type: 'sync_failed',
+        data: { dock_id: '', item_id: 'snapshot', item_name: 'snapshot', error: 'failed to list docks' },
+        timestamp: '2026-12-16T00:00:02Z',
+      });
+    });
+
+    // The scan state ends and the failure is reported ...
+    expect(scanButton().disabled).toBe(false);
+    expect(scanButton().textContent).toContain('storageScanDisk');
+    expect(screen.queryByRole('progressbar', { name: 'storageScanInProgress' })).toBeNull();
+    expect(onToast).toHaveBeenCalledWith({ message: 'storageSnapshotFailed', type: 'error' });
+    // ... but an aborted round produced no new data, so nothing is re-fetched.
+    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore);
   });
 });

@@ -108,6 +108,7 @@ vi.mock('../components/DockEditPreviewModal', () => ({ DockEditPreviewModal: () 
 
 import { SettingsView } from '../components/SettingsView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
+import { useSseReconnect } from '../hooks/useSseReconnect';
 
 const defaultConfig = {
   docks: mockDocks,
@@ -1360,5 +1361,137 @@ describe('T16 landing page selector terminology', () => {
       expect(screen.getByRole('option', { name: label })).toBeInTheDocument();
     }
     expect(screen.queryByRole('option', { name: 'navTasks' })).not.toBeInTheDocument();
+  });
+});
+
+/** The SSE subscription SettingsView last handed to useSseReconnect (mocked module-wide above). */
+function settingsSseSubscription() {
+  const calls = vi.mocked(useSseReconnect).mock.calls;
+  const [url, onMessage, eventTypes] = calls[calls.length - 1];
+  return { url, onMessage: onMessage as (data: unknown) => void, eventTypes };
+}
+
+function resetProgressBar(): HTMLElement {
+  return screen.getByRole('progressbar', { name: 'factoryResetRunning' });
+}
+
+/**
+ * Opens the factory-reset dialog on the Advanced tab, confirms it with RESET
+ * and waits until the request has been accepted, i.e. until the dialog shows
+ * its busy state. The reset is accepted as task `reset-task-1`.
+ */
+async function startFactoryReset() {
+  mockTab.value = 'advanced';
+  const { api } = await import('../api');
+  vi.mocked(api.factoryReset).mockResolvedValue({ status: 'accepted', task_id: 'reset-task-1' });
+  const onToast = vi.fn();
+  renderWithProviders(<SettingsView onToast={onToast} />, { config: defaultConfig });
+  await waitFor(() => expect(screen.getByRole('button', { name: 'factoryReset' })).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'factoryReset' }));
+  await waitFor(() => expect(screen.getByText('factoryResetTitle')).toBeInTheDocument());
+  fireEvent.click(screen.getByRole('button', { name: 'confirm' }));
+  fireEvent.change(screen.getByPlaceholderText('factoryResetPlaceholder'), { target: { value: 'RESET' } });
+  const buttons = screen.getAllByRole('button', { name: 'factoryReset' });
+  fireEvent.click(buttons[buttons.length - 1]);
+  await waitFor(() => expect(api.factoryReset).toHaveBeenCalledTimes(1));
+  expect(resetProgressBar()).toHaveAttribute('aria-valuenow', '0');
+  return { ...settingsSseSubscription(), onToast };
+}
+
+// routes/settings.rs (factory_reset) publishes the reset as operation_progress
+// and operation_completed events; every field sits inside the event's `data`.
+describe('Factory reset SSE feedback', () => {
+  it('subscribes to the operation events and follows the reset progress from the event envelope', async () => {
+    const { url, eventTypes, onMessage } = await startFactoryReset();
+    expect(url).toBe('/api/events/stream');
+    expect(eventTypes).toEqual(['operation_progress', 'operation_completed']);
+
+    // The legacy top-level shape carries no envelope and is not a reset event.
+    act(() => {
+      onMessage({ phase: 'factory_reset', current: 3, total: 5 });
+    });
+    expect(resetProgressBar()).toHaveAttribute('aria-valuenow', '0');
+
+    act(() => {
+      onMessage({
+        id: 'e1',
+        type: 'operation_progress',
+        data: { task_id: 'reset-task-1', dock_id: 'system', phase: 'factory_reset', current: 2, total: 5, message: null },
+        timestamp: '2026-12-16T00:00:00Z',
+      });
+    });
+    expect(resetProgressBar()).toHaveAttribute('aria-valuenow', '2');
+    expect(resetProgressBar()).toHaveAttribute('aria-valuemax', '5');
+    expect(resetProgressBar()).toHaveAttribute('aria-valuetext', '2 / 5');
+
+    // Progress of another operation leaves the reset where it is.
+    act(() => {
+      onMessage({ type: 'operation_progress', data: { task_id: 'another-task', dock_id: 'dock-1', phase: 'moving', current: 4, total: 5 } });
+    });
+    expect(resetProgressBar()).toHaveAttribute('aria-valuenow', '2');
+  });
+
+  it('ends the busy state and starts the reconnect poll once its own task completes', async () => {
+    const { onMessage, onToast } = await startFactoryReset();
+    // The server is "still restarting": the poll must never get an answer here.
+    const fetchMock = vi.fn(() => new Promise(() => {}));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.useFakeTimers();
+    try {
+      act(() => {
+        onMessage({ type: 'operation_completed', data: { task_id: 'reset-task-1', dock_id: 'system', success: true, summary: null } });
+      });
+      // The busy state ends: the dialog leaves the DOM once its exit transition has run.
+      act(() => { vi.advanceTimersByTime(600); });
+      expect(screen.queryByRole('progressbar', { name: 'factoryResetRunning' })).toBeNull();
+      expect(screen.queryByText('factoryResetTitle')).toBeNull();
+
+      // Refresh: after a five-second countdown the page polls the server and reloads once it answers.
+      act(() => { vi.advanceTimersByTime(5000); });
+      expect(screen.getByText('reconnectHint')).toBeInTheDocument();
+      act(() => { vi.advanceTimersByTime(1000); });
+      expect(fetchMock).toHaveBeenCalledWith(`${window.location.origin}/api/settings`);
+      expect(onToast).toHaveBeenCalledWith({ message: 'factoryResetStarted', type: 'info' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('ignores the completion of another task', async () => {
+    const { onMessage } = await startFactoryReset();
+    act(() => {
+      onMessage({ type: 'operation_progress', data: { task_id: 'reset-task-1', dock_id: 'system', phase: 'factory_reset', current: 2, total: 5 } });
+    });
+    expect(resetProgressBar()).toHaveAttribute('aria-valuenow', '2');
+
+    act(() => {
+      onMessage({ type: 'operation_completed', data: { task_id: 'another-task', dock_id: 'dock-1', success: true, summary: null } });
+    });
+
+    // Still resetting at the same step, and no reconnect was started.
+    expect(resetProgressBar()).toHaveAttribute('aria-valuenow', '2');
+    expect(screen.getByText('factoryResetTitle')).toBeInTheDocument();
+    expect(screen.queryByText('reconnectHint')).toBeNull();
+  });
+
+  it('keeps the dialog usable and reports the error when the reset fails', async () => {
+    const { onMessage, onToast } = await startFactoryReset();
+    onToast.mockClear();
+
+    act(() => {
+      onMessage({
+        type: 'operation_completed',
+        data: { task_id: 'reset-task-1', dock_id: 'system', success: false, summary: { error: 'failed to export config' } },
+      });
+    });
+
+    // No longer busy: the RESET confirmation is back and can be used again.
+    expect(screen.queryByRole('progressbar', { name: 'factoryResetRunning' })).toBeNull();
+    expect(screen.getByPlaceholderText('factoryResetPlaceholder')).toBeInTheDocument();
+    const buttons = screen.getAllByRole('button', { name: 'factoryReset' });
+    expect(buttons[buttons.length - 1]).not.toBeDisabled();
+    expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    // A failed reset does not restart the server, so no reconnect starts.
+    expect(screen.queryByText('reconnectHint')).toBeNull();
   });
 });
