@@ -673,6 +673,25 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
     expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(1);
   });
 
+  it('the sparkline shows the load error after a failed trend request and the no-data text for an empty range', async () => {
+    useDockedFixtures();
+    // A failed request must surface as the error text, never as the no-data
+    // placeholder: the page hands the failure down as the error status.
+    mockApi.getStorageTrend.mockRejectedValue(new Error('trend unavailable'));
+    let utils = await renderStorageStats();
+    let sparkline = within(screen.getByTestId('storage-trend-sparkline-card'));
+    expect(await sparkline.findByText('storageTrendLoadError')).toBeTruthy();
+    expect(sparkline.queryByText('storageNoTrendData')).toBeNull();
+    utils.unmount();
+
+    // A request that succeeds without a single snapshot is the no-data state.
+    mockApi.getStorageTrend.mockResolvedValue([]);
+    await renderStorageStats();
+    sparkline = within(screen.getByTestId('storage-trend-sparkline-card'));
+    expect(sparkline.getByText('storageNoTrendData')).toBeTruthy();
+    expect(sparkline.queryByText('storageTrendLoadError')).toBeNull();
+  });
+
   it('fetches the shared storage data once per refresh', async () => {
     useDockedFixtures();
     mockApi.getStorageTrend.mockResolvedValue(dockTrend);

@@ -73,6 +73,9 @@ export function StorageTrendPanel({
   const chartTheme = useChartTheme();
   const uid = useId().replace(/:/g, '_');
   const tableRef = useRef<HTMLDivElement>(null);
+  // ids of the two regions the toggle buttons control through aria-controls.
+  const anomalyHintsId = `${uid}-anomaly-hints`;
+  const dailyDetailId = `${uid}-daily-detail`;
   // Date of the daily detail row a hint click has to scroll to once the
   // (possibly collapsed) table is mounted; null when nothing is pending.
   const pendingScrollDate = useRef<string | null>(null);
@@ -85,6 +88,10 @@ export function StorageTrendPanel({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const [highlightDate, setHighlightDate] = useState<string | null>(null);
+  // Bumped on every hint click so that a repeat click on the same hint — which
+  // changes neither the highlighted date nor the expanded flag — runs the
+  // scroll effect again.
+  const [highlightClicks, setHighlightClicks] = useState(0);
   const [showAllAnomalyHints, setShowAllAnomalyHints] = useState(false);
   const [detailExpanded, setDetailExpanded] = useState(false);
 
@@ -211,6 +218,7 @@ export function StorageTrendPanel({
     setHighlightDate(date);
     pendingScrollDate.current = date;
     setDetailExpanded(true);
+    setHighlightClicks((prev) => prev + 1);
   }, []);
 
   useEffect(() => {
@@ -221,7 +229,7 @@ export function StorageTrendPanel({
     if (!row) return;
     pendingScrollDate.current = null;
     row.scrollIntoView?.({ block: 'center' });
-  }, [detailExpanded, highlightDate, hasData]);
+  }, [detailExpanded, highlightDate, hasData, highlightClicks]);
 
   const handleRangeChange = (_: unknown, value: string | null) => {
     if (value !== null) setRange(Number(value));
@@ -479,6 +487,7 @@ export function StorageTrendPanel({
                 {anomalyHints.length > 0 && (
                   <>
                     <Box
+                      id={anomalyHintsId}
                       sx={{
                         mt: 1,
                         p: 1,
@@ -512,6 +521,7 @@ export function StorageTrendPanel({
                       <Button
                         size="small"
                         aria-expanded={showAllAnomalyHints}
+                        aria-controls={anomalyHintsId}
                         onClick={() => setShowAllAnomalyHints((prev) => !prev)}
                         sx={{ mt: 0.5 }}
                       >
@@ -607,6 +617,7 @@ export function StorageTrendPanel({
                   <Button
                     size="small"
                     aria-expanded={detailExpanded}
+                    aria-controls={dailyDetailId}
                     onClick={() => setDetailExpanded((prev) => !prev)}
                   >
                     {detailExpanded ? t('collapse') : t('expand')}
@@ -614,7 +625,12 @@ export function StorageTrendPanel({
                 }
               />
               {detailExpanded && (
-                <TableContainer data-testid="trend-daily-table" ref={tableRef} sx={{ maxHeight: 320, overflowY: 'auto' }}>
+                <TableContainer
+                  data-testid="trend-daily-table"
+                  ref={tableRef}
+                  id={dailyDetailId}
+                  sx={{ maxHeight: 320, overflowY: 'auto' }}
+                >
                   <Table size="small" sx={{ '& .MuiTableCell-head': { fontWeight: 600 } }}>
                     <TableHead>
                       <TableRow>

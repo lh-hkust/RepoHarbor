@@ -52,9 +52,9 @@ describe('tourList', () => {
     const tour = tourList.find((candidate) => candidate.id === 'tour-storage-stats');
 
     expect(tour).toBeDefined();
-    // Version 2: the copy describes the redesigned overview, so the tour is
-    // offered again to users who saw version 1.
-    expect(tour?.version).toBe(2);
+    // Version 3: the copy of steps 2 and 3 describes the chart-first overview,
+    // so the tour is offered again to users who saw version 2.
+    expect(tour?.version).toBe(3);
     expect(tour?.route).toBe('/storage-stats');
     // Gated on a dock existing: without one the page shows its full-page
     // empty state and the platform and ranking anchors never mount.
@@ -205,7 +205,7 @@ describe('selectDueTour', () => {
   });
 
   it('does not start the storage stats tour once its version was seen', () => {
-    const seen = (id: string) => (id === 'tour-storage-stats' ? 2 : 0);
+    const seen = (id: string) => (id === 'tour-storage-stats' ? 3 : 0);
 
     expect(selectDueTour(tourList, '/storage-stats', seen, true, ctx)).toBeNull();
   });
@@ -215,7 +215,16 @@ describe('selectDueTour', () => {
 
     expect(selectDueTour(tourList, '/storage-stats', seen, true, ctx)).toMatchObject({
       id: 'tour-storage-stats',
-      version: 2,
+      version: 3,
+    });
+  });
+
+  it('starts the storage stats tour again for a user who saw version 2', () => {
+    const seen = (id: string) => (id === 'tour-storage-stats' ? 2 : 0);
+
+    expect(selectDueTour(tourList, '/storage-stats', seen, true, ctx)).toMatchObject({
+      id: 'tour-storage-stats',
+      version: 3,
     });
   });
 

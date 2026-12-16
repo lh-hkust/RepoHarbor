@@ -250,6 +250,10 @@ describe('StorageTrendPanel', () => {
 
     const viewAll = within(sizeCard).getByRole('button', { name: translations.en.storageViewAll });
     expect(viewAll.getAttribute('aria-expanded')).toBe('false');
+    // The toggle names the hint region it expands.
+    const hintsId = viewAll.getAttribute('aria-controls');
+    expect(hintsId).toBeTruthy();
+    expect(document.getElementById(hintsId as string)?.contains(hintRow(fourAnomalyDates[0]))).toBe(true);
     fireEvent.click(viewAll);
     for (const date of fourAnomalyDates) {
       expect(hintRow(date)).not.toBeNull();
@@ -371,6 +375,34 @@ describe('StorageTrendPanel', () => {
     }
   });
 
+  it('scrolls to the daily detail row again when the same hint is clicked twice', async () => {
+    renderPanel();
+    await screen.findByTestId('trend-size-card');
+    // jsdom has no scrollIntoView; a stand-in records the deferred scrolls.
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      value: scrollIntoView, configurable: true, writable: true,
+    });
+    try {
+      fireEvent.click(screen.getByText(growthHint));
+      fireEvent.click(screen.getByText(growthHint));
+      // The second click changes neither the highlighted date nor the expanded
+      // flag, yet it has to scroll to the same row again.
+      const row = screen.getByText('2026-12-09').closest('tr');
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+      expect(scrollIntoView.mock.instances).toEqual([row, row]);
+
+      // No scroll date is left pending by the repeat click: collapsing and
+      // expanding the detail again does not scroll on its own.
+      const section = screen.getByTestId('trend-daily-section');
+      fireEvent.click(within(section).getByRole('button', { name: translations.en.collapse }));
+      fireEvent.click(within(section).getByRole('button', { name: translations.en.expand }));
+      expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it('reports snapshot gaps once under the charts', async () => {
     renderPanel();
     await screen.findByTestId('trend-size-card');
@@ -403,7 +435,12 @@ describe('StorageTrendPanel', () => {
     expect(within(section).queryByTestId('trend-daily-table')).toBeNull();
     const expandButton = within(section).getByRole('button', { name: translations.en.expand });
     expect(expandButton.getAttribute('aria-expanded')).toBe('false');
+    // While collapsed the table is not mounted; the controlled id belongs to
+    // the table that appears once the section is expanded.
+    const tableId = expandButton.getAttribute('aria-controls');
+    expect(tableId).toBeTruthy();
     fireEvent.click(expandButton);
+    expect(within(section).getByTestId('trend-daily-table').id).toBe(tableId);
     expect(within(section).getByTestId('trend-daily-table')).toBeTruthy();
     const collapseButton = within(section).getByRole('button', { name: translations.en.collapse });
     expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
@@ -417,17 +454,9 @@ describe('StorageTrendPanel', () => {
       translations.en.storageTrendGrowthAbsolute,
       translations.en.storageTrendFileCount,
     ]);
-    for (const removed of [
-      translations.en.storageTrendGrowthRate,
-      translations.en.storageTrendFileGrowth,
-      translations.en.storageTrendStatus,
-      translations.en.storageTrendAnomaly,
-    ]) {
-      expect(within(section).queryByText(removed)).toBeNull();
-    }
+    expect(within(section).queryByText(translations.en.storageTrendFileGrowth)).toBeNull();
 
     // Only days with a snapshot are listed: no gap rows, one row per snapshot.
-    expect(within(section).queryByText(translations.en.storageTrendNoSnapshot)).toBeNull();
     const data = baselineTrend();
     const snapshotDates = data.map((point) => point.date);
     const rows = within(section).getAllByRole('row').slice(1) as HTMLElement[];

@@ -86,10 +86,11 @@ export const tourList: TourDefinition[] = [
   },
   {
     // Feature tour of the storage statistics page: what the page shows, where
-    // the platform line and the repository ranking live, and how the trend
-    // view is narrowed with the range buttons of its tab. Version 2: the copy
-    // describes the redesigned overview (disk rows, repository ranking and
-    // secondary rows), so users who saw version 1 are offered the tour again.
+    // the platform distribution and the repository ranking live, and how the
+    // trend view is narrowed with the range buttons of its tab. Version 3: the
+    // copy of the second and the third stop describes the chart-first overview
+    // (platform distribution donut, ranking as horizontal bars), so users who
+    // saw version 2 are offered the tour again.
     // Every step carries a target, so the tour stays pending — and
     // unrecorded — through the page's initial data load, while its anchors
     // are not mounted yet; the page announces its readiness once its data has
@@ -101,7 +102,7 @@ export const tourList: TourDefinition[] = [
     // is ready — the tour would start on the tabs anchor alone and be
     // recorded as seen in that truncated form.
     id: 'tour-storage-stats',
-    version: 2,
+    version: 3,
     route: '/storage-stats',
     when: (ctx) => ctx.hasDocks,
     steps: [

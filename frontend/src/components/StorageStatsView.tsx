@@ -84,6 +84,10 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   const [sharedLoaded, setSharedLoaded] = useState(false);
   const [overviewFailed, setOverviewFailed] = useState(false);
   const [diskUsageFailed, setDiskUsageFailed] = useState(false);
+  // A failed trend request keeps an empty trend (the KPI cards read it) and
+  // raises this flag, so the sparkline can tell a failure from a range that
+  // simply has no snapshots.
+  const [trendFailed, setTrendFailed] = useState(false);
   const [scanInProgress, setScanInProgress] = useState(false);
   const [snapshotProgress, setSnapshotProgress] = useState<{ current: number; total: number; dockId: string } | null>(null);
   const [consecutiveFailures, setConsecutiveFailures] = useState(0);
@@ -167,9 +171,11 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
       try {
         const trend = await api.getStorageTrend(30);
         setPrefetchedTrend(trend);
+        setTrendFailed(false);
       } catch (e) {
         logger.warn('storage stats: 30-day trend prefetch failed:', e);
         setPrefetchedTrend([]);
+        setTrendFailed(true);
       }
       return true;
     } catch (e: unknown) {
@@ -381,7 +387,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   const sharedStatus: StorageBlockStatus = !sharedLoaded ? 'loading' : 'ready';
   const diskStatus: StorageBlockStatus = diskUsageFailed ? 'error' : sharedStatus;
   const overviewStatus: StorageBlockStatus = overviewFailed ? 'error' : sharedStatus;
-  const trendStatus: StorageBlockStatus = prefetchedTrend === null ? 'loading' : 'ready';
+  const trendStatus: StorageBlockStatus = prefetchedTrend === null ? 'loading' : trendFailed ? 'error' : 'ready';
 
   const noDocks = stats !== null && stats.docks.length === 0;
   const docks = stats?.docks ?? [];
