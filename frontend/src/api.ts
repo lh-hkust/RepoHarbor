@@ -281,10 +281,12 @@ export const api = {
     return req<StorageByPlatformItem[]>(`/stats/storage-by-platform${qs}`);
   },
 
-  getStorageTopRepos: (limit?: number, dockId?: string) => {
+  getStorageTopRepos: (limit?: number, dockId?: string, withGrowth?: boolean) => {
     const qs = new URLSearchParams();
     if (limit) qs.set('limit', String(limit));
     if (dockId) qs.set('dock_id', dockId);
+    // Sent only when requested, so existing callers keep their exact request string.
+    if (withGrowth) qs.set('with_growth', 'true');
     const query = qs.toString();
     return req<StorageTopRepoItem[]>(`/stats/storage-top-repos${query ? `?${query}` : ''}`);
   },

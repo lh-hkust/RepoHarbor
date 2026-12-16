@@ -484,6 +484,33 @@ export interface StorageByPlatformItem {
   repo_count: number;
 }
 
+/**
+ * Growth of one ranking row (a repository x dock pair) over a single window.
+ * Field names mirror the API payload exactly, so `rate_pct` keeps snake_case
+ * like the other fields of the storage top repositories endpoint.
+ */
+export interface RepoGrowthWindow {
+  /** End size minus start size, in bytes; negative when the row shrank. */
+  delta: number;
+  /** `delta` divided by the start size, in percent; `null` when the start size is 0. */
+  rate_pct: number | null;
+  /** Snapshot date of the window start (`YYYY-MM-DD`). */
+  from_date: string;
+  /** Snapshot date of the window end (`YYYY-MM-DD`). */
+  to_date: string;
+  /** Inclusive day count from `from_date` to `to_date`. */
+  calendar_days: number;
+}
+
+/**
+ * Growth of a ranking row over the 7-day and 30-day windows.
+ * A window is `null` when there is not enough snapshot data to compute it.
+ */
+export interface RepoGrowth {
+  '7d': RepoGrowthWindow | null;
+  '30d': RepoGrowthWindow | null;
+}
+
 export interface StorageTopRepoItem {
   repo_id: string;
   repo_name: string;
@@ -495,6 +522,11 @@ export interface StorageTopRepoItem {
   sync_items_count: number;
   source_count: number;
   release_count: number;
+  /**
+   * Present only when the request asked for `with_growth=true`; absent otherwise.
+   * Each window is `null` when there is not enough snapshot data for it.
+   */
+  growth?: RepoGrowth | null;
 }
 
 export interface StorageAnalysisGlobal {

@@ -124,3 +124,49 @@ describe('req() core function (via api methods)', () => {
     expect((callArgs[1]!.headers as Record<string, string>)['Content-Type']).toBe('application/json');
   });
 });
+
+describe('getStorageTopRepos with_growth query parameter', () => {
+  beforeEach(() => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: () => Promise.resolve([]),
+      } as unknown as Response),
+    );
+  });
+
+  // Returns the single request URL, failing if no request or more than one was made.
+  const requestUrl = (): string => {
+    expect(fetch).toHaveBeenCalledTimes(1);
+    return String(vi.mocked(fetch).mock.calls[0][0]);
+  };
+
+  it('appends with_growth=true when withGrowth is true', async () => {
+    const { api } = await import('../api');
+    await api.getStorageTopRepos(1000, undefined, true);
+    expect(requestUrl()).toBe('/api/stats/storage-top-repos?limit=1000&with_growth=true');
+  });
+
+  it('places with_growth after limit and dock_id', async () => {
+    const { api } = await import('../api');
+    await api.getStorageTopRepos(1000, 'dock-1', true);
+    expect(requestUrl()).toBe(
+      '/api/stats/storage-top-repos?limit=1000&dock_id=dock-1&with_growth=true',
+    );
+  });
+
+  it('omits with_growth when withGrowth is not set', async () => {
+    const { api } = await import('../api');
+    await api.getStorageTopRepos(1000, 'dock-1');
+    const url = requestUrl();
+    expect(url).toBe('/api/stats/storage-top-repos?limit=1000&dock_id=dock-1');
+    expect(url).not.toContain('with_growth');
+  });
+
+  it('omits with_growth when withGrowth is false', async () => {
+    const { api } = await import('../api');
+    await api.getStorageTopRepos(1000, 'dock-1', false);
+    expect(requestUrl()).not.toContain('with_growth');
+  });
+});
