@@ -20,10 +20,11 @@
 ### 图表色板派生
 
 从应用主色 #5e6ad2 派生 8 色色板，色相旋转确保相邻色 ≥40° 间距：
-- 浅色模式：#5e6ad2 为首色，后续色相旋转变体（L ~55% 确保白底对比度）
+- 浅色模式：首色原为 #5e6ad2，后续色相旋转变体（L ~55% 确保白底对比度）；首色已在提交 `1dd03972`（2026-09-24）改为青色 #0d9488（暗色 #0fb89f）
 - 暗色模式：各色浅化版本（L ~75%, S ~78%）
 - 色板定义在 `useChartTheme.ts`，替换当前 Material Design 默认蓝绿色
 - 多系列图表添加 dash pattern 变化（WCAG 1.4.1 不依赖颜色唯一区分）
+- 该 8 色色板按位置取色，现只供平台分布环形图使用；存储构成的类别色改为「分类专用色板」，按类别键从 `useChartTheme.ts` 的 `series` 映射取色（详见 §A2）
 
 ### Error Boundary 双层方案
 
@@ -72,11 +73,11 @@ export function formatSize(bytes: number): string {
 
 ### §A2. 图表色板对齐
 
-`useChartTheme.ts` 色板从 #5e6ad2 派生，确保相邻色相间距 ≥40°：
+`useChartTheme.ts` 的 8 色图表色板从 #5e6ad2 派生（首色除外，见下表），确保相邻色相间距 ≥40°：
 
 | 索引 | 色相 (°) | 浅色模式 | 暗色模式 |
 |------|---------|---------|---------|
-| 0 | 236 | #5e6ad2 | #8b8df0 |
+| 0 | 175 | #0d9488 | #0fb89f |
 | 1 | 276 | #9a6ad2 | #b88bf0 |
 | 2 | 196 | #5e9ad2 | #8bb0f0 |
 | 3 | 156 | #5ed2a6 | #8bf0c8 |
@@ -85,9 +86,37 @@ export function formatSize(bytes: number): string {
 | 6 | 8 | #d27b5e | #f09d8b |
 | 7 | 328 | #d25e8a | #f08bb0 |
 
+索引 0 在本规格初稿中为 #5e6ad2 / #8b8df0（色相 236°），提交 `1dd03972`（2026-09-24）将其改为青色 #0d9488 / #0fb89f（色相 175°），其余 7 色未变。该色板按位置取色，现只供平台分布环形图（按占用名次）使用，类别色不再从它取（见下文「分类专用色板」）。
+
 替换当前 `useChartTheme.ts` lines 19-21 中的 `['#0288d1', '#388e3c', '#f57c00', ...]`（浅色）和 `['#4fc3f7', '#81c784', '#ffb74d', ...]`（暗色）。
 
 多系列图表（>2 系列）添加 dash pattern 变化：系列 0 实线、系列 1 虚线（strokeDasharray="5 3"）、系列 2 点线（strokeDasharray="1 3"），循环使用。确保色盲用户可区分相邻系列。
+
+**分类专用色板**（提交 `4ec2ddaa`，2026-12-17）
+
+存储构成（源码 / 制品 / 缓存 / 程序数据 / 其他文件）的类别色不再从上述 8 色色板按下标取，而是每个类别一个专有色，亮暗两套，集中定义在 `useChartTheme.ts` 的 `CATEGORY_COLORS`，经 `useChartTheme()` 返回的 `series` 映射按类别键取色：
+
+| 类别键 | 类别 | 浅色模式 | 暗色模式 |
+|------|---------|---------|---------|
+| `source` | 源码 | #0d9488 | #0fb89f |
+| `release` | 制品 | #8f5c3a | #b98a63 |
+| `cache` | 缓存 | #1f7da3 | #74c6e7 |
+| `programData` | 程序数据 | #d2608c | #f08db3 |
+| `otherFiles` | 其他文件 | #2f2b3b | #7d8590 |
+
+`series` 映射中不写死色值的角色沿用主题令牌：
+
+| 角色 | 含义 | 取值 |
+|------|---------|---------|
+| `total` | 渡口路径占用（RepoHarbor 数据总量） | `theme.palette.primary.main`（#5e6ad2） |
+| `files` | 数量趋势图的文件数 | `theme.palette.primary.main`（#5e6ad2） |
+| `syncItems` | 数量趋势图的同步项数 | `theme.palette.text.secondary` |
+| `anomaly` | 大小趋势图的异常点 | `theme.palette.warning.main`（#f5a623） |
+
+- 主色统一表示「RepoHarbor 整体」：磁盘环形图的「RepoHarbor 占用」扇区、仓库排行长度条以及渡口路径占用的迷你趋势线与总量线都用主色；五个类别色避开主色（蓝紫）、警示色（橙）与错误色（红）
+- 类别色对卡片背景的对比度：浅色（#fafafa）不低于 3:1，暗色（#0f0f10）不低于 4.5:1
+- 各图表组件按类别键取色，不写下标：同一类别在所有图表中同色，图表缺少某一项时其余类别的颜色不变
+- RepoHarbor 占用构成环形图、大小趋势图、数量趋势图与趋势迷你图全部从该映射取色；平台分布环形图不在其内
 
 ### §A3. Error Boundary
 
@@ -433,12 +462,21 @@ When any component needs to format byte sizes:
 ## Scenario: Chart palette aligned with primary color
 
 When charts render in any view:
-- useChartTheme.ts color palette is derived from #5e6ad2
-- Light mode first color is #5e6ad2
+- useChartTheme.ts color palette is derived from #5e6ad2, except its first color
+- Light mode first color is teal #0d9488 (dark mode #0fb89f); it replaced #5e6ad2 / #8b8df0 in commit 1dd03972
 - Dark mode colors are lightened versions (L ~75%) of light mode palette
 - Adjacent colors have ≥40° hue gap for distinguishability
 - No Material Design default blue-green colors (#0288d1, #388e3c, #4fc3f7, #81c784)
 - Multi-series charts (>2 series) use dash patterns (solid, dashed, dotted) in addition to color
+- The positional palette is only used by the platform distribution donut (ranked by usage)
+
+## Scenario: Storage category colors come from the category palette
+
+When the storage charts render in any view:
+- useChartTheme.ts returns a `series` mapping keyed by chart role, and the five composition categories each have one dedicated color per theme — light: source #0d9488, release #8f5c3a, cache #1f7da3, programData #d2608c, otherFiles #2f2b3b; dark: #0fb89f, #b98a63, #74c6e7, #f08db3, #7d8590
+- Charts take a category color by its key and never by its position, so a category keeps its color across charts and when another part is missing
+- The dock usage total and the file count use the primary color, the sync-item count uses text.secondary and the anomaly points use warning.main
+- No category color uses the hue of the primary, warning or error color
 
 ## Scenario: Error Boundary wraps routes and global
 

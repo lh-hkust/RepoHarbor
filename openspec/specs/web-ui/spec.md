@@ -391,19 +391,25 @@ TBD - created by archiving change core-sync-engine. Update Purpose after archive
 
 ### Requirement: 图表色板与主题适配
 
-前端 SHALL 定义统一的图表色板 CSS 变量（`--chart-color-1` 到 `--chart-color-8`），使用 Okabe-Ito 色盲安全色板。前端 SHALL 提供 `useChartTheme` hook，根据当前应用主题（亮色/暗色）返回对应的色板数组和坐标轴颜色。
+前端 SHALL 提供 `useChartTheme` hook，根据当前应用主题（亮色/暗色）返回对应的色板、类别色映射和坐标轴颜色。存储构成（源码 / 制品 / 缓存 / 程序数据 / 其他文件）的图表 SHALL 采用「分类专用色板」：每个类别有且只有一个专有色，亮、暗两套色值随主题切换（亮色 / 暗色）——源码 `#0d9488` / `#0fb89f`、制品 `#8f5c3a` / `#b98a63`、缓存 `#1f7da3` / `#74c6e7`、程序数据 `#d2608c` / `#f08db3`、其他文件 `#2f2b3b` / `#7d8590`。类别色 SHALL 集中定义在 `useChartTheme` 返回的按角色取色映射（`series`）中，各图表组件 SHALL 按类别键取色，SHALL NOT 按下标取色；同一类别在所有图表中同色，图表缺少某个类别时其余类别的颜色不变。类别色 SHALL 避开主色（蓝紫）、警示色（橙）与错误色（红）三种语义色；「RepoHarbor 整体」（渡口路径占用总量、文件数）SHALL 使用主色 `primary.main`，同步项数 SHALL 使用 `text.secondary`，异常点 SHALL 使用 `warning.main`。按位置取色的 8 色图表色板（`colors`）只供平台分布环形图使用。
 
 #### Scenario: 亮色主题图表
 
 - **WHEN** 应用主题为亮色
-- **THEN** 图表使用 Okabe-Ito 亮色色板（`#E69F00, #56B4E9, #009E73, #F0E442, #0072B2, #D55E00, #CC79A7, #000000`）
+- **THEN** 每个存储构成类别使用上述亮色色值
 - **AND** 坐标轴文字和网格线使用深色
 
 #### Scenario: 暗色主题图表
 
 - **WHEN** 应用主题为暗色
-- **THEN** 图表使用暗色变体色板（更亮变体以增加对比度）
+- **THEN** 每个存储构成类别使用上述暗色色值
 - **AND** 坐标轴文字和网格线使用浅色
+
+#### Scenario: 按类别键取色
+
+- **WHEN** 构成环形图的数据缺少某个类别（例如缓存大小未知）
+- **THEN** 其余类别的扇区与图例仍使用各自的类别色
+- **AND** 同一类别在构成环形图与趋势图中的颜色相同
 
 #### Scenario: 主题切换
 
