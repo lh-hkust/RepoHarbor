@@ -19,6 +19,7 @@ import {
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
+import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined';
 import WarningOutlinedIcon from '@mui/icons-material/WarningOutlined';
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import DnsOutlined from '@mui/icons-material/DnsOutlined';
@@ -35,7 +36,7 @@ import { StorageRepoBarChart } from './storage/StorageRepoBarChart';
 import { StorageTrendSparkline } from './storage/StorageTrendSparkline';
 import { StorageTrendPanel } from './storage/StorageTrendPanel';
 import type { StorageBlockStatus } from './storage/StorageChartCard';
-import { api, ApiRequestError } from '../api';
+import { api } from '../api';
 import { useConfig } from '../context/ConfigContext';
 import type {
   StorageStats,
@@ -50,17 +51,10 @@ import type {
 import type { TranslationKey } from '../i18n';
 import { logger } from '../utils/logger';
 import { diskScanFreshness } from '../utils/storageMetrics';
-import { useSseReconnect } from '../hooks/useSseReconnect';
+import { truncateDiskScanPath } from '../utils/diskScanProgress';
+import { useDiskScan } from '../hooks/useDiskScan';
 
 type StatsTab = 'overview' | 'trend';
-
-// The disk scan reports through these sync events (crates/server/src/snapshot.rs):
-// progress while it runs, a completion when it wrote a snapshot, and a
-// failure when it was aborted without one.
-// Module level on purpose: useSseReconnect keys its subscription on the array
-// identity, so an inline literal would tear down and reopen the event stream
-// on every render.
-const STORAGE_SSE_EVENT_TYPES = ['sync_progress', 'sync_completed', 'sync_failed'];
 
 /**
  * Storage statistics page (v2 overview): the first screen is eight KPI cards
@@ -96,8 +90,6 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   // raises this flag, so the sparkline can tell a failure from a range that
   // simply has no snapshots.
   const [trendFailed, setTrendFailed] = useState(false);
-  const [scanInProgress, setScanInProgress] = useState(false);
-  const [snapshotProgress, setSnapshotProgress] = useState<{ current: number; total: number; dockId: string } | null>(null);
   const [consecutiveFailures, setConsecutiveFailures] = useState(0);
   const [selectedPlatform, setSelectedPlatform] = useState<string | null>(null);
   const [drillDockId, setDrillDockId] = useState<string | null>(null);
@@ -221,47 +213,19 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
     };
   }, [drillDockId, refreshKey]);
 
-  const handleSseMessage = useCallback((data: unknown) => {
-    // The server serializes every event as { id, type, data, timestamp } and
-    // the scan fields live inside `data`; a message without that envelope
-    // (keep-alive text, a malformed payload) is not a scan event.
-    if (typeof data !== 'object' || data === null) return;
-    const event = data as { type?: unknown; data?: unknown };
-    if (typeof event.type !== 'string' || typeof event.data !== 'object' || event.data === null) return;
-    const eventData = event.data as Record<string, unknown>;
-    if (
-      event.type === 'sync_progress' &&
-      eventData.phase === 'snapshot' &&
-      typeof eventData.current === 'number' &&
-      typeof eventData.total === 'number'
-    ) {
-      setSnapshotProgress({
-        current: eventData.current,
-        total: eventData.total,
-        dockId: typeof eventData.dock_id === 'string' ? eventData.dock_id : '',
-      });
-    }
-    if (
-      event.type === 'sync_completed' &&
-      eventData.item_id === 'snapshot' &&
-      typeof eventData.duration_secs === 'number'
-    ) {
-      setScanInProgress(false);
-      setSnapshotProgress(null);
-      setRefreshKey(prev => prev + 1);
-      void fetchSharedData(true);
-    }
-    if (event.type === 'sync_failed' && eventData.item_id === 'snapshot') {
-      // The scan was aborted without a snapshot (a dock could not be measured,
-      // or the dock list could not be read): release the button and say so,
-      // instead of staying on "scanning" until the page is reloaded.
-      setScanInProgress(false);
-      setSnapshotProgress(null);
-      onToast?.({ message: t('storageSnapshotFailed'), type: 'error' });
-    }
-  }, [fetchSharedData, t, onToast]);
+  // Every ended scan, whether it succeeded, succeeded with read errors or
+  // failed, refreshes the page through the silent cycle: a failed scan may
+  // have written the snapshot of some docks already.
+  const handleScanFinished = useCallback(() => {
+    setRefreshKey(prev => prev + 1);
+    void fetchSharedData(true);
+  }, [fetchSharedData]);
 
-  useSseReconnect('/api/events/stream', handleSseMessage, STORAGE_SSE_EVENT_TYPES);
+  // The scan block follows the scan started here and the one a schedule or
+  // another page started that is already running: its events arrive over the
+  // stream, and its state is read back on entry and whenever the stream
+  // returns.
+  const scan = useDiskScan({ onFinished: handleScanFinished });
 
   useEffect(() => {
     void fetchSharedData();
@@ -286,7 +250,8 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
 
     const startTimer = () => {
       if (autoRefreshRef.current) clearInterval(autoRefreshRef.current);
-      if (scanInProgress) return;
+      // Auto refresh waits for a scan to end: its end refreshes the page itself.
+      if (scan.busy) return;
       autoRefreshRef.current = setInterval(() => {
         if (document.visibilityState === 'visible') {
           setRefreshKey(prev => prev + 1);
@@ -315,25 +280,18 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
       document.removeEventListener('visibilitychange', handleVisibility);
       if (autoRefreshRef.current) clearInterval(autoRefreshRef.current);
     };
-  }, [fetchSharedData, consecutiveFailures, scanInProgress]);
+  }, [fetchSharedData, consecutiveFailures, scan.busy]);
 
-  const handleScan = async () => {
-    setScanInProgress(true);
-    setSnapshotProgress({ current: 0, total: 0, dockId: '' });
-    try {
-      await api.triggerStorageSnapshot();
-      onToast?.({ message: t('storageSnapshotTriggered'), type: 'success' });
-    } catch (e: unknown) {
-      if (e instanceof ApiRequestError && e.status === 409) {
-        onToast?.({ message: t('storageScanAlreadyInProgress'), type: 'info' });
-      } else {
-        logger.error('storage stats: snapshot failed:', e);
-        onToast?.({ message: t('storageSnapshotFailed'), type: 'error' });
-        setScanInProgress(false);
-        setSnapshotProgress(null);
-      }
-    }
-  };
+  // Starts a scan and follows it. The hook reports a refused or failed request
+  // as a notice, and a scan that ends as a notice or as refreshed data. The
+  // success notice follows the answer of the request rather than a change of
+  // the scan block: the service starts the scan before it answers, so the
+  // scan's first event may have put the page on the scan by the time the
+  // answer arrives.
+  const { startScan } = scan;
+  const handleScan = useCallback(async () => {
+    if (await startScan()) onToast?.({ message: t('storageSnapshotTriggered'), type: 'success' });
+  }, [startScan, t, onToast]);
 
   const handleRefreshData = async () => {
     const ok = await fetchSharedData();
@@ -433,6 +391,28 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
     </IconButton>
   );
 
+  // Copy of the scan block. The translator returns the raw template, so the
+  // page fills the placeholders itself, as the rest of this page does.
+  const scanSample = scan.sample;
+  const scanHeading = scanSample === null ? '' : t('storageScanCurrentDock')
+    .replace('{dock}', scanSample.dockName ?? scanSample.dockId ?? '')
+    .replace('{current}', String(scanSample.dockIndex ?? scanSample.docksDone))
+    .replace('{total}', String(scanSample.docksTotal));
+  const scanFilesLine = scanSample === null ? '' : t('storageScanFilesScanned')
+    .replace('{files}', scan.filesLabel ?? '')
+    .replace('{size}', scan.sizeLabel ?? '');
+  // A failure names its reason, a completion with read errors their count.
+  const scanNotice = scan.notice;
+  const scanNoticeText = scanNotice === null
+    ? ''
+    : scanNotice.key === 'storageScanFailed'
+      ? t('storageScanFailed').replace('{reason}', scanNotice.reasonKey === null ? '' : t(scanNotice.reasonKey))
+      : scanNotice.key === 'storageScanCompletedWithErrors'
+        ? t('storageScanCompletedWithErrors').replace('{count}', String(scanNotice.count ?? 0))
+        : t(scanNotice.key);
+  // The dock being walked is named while the scan walks and while it writes.
+  const scanWalksADock = scan.status === 'scanning' || scan.status === 'finalizing';
+
   return (
     <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }}>
       {/* VI-02: page title goes through PageHeader like every other page. */}
@@ -469,43 +449,86 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
             <Button
               variant="contained"
               size="small"
-              startIcon={scanInProgress ? <CircularProgress size={16} /> : <CameraAltIcon />}
+              startIcon={scan.busy ? <CircularProgress size={16} /> : <CameraAltIcon />}
               onClick={handleScan}
-              disabled={scanInProgress}
+              disabled={scan.busy}
+              aria-busy={scan.busy}
             >
-              {scanInProgress ? t('storageScanInProgress') : t('storageScanDisk')}
+              {scan.busy ? t('storageScanInProgress') : t('storageScanDisk')}
             </Button>
           </Box>
         }
       />
 
-      {scanInProgress && (
-        <Box sx={{ mb: 2 }}>
-          {snapshotProgress && snapshotProgress.total > 0 ? (
-            <>
-              <LinearProgress
-                variant="determinate"
-                value={snapshotProgress.total > 0 ? (snapshotProgress.current / snapshotProgress.total) * 100 : 0}
-                aria-label={t('storageScanInProgress')}
-                aria-valuenow={snapshotProgress.current}
-                aria-valuemax={snapshotProgress.total}
-                aria-valuetext={`${snapshotProgress.current} / ${snapshotProgress.total}`}
-              />
-              <Alert severity="info" sx={{ mt: 1 }}>
-                {t('storageScanDockProgress')
-                  .replace('{current}', String(snapshotProgress.current))
-                  .replace('{total}', String(snapshotProgress.total))}
-              </Alert>
-            </>
-          ) : (
-            <>
-              <LinearProgress aria-label={t('storageScanInProgress')} />
-              <Alert severity="info" sx={{ mt: 1 }}>
-                {t('storageScanInProgressHint')}
-              </Alert>
-            </>
-          )}
+      {/* The scan block sits below the header and ahead of the data warnings:
+          the scan that runs, or else the notice the last one left. */}
+      {scan.busy && (
+        <Box data-testid="storage-scan-progress" sx={{ mb: 2 }}>
+          <LinearProgress
+            variant={scan.percent === null ? 'indeterminate' : 'determinate'}
+            value={scan.percent === null ? undefined : scan.percent}
+            aria-label={t('storageScanInProgress')}
+            aria-valuenow={scan.percent === null ? undefined : scan.percent}
+            aria-valuemax={scan.percent === null ? undefined : 100}
+            aria-valuetext={scan.percent === null ? undefined : `${scan.percent}%`}
+          />
+          <Box sx={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 1, mt: 0.5 }}>
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              {scan.status === 'requesting' && (
+                <Typography variant="body2" color="text.secondary">{t('storageScanInProgressHint')}</Typography>
+              )}
+              {scan.status === 'waiting' && (
+                <Typography variant="body2" color="text.secondary">{t('storageScanWaiting')}</Typography>
+              )}
+              {scanSample !== null && scanWalksADock && (
+                <>
+                  <Typography variant="body2" aria-live="polite">{scanHeading}</Typography>
+                  <Typography variant="body2" color="text.secondary">{scanFilesLine}</Typography>
+                  {/* The path is relative to the dock root; the tooltip holds all of it. */}
+                  {scan.status === 'scanning' && scanSample.currentPath !== null && (
+                    <MuiTooltip title={scanSample.currentPath}>
+                      <Typography component="div" variant="caption" noWrap sx={{ fontFamily: 'monospace', color: 'text.secondary' }}>
+                        {truncateDiskScanPath(scanSample.currentPath)}
+                      </Typography>
+                    </MuiTooltip>
+                  )}
+                </>
+              )}
+            </Box>
+            {scan.percent !== null && (
+              <Box sx={{ flexShrink: 0, textAlign: 'right' }}>
+                <Typography variant="body2">{scan.percent}%</Typography>
+                {scan.etaLabel !== null && (
+                  <Typography variant="caption" color="text.secondary">
+                    {t('storageScanEta').replace('{eta}', scan.etaLabel)}
+                  </Typography>
+                )}
+              </Box>
+            )}
+          </Box>
         </Box>
+      )}
+
+      {scanNotice !== null && (
+        <Alert
+          severity={scanNotice.kind}
+          data-testid="storage-scan-notice"
+          sx={{ mb: 2 }}
+          action={
+            <>
+              {scanNotice.kind === 'error' && (
+                <Button color="inherit" size="small" onClick={handleScan}>{t('retry')}</Button>
+              )}
+              <IconButton size="small" aria-label={t('close')} onClick={scan.dismissNotice}>
+                <CloseOutlinedIcon />
+              </IconButton>
+            </>
+          }
+        >
+          {scanNoticeText}
+          {/* The service's own error text; it only ever holds relative paths. */}
+          {scanNotice.detail !== null && <div>{scanNotice.detail}</div>}
+        </Alert>
       )}
 
       {consecutiveFailures >= 3 && (

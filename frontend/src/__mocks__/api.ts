@@ -79,6 +79,7 @@ export function createMockApi() {
     getStorageByPlatform: vi.fn().mockResolvedValue([]),
     getStorageTopRepos: vi.fn().mockResolvedValue([]),
     triggerStorageSnapshot: vi.fn().mockResolvedValue(undefined),
+    getStorageSnapshotStatus: vi.fn().mockResolvedValue({ state: 'idle' }),
 
     getDiskUsage: vi.fn().mockResolvedValue({}),
 

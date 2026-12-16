@@ -101,7 +101,8 @@ export type DiskScanInput =
 export type DiskScanMessage =
   | { kind: 'progress'; taskId: string; sample: DiskScanSample }
   | { kind: 'outcome'; taskId: string; outcome: DiskScanOutcomeView }
-  | { kind: 'legacy_completed' };
+  | { kind: 'legacy_completed' }
+  | { kind: 'legacy_failed'; error: string | null };
 
 /** The fields of a scan outcome the notices are built from; a missing field reads as absent. */
 export interface DiskScanOutcomeView {
@@ -271,6 +272,9 @@ export function parseDiskScanMessage(message: unknown): DiskScanMessage | null {
   if (message.type === 'sync_completed' && data.item_id === SNAPSHOT_ITEM_ID) {
     return { kind: 'legacy_completed' };
   }
+  if (message.type === 'sync_failed' && data.item_id === SNAPSHOT_ITEM_ID) {
+    return { kind: 'legacy_failed', error: readName(data.error) };
+  }
   return null;
 }
 
@@ -293,6 +297,11 @@ export function isDiskScanRunning(status: DiskScanStatusValue): status is DiskSc
 /** True while `state` follows no task in particular, or exactly `taskId`. */
 function follows(state: DiskScanState, taskId: string): boolean {
   return state.taskId === null || state.taskId === taskId;
+}
+
+/** True for a scan that ended on this page already: a reading of it that arrives later is not a scan that runs. */
+function isSettled(state: DiskScanState, taskId: string): boolean {
+  return state.lastSettlement?.taskId === taskId;
 }
 
 /** Ends the followed scan: back to idle, with the notice its result deserves. */
@@ -341,6 +350,11 @@ function applyMessage(state: DiskScanState, message: DiskScanMessage | null): Di
     // report through `operation_progress` as well. From any other state the
     // event is adopted, since a scheduled or elsewhere started scan is running.
     if (isDiskScanRunning(state.status) && !follows(state, message.taskId)) return state;
+    // A reading of a scan that ended already can still arrive after its outcome
+    // (the stream delivers it late, the status endpoint repeats it): putting
+    // the page back on that scan would disable the button until a reload, as
+    // the scan's end was handled and will not be reported again.
+    if (isSettled(state, message.taskId)) return state;
     return { ...state, status: message.sample.phase, taskId: message.taskId, sample: mergeSample(state, message.sample) };
   }
   if (message.kind === 'outcome') {
@@ -355,7 +369,22 @@ function applyMessage(state: DiskScanState, message: DiskScanMessage | null): Di
     }
     return state;
   }
-  return isDiskScanRunning(state.status) ? settle(state, state.taskId, null, true) : state;
+  if (message.kind === 'legacy_completed') {
+    return isDiskScanRunning(state.status) ? settle(state, state.taskId, null, true) : state;
+  }
+  // A scan aborted without an outcome event: it reads as a failed completion,
+  // so the page is released and told. The legacy event names no error code, so
+  // the reason reads as an interruption; the settlement is marked as legacy
+  // all the same, letting the outcome event or the status record of the same
+  // task name the precise reason without settling the scan a second time.
+  return isDiskScanRunning(state.status)
+    ? settle(
+        state,
+        state.taskId,
+        failureNotice({ success: false, errors: 0, lastError: null, errorCode: 'aborted', error: message.error }),
+        true,
+      )
+    : state;
 }
 
 function applyStatus(state: DiskScanState, status: DiskScanStatus): DiskScanState {
@@ -369,6 +398,9 @@ function applyStatus(state: DiskScanState, status: DiskScanStatus): DiskScanStat
   if (taskId === null) return state;
   const phase = readPhase(status.state);
   if (phase !== null) {
+    // The same guard as for a late event: a running record of a scan that
+    // ended on this page already is not adopted.
+    if (isSettled(state, taskId)) return state;
     return { ...state, status: phase, taskId, sample: mergeSample(state, sampleFromRecord(status, phase, taskId)) };
   }
   if (status.state === 'completed' || status.state === 'failed') {

@@ -23,11 +23,12 @@ const SSE_URL = '/api/events/stream';
  * Module level on purpose: useSseReconnect keys its subscription on the array
  * identity, so an inline literal would tear down and reopen the event stream
  * on every render and drop the events emitted in between. The scan reports
- * through `operation_progress` and `operation_completed`; the legacy
- * `sync_completed` of the `snapshot` item is listened for as well, so a
- * service that does not emit the outcome event still ends the scan.
+ * through `operation_progress` and `operation_completed`. The legacy `sync_*`
+ * events of the `snapshot` item are listened for as well, so a service that
+ * does not emit the outcome event still ends the scan: `sync_completed` when
+ * it wrote a snapshot, `sync_failed` when it aborted the round without one.
  */
-export const DISK_SCAN_SSE_EVENT_TYPES: string[] = ['operation_progress', 'operation_completed', 'sync_completed'];
+export const DISK_SCAN_SSE_EVENT_TYPES: string[] = ['operation_progress', 'operation_completed', 'sync_completed', 'sync_failed'];
 
 export interface UseDiskScanOptions {
   /**
@@ -62,8 +63,12 @@ export interface UseDiskScanResult {
    * the status endpoint fills in what it missed once it returns.
    */
   connectionState: ConnectionState;
-  /** Starts a scan: requests it and follows it; the notice of the previous scan goes. */
-  startScan: () => Promise<void>;
+  /**
+   * Starts a scan: requests it and follows it; the notice of the previous scan
+   * goes. Resolves to true once the service accepted the request, and to false
+   * when it refused or failed it.
+   */
+  startScan: () => Promise<boolean>;
   /** Closes the notice. */
   dismissNotice: () => void;
 }
@@ -146,7 +151,7 @@ export function useDiskScan({ onFinished }: UseDiskScanOptions = {}): UseDiskSca
     void refreshStatus();
   }, [refreshStatus]);
 
-  const startScan = useCallback(async () => {
+  const startScan = useCallback(async (): Promise<boolean> => {
     dispatch({ kind: 'start' });
     try {
       const accepted = await api.triggerStorageSnapshot();
@@ -154,6 +159,7 @@ export function useDiskScan({ onFinished }: UseDiskScanOptions = {}): UseDiskSca
       // then followed without a task to match them against.
       const taskId = typeof accepted?.task_id === 'string' ? accepted.task_id : null;
       dispatch({ kind: 'accepted', taskId });
+      return true;
     } catch (e) {
       // Keyed on the HTTP status like the page's trigger handler. It is read
       // off the error itself rather than its class, so a 409 is recognised
@@ -164,6 +170,7 @@ export function useDiskScan({ onFinished }: UseDiskScanOptions = {}): UseDiskSca
       // The scan that refused this one is joined from the status endpoint,
       // unless it has just ended, in which case the page returns to idle.
       if (conflict) void refreshStatus();
+      return false;
     }
   }, [dispatch, refreshStatus]);
 

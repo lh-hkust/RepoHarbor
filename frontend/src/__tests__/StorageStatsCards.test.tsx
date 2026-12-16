@@ -1,4 +1,6 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
+import { useContext, useMemo } from 'react';
+import type { ReactNode } from 'react';
 import { screen, waitFor, fireEvent, within, act } from '@testing-library/react';
 import { Card } from '@mui/material';
 import StorageIcon from '@mui/icons-material/StorageOutlined';
@@ -10,7 +12,11 @@ import { DashboardView } from '../components/DashboardView';
 import { StatCard } from '../components/shared/StatCard';
 import { useSseReconnect } from '../hooks/useSseReconnect';
 import { formatSize } from '../utils/format';
+import { translations } from '../i18n';
+import { ConfigContext, type ConfigState } from '../context/ConfigContext';
+import type { TranslationKey } from '../i18n';
 import { splitSizeText } from '../components/storage/StorageKpiStrip';
+import { truncateDiskScanPath } from '../utils/diskScanProgress';
 import type {
   DockListItem,
   RepositoryListItem,
@@ -39,6 +45,7 @@ const mockApi = vi.hoisted(() => {
     getSettings: fn(),
     getStorageAnalysis: fn(),
     triggerStorageSnapshot: fn(),
+    getStorageSnapshotStatus: fn(),
   };
 });
 
@@ -232,6 +239,7 @@ beforeEach(() => {
   mockApi.getStorageTopRepos.mockResolvedValue([]);
   mockApi.getStorageAnalysis.mockResolvedValue([]);
   mockApi.triggerStorageSnapshot.mockResolvedValue({ status: 'ok', task_id: 'task-1' });
+  mockApi.getStorageSnapshotStatus.mockResolvedValue({ state: 'idle' });
   mockApi.getDashboardSummary.mockResolvedValue({
     status_counts: { total: 7, success: 4, failed: 1, in_progress: 2 },
     sync_success_rate: 80,
@@ -983,9 +991,10 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
 });
 
 /**
- * The SSE subscription the storage page handed to `useSseReconnect` last. The
- * hook is mocked module-wide (see the vi.mock above), so the page's handler is
- * captured from the mock's calls instead of from a real EventSource.
+ * The SSE subscription `useDiskScan` handed to `useSseReconnect` last. The
+ * hook is mocked module-wide (see the vi.mock above), so the scan's message
+ * handler is captured from the mock's calls instead of from a real
+ * EventSource.
  */
 function storageSseSubscription() {
   const calls = vi.mocked(useSseReconnect).mock.calls;
@@ -998,106 +1007,395 @@ function scanButton(): HTMLButtonElement {
   return document.querySelector('.MuiButton-contained') as HTMLButtonElement;
 }
 
-describe('StorageStatsView scan feedback (SSE envelope)', () => {
+/**
+ * Re-provides the mock's config with a translator that returns the English
+ * templates instead of the bare keys, so the numbers the page fills into the
+ * scan copy can be read off the screen.
+ */
+function WithTemplates({ children }: { children: ReactNode }) {
+  // The mock config provider of renderWithProviders sits above this component.
+  const value = useContext(ConfigContext) as ConfigState;
+  const templated = useMemo<ConfigState>(
+    () => ({ ...value, t: (key: TranslationKey) => translations.en[key] }),
+    [value],
+  );
+  return <ConfigContext.Provider value={templated}>{children}</ConfigContext.Provider>;
+}
+
+/** The page on the docked fixtures, rendered with the English templates. */
+async function renderScanPage(onToast?: (toast: ScanToast) => void) {
+  const utils = renderWithProviders(
+    <MemoryRouter><WithTemplates><StorageStatsView onToast={onToast} /></WithTemplates><LocationProbe /></MemoryRouter>,
+  );
+  await waitFor(() => {
+    expect(screen.getByTestId('storage-kpi-strip')).toBeTruthy();
+  });
+  return utils;
+}
+
+let scanEventSeq = 0;
+
+/** One event of the global stream in the service's envelope: `{ id, type, data, timestamp }`. */
+function scanEnvelope(type: string, data: Record<string, unknown>) {
+  scanEventSeq += 1;
+  return { id: `evt-${scanEventSeq}`, type, data, timestamp: '2026-12-16T06:00:00Z' };
+}
+
+const SCAN_PATH = 'github.com/octocat/hello-world/.git/objects';
+
+/** An `operation_progress` event of the scan `task-1`: half of a 9.86 GB dock, 40 seconds into the walk. */
+function scanProgressEvent(scan: Record<string, unknown> = {}, outer: Record<string, unknown> = {}) {
+  return scanEnvelope('operation_progress', {
+    task_id: 'task-1',
+    dock_id: 'dock-1',
+    phase: 'scanning',
+    current: 0,
+    total: 1,
+    message: null,
+    ...outer,
+    scan: {
+      dock_name: 'RepoHarbor',
+      dock_index: 1,
+      files_scanned: 20480,
+      bytes_scanned: 4_928_650_072,
+      total_bytes_expected: 9_857_300_143,
+      current_path: SCAN_PATH,
+      errors: 0,
+      last_error: null,
+      elapsed_secs: 40,
+      ...scan,
+    },
+  });
+}
+
+/** An `operation_completed` event of the scan `task-1` with the given outcome summary. */
+function scanOutcomeEvent(success: boolean, summary: Record<string, unknown>) {
+  return scanEnvelope('operation_completed', { task_id: 'task-1', dock_id: '', success, summary });
+}
+
+/** The abort of a scan round, as a service that emits no outcome event announces it. */
+function scanAbortedEvent(error = 'storage snapshot aborted: dock size unknown') {
+  return scanEnvelope('sync_failed', { dock_id: '', item_id: 'snapshot', item_name: 'snapshot', error });
+}
+
+/** A record of the status endpoint (design 3.8) for a scan that walks its only dock. */
+function scanStatusRecord(state: 'scanning' | 'completed' | 'failed' = 'scanning') {
+  return {
+    state,
+    task_id: 'task-1',
+    started_at: '2026-12-16T06:00:00.123456+00:00',
+    docks_total: 1,
+    docks_done: 0,
+    current_dock_id: 'dock-1',
+    current_dock_name: 'RepoHarbor',
+    files_scanned: 20480,
+    bytes_scanned: 3_145_728_000,
+    total_bytes_expected: 9_857_300_143,
+    current_path: 'github.com/octocat/hello-world',
+    errors: 0,
+    last_error: null,
+    elapsed_secs: 12.5,
+    outcome: null,
+  };
+}
+
+const SCAN_COPY = translations.en;
+
+/** Clicks the scan button and waits for the service to have accepted the request. */
+async function startScanFromThePage() {
+  fireEvent.click(scanButton());
+  expect(await screen.findByText(SCAN_COPY.storageScanWaiting)).toBeTruthy();
+}
+
+describe('StorageStatsView scan feedback (disk scan hook over the event stream)', () => {
   beforeEach(() => {
     useDockedFixtures();
+    mockApi.triggerStorageSnapshot.mockReset();
+    mockApi.triggerStorageSnapshot.mockResolvedValue({ status: 'accepted', task_id: 'task-1' });
     vi.mocked(useSseReconnect).mockClear();
   });
 
-  it('L2-01/L2-02: reads the scan progress and completion from the sync event envelope', async () => {
-    await renderStorageStats();
-    const { onMessage } = storageSseSubscription();
+  it('F-T3: scan disk shows the running scan with files, bytes and the current path', async () => {
+    // Clicked, the request still in flight: the button is disabled, says so
+    // and is marked busy; the block shows the generic hint over a bar that
+    // cannot measure anything yet.
+    mockApi.triggerStorageSnapshot.mockReturnValue(new Promise(() => { /* stays pending */ }));
+    let utils = await renderScanPage();
+    expect(screen.queryByTestId('storage-scan-progress')).toBeNull();
     fireEvent.click(scanButton());
-    await waitFor(() => expect(mockApi.triggerStorageSnapshot).toHaveBeenCalledTimes(1));
     expect(scanButton().disabled).toBe(true);
-    expect(scanButton().textContent).toContain('storageScanInProgress');
-    const requestsBefore = mockApi.getStorageStats.mock.calls.length;
+    expect(scanButton().textContent).toContain(SCAN_COPY.storageScanInProgress);
+    expect(scanButton().getAttribute('aria-busy')).toBe('true');
+    const requested = screen.getByTestId('storage-scan-progress');
+    expect(within(requested).getByText(SCAN_COPY.storageScanInProgressHint)).toBeTruthy();
+    expect(requested.querySelector('[role="progressbar"]')?.getAttribute('aria-valuenow')).toBeNull();
+    utils.unmount();
 
-    // The server wraps every scan field in the event's data object
-    // (SystemEvent in crates/server/src/event_broadcaster.rs).
+    // Accepted, then walking: the block names the dock, the files, the bytes
+    // and the current path, next to the percent of the previous snapshot's
+    // size and the estimate.
+    const onToast = vi.fn();
+    mockApi.triggerStorageSnapshot.mockResolvedValue({ status: 'accepted', task_id: 'task-1' });
+    utils = await renderScanPage(onToast);
+    const { onMessage } = storageSseSubscription();
+    const requestsBefore = mockApi.getStorageStats.mock.calls.length;
+    await startScanFromThePage();
+    expect(onToast).toHaveBeenCalledTimes(1);
+    expect(onToast).toHaveBeenCalledWith({ message: SCAN_COPY.storageSnapshotTriggered, type: 'success' });
+
     act(() => {
-      onMessage({
-        id: 'e1',
-        type: 'sync_progress',
-        data: { dock_id: 'd1', item_id: 'snapshot', phase: 'snapshot', current: 1, total: 2 },
-        timestamp: '2026-12-16T00:00:00Z',
-      });
+      onMessage(scanProgressEvent());
     });
-    const progress = screen.getByRole('progressbar', { name: 'storageScanInProgress' });
-    expect(progress.getAttribute('aria-valuenow')).toBe('1');
-    expect(progress.getAttribute('aria-valuemax')).toBe('2');
-    expect(progress.getAttribute('aria-valuetext')).toBe('1 / 2');
-    // The scan is still running: the button stays disabled and nothing is re-fetched yet.
+    const block = screen.getByTestId('storage-scan-progress');
+    expect(within(block).getByText('Scanning: RepoHarbor (1 of 1)')).toBeTruthy();
+    expect(within(block).getByText(`20,480 files scanned · ${formatSize(4_928_650_072)}`)).toBeTruthy();
+    expect(within(block).getByText(SCAN_PATH)).toBeTruthy();
+    expect(within(block).getByText('50%')).toBeTruthy();
+    expect(within(block).getByText('About 0:40 remaining')).toBeTruthy();
+    // The determinate bar reports the percent it shows, on the 0-100 scale.
+    const bar = within(block).getByRole('progressbar', { name: SCAN_COPY.storageScanInProgress });
+    expect(bar.getAttribute('aria-valuenow')).toBe('50');
+    expect(bar.getAttribute('aria-valuemax')).toBe('100');
+    expect(bar.getAttribute('aria-valuetext')).toBe('50%');
+    // The scan still runs: the button stays disabled and nothing is re-fetched.
     expect(scanButton().disabled).toBe(true);
     expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore);
 
+    // A long current path is shortened from the front, so its end stays visible.
+    const longPath = `github.com/octocat/hello-world/${'nested/'.repeat(20)}objects/pack`;
     act(() => {
-      onMessage({
-        id: 'e2',
-        type: 'sync_completed',
-        data: { dock_id: '', item_id: 'snapshot', item_name: 'snapshot', duration_secs: 3 },
-        timestamp: '2026-12-16T00:00:03Z',
-      });
+      onMessage(scanProgressEvent({ current_path: longPath }));
+    });
+    expect(within(screen.getByTestId('storage-scan-progress')).getByText(truncateDiskScanPath(longPath) ?? '')).toBeTruthy();
+    expect(screen.queryByText(longPath)).toBeNull();
+
+    // A first scan has no previous size to measure against: no percent and no
+    // estimate, while the files, the bytes and the path still show.
+    act(() => {
+      onMessage(scanProgressEvent({ total_bytes_expected: null }));
+    });
+    const unmeasured = screen.getByTestId('storage-scan-progress');
+    expect(within(unmeasured).queryByText('50%')).toBeNull();
+    expect(within(unmeasured).queryByText('About 0:40 remaining')).toBeNull();
+    expect(within(unmeasured).getByText(`20,480 files scanned · ${formatSize(4_928_650_072)}`)).toBeTruthy();
+    const unmeasuredBar = within(unmeasured).getByRole('progressbar', { name: SCAN_COPY.storageScanInProgress });
+    expect(unmeasuredBar.getAttribute('aria-valuenow')).toBeNull();
+  });
+
+  it('F-T4: a finished scan refreshes the page data and clears the progress block', async () => {
+    await renderScanPage();
+    const { onMessage } = storageSseSubscription();
+    await startScanFromThePage();
+    let requestsBefore = mockApi.getStorageStats.mock.calls.length;
+    act(() => {
+      onMessage(scanProgressEvent());
+    });
+    expect(screen.getByTestId('storage-scan-progress')).toBeTruthy();
+
+    // The outcome event ends the scan: the page data is requested once more,
+    // the block disappears and the button works again.
+    act(() => {
+      onMessage(scanOutcomeEvent(true, {}));
     });
     await waitFor(() => expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore + 1));
-    // The scan state ends: the button is usable again and the progress bar is gone.
+    expect(screen.queryByTestId('storage-scan-progress')).toBeNull();
+    // A clean success adds no notice: the collection time of the refreshed data says it.
+    expect(screen.queryByTestId('storage-scan-notice')).toBeNull();
     expect(scanButton().disabled).toBe(false);
-    expect(scanButton().textContent).toContain('storageScanDisk');
-    expect(screen.queryByRole('progressbar', { name: 'storageScanInProgress' })).toBeNull();
+    expect(scanButton().textContent).toContain(SCAN_COPY.storageScanDisk);
+    expect(scanButton().getAttribute('aria-busy')).toBe('false');
+
+    // The legacy completion of the snapshot item ends a scan the same way.
+    await startScanFromThePage();
+    requestsBefore = mockApi.getStorageStats.mock.calls.length;
+    act(() => {
+      onMessage(scanEnvelope('sync_completed', { dock_id: '', item_id: 'snapshot', item_name: 'snapshot', duration_secs: 41.0 }));
+    });
+    await waitFor(() => expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore + 1));
+    expect(screen.queryByTestId('storage-scan-progress')).toBeNull();
+    expect(scanButton().disabled).toBe(false);
+  });
+
+  it('F-T5: a failed scan shows the error notice with a retry action', async () => {
+    await renderScanPage();
+    const { onMessage } = storageSseSubscription();
+    await startScanFromThePage();
+
+    // Failure source 1: the outcome event of a scan that failed.
+    let requestsBefore = mockApi.getStorageStats.mock.calls.length;
+    act(() => {
+      onMessage(scanOutcomeEvent(false, { error_code: 'walk_failed', error: 'dock folder could not be scanned' }));
+    });
+    let notice = screen.getByTestId('storage-scan-notice');
+    expect(notice.classList.contains('MuiAlert-standardError')).toBe(true);
+    expect(within(notice).getByText(`Disk scan failed: ${SCAN_COPY.storageScanErrorCodeWalk}`)).toBeTruthy();
+    expect(within(notice).getByText('dock folder could not be scanned')).toBeTruthy();
+    // The page is released, and refreshed too: some docks may have been written before the failure.
+    expect(screen.queryByTestId('storage-scan-progress')).toBeNull();
+    expect(scanButton().disabled).toBe(false);
+    await waitFor(() => expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore + 1));
+
+    // Retry asks for a new scan, and the notice of the failed one goes with it.
+    fireEvent.click(within(notice).getByRole('button', { name: SCAN_COPY.retry }));
+    expect(mockApi.triggerStorageSnapshot).toHaveBeenCalledTimes(2);
+    await startScanFromThePage();
+    expect(screen.queryByTestId('storage-scan-notice')).toBeNull();
+
+    // Failure source 2: the legacy abort event, the only one a service emits
+    // before it reports outcomes.
+    requestsBefore = mockApi.getStorageStats.mock.calls.length;
+    act(() => {
+      onMessage(scanAbortedEvent());
+    });
+    notice = screen.getByTestId('storage-scan-notice');
+    expect(notice.classList.contains('MuiAlert-standardError')).toBe(true);
+    expect(within(notice).getByText(`Disk scan failed: ${SCAN_COPY.storageScanErrorCodeAborted}`)).toBeTruthy();
+    expect(within(notice).getByText('storage snapshot aborted: dock size unknown')).toBeTruthy();
+    expect(screen.queryByTestId('storage-scan-progress')).toBeNull();
+    expect(scanButton().disabled).toBe(false);
+    await waitFor(() => expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore + 1));
+
+    // A completion with unreadable locations is a warning that names their
+    // count and carries the service's own line; it offers no retry.
+    requestsBefore = mockApi.getStorageStats.mock.calls.length;
+    fireEvent.click(within(notice).getByRole('button', { name: SCAN_COPY.retry }));
+    await startScanFromThePage();
+    expect(mockApi.triggerStorageSnapshot).toHaveBeenCalledTimes(3);
+    act(() => {
+      onMessage(scanOutcomeEvent(true, { errors: 2, last_error: 'github.com/octocat/hello-world/.git/objects/ab: permission denied' }));
+    });
+    notice = screen.getByTestId('storage-scan-notice');
+    expect(notice.classList.contains('MuiAlert-standardWarning')).toBe(true);
+    expect(within(notice).getByText('The scan finished, but 2 locations could not be read. Sizes may be understated.')).toBeTruthy();
+    expect(within(notice).getByText('github.com/octocat/hello-world/.git/objects/ab: permission denied')).toBeTruthy();
+    expect(within(notice).queryByRole('button', { name: SCAN_COPY.retry })).toBeNull();
+    expect(screen.queryByTestId('storage-scan-progress')).toBeNull();
+    await waitFor(() => expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore + 1));
+
+    // The warning closes.
+    fireEvent.click(within(notice).getByRole('button', { name: SCAN_COPY.close }));
+    expect(screen.queryByTestId('storage-scan-notice')).toBeNull();
+  });
+
+  it('F-T6: a running scan reported by the status endpoint shows the progress block without a click', async () => {
+    // Entering the page while a scan runs (a schedule or another page started
+    // it): the block is there with the scan's numbers, and nothing is triggered.
+    mockApi.getStorageSnapshotStatus.mockResolvedValue(scanStatusRecord());
+    const utils = await renderScanPage();
+    const block = await screen.findByTestId('storage-scan-progress');
+    expect(within(block).getByText('Scanning: RepoHarbor (1 of 1)')).toBeTruthy();
+    expect(within(block).getByText(`20,480 files scanned · ${formatSize(3_145_728_000)}`)).toBeTruthy();
+    expect(scanButton().disabled).toBe(true);
+    expect(mockApi.triggerStorageSnapshot).not.toHaveBeenCalled();
+
+    // A trigger refused while a scan holds the slot: the page stays on the
+    // scan, says why, and asked the status endpoint once after the refusal.
+    utils.unmount();
+    mockApi.getStorageSnapshotStatus.mockReset();
+    mockApi.getStorageSnapshotStatus.mockResolvedValueOnce({ state: 'idle' }).mockResolvedValue(scanStatusRecord());
+    mockApi.triggerStorageSnapshot.mockRejectedValueOnce(Object.assign(new Error('scan already in progress'), { status: 409 }));
+    await renderScanPage();
+    expect(mockApi.getStorageSnapshotStatus).toHaveBeenCalledTimes(1);
+    fireEvent.click(scanButton());
+    expect(await screen.findByText(SCAN_COPY.storageScanAlreadyInProgress)).toBeTruthy();
+    expect(screen.getByTestId('storage-scan-progress')).toBeTruthy();
+    expect(scanButton().disabled).toBe(true);
+    expect(scanButton().textContent).toContain(SCAN_COPY.storageScanInProgress);
+    await waitFor(() => expect(mockApi.getStorageSnapshotStatus).toHaveBeenCalledTimes(2));
+  });
+
+  it('F-T7: reads scan events from the sse envelope', async () => {
+    await renderScanPage();
+    const { onMessage } = storageSseSubscription();
+    await startScanFromThePage();
+    const requestsBefore = mockApi.getStorageStats.mock.calls.length;
+
+    // Flat payloads, the shape of the per-task stream, carry no envelope.
+    act(() => {
+      onMessage({ type: 'operation_progress', task_id: 'task-1', phase: 'scanning', current: 0, total: 1, scan: { files_scanned: 1 } });
+      onMessage({ type: 'operation_completed', task_id: 'task-1', dock_id: '', success: false, summary: {} });
+      onMessage({ type: 'sync_failed', item_id: 'snapshot', error: 'aborted' });
+      onMessage({ type: 'sync_completed', item_id: 'snapshot', duration_secs: 1 });
+    });
+    expect(screen.getByText(SCAN_COPY.storageScanWaiting)).toBeTruthy();
+    expect(scanButton().disabled).toBe(true);
+    expect(screen.queryByTestId('storage-scan-notice')).toBeNull();
+    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore);
+
+    // The same events in the envelope take effect.
+    act(() => {
+      onMessage(scanProgressEvent());
+    });
+    expect(within(screen.getByTestId('storage-scan-progress')).getByText('Scanning: RepoHarbor (1 of 1)')).toBeTruthy();
+    act(() => {
+      onMessage(scanOutcomeEvent(true, {}));
+    });
+    await waitFor(() => expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore + 1));
+    expect(screen.queryByTestId('storage-scan-progress')).toBeNull();
+    expect(scanButton().disabled).toBe(false);
   });
 
   it('L2-03: ignores messages that carry no data envelope, without changing state', async () => {
-    await renderStorageStats();
+    await renderScanPage();
     const { onMessage } = storageSseSubscription();
+    await startScanFromThePage();
     const requestsBefore = mockApi.getStorageStats.mock.calls.length;
 
     act(() => {
       // The legacy top-level shape: the fields sit next to `type`, not in `data`.
-      onMessage({ type: 'sync_progress', phase: 'snapshot', current: 1, total: 2, dock_id: 'd1' });
-      onMessage({ type: 'sync_completed', item_id: 'snapshot', duration_secs: 3 });
+      onMessage({ type: 'operation_progress', task_id: 'task-1', phase: 'scanning', current: 1, total: 2, scan: {} });
+      onMessage({ type: 'sync_failed', item_id: 'snapshot', error: 'aborted' });
       // An envelope whose data is missing or is not an object.
-      onMessage({ type: 'sync_progress' });
-      onMessage({ type: 'sync_completed', data: 'snapshot' });
-      onMessage({ type: 'sync_completed', data: null });
+      onMessage({ type: 'operation_progress' });
+      onMessage({ type: 'operation_completed', data: 'snapshot' });
+      onMessage({ type: 'sync_failed', data: null });
       // Not an object at all.
       onMessage(null);
       onMessage(undefined);
-      onMessage('sync_progress');
+      onMessage('operation_progress');
       onMessage(42);
     });
 
-    expect(scanButton().disabled).toBe(false);
-    expect(scanButton().textContent).toContain('storageScanDisk');
-    expect(screen.queryByRole('progressbar', { name: 'storageScanInProgress' })).toBeNull();
+    expect(scanButton().disabled).toBe(true);
+    expect(screen.getByText(SCAN_COPY.storageScanWaiting)).toBeTruthy();
+    expect(screen.queryByTestId('storage-scan-notice')).toBeNull();
     expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore);
   });
 
-  it('ignores well-formed sync events that belong to another item', async () => {
-    await renderStorageStats();
+  it('ignores well-formed scan events that belong to another item or task', async () => {
+    await renderScanPage();
     const { onMessage } = storageSseSubscription();
+    await startScanFromThePage();
     const requestsBefore = mockApi.getStorageStats.mock.calls.length;
 
     act(() => {
-      onMessage({ type: 'sync_progress', data: { dock_id: 'd1', item_id: 'item-1', phase: 'clone', current: 1, total: 2 } });
-      onMessage({ type: 'sync_completed', data: { dock_id: 'd1', item_id: 'item-1', item_name: 'repo', duration_secs: 1 } });
+      // The progress and outcome of another operation, which reports through the same event types.
+      onMessage(scanEnvelope('operation_progress', { task_id: 'task-2', dock_id: 'dock-9', phase: 'clone', current: 1, total: 2, message: null }));
+      onMessage(scanProgressEvent({}, { task_id: 'task-2' }));
+      onMessage(scanEnvelope('operation_completed', { task_id: 'task-2', dock_id: 'dock-9', success: false, summary: { error: 'clone failed' } }));
+      // The legacy failure and completion of another sync item.
+      onMessage(scanEnvelope('sync_failed', { dock_id: 'dock-9', item_id: 'item-9', item_name: 'repo', error: 'network unreachable' }));
+      onMessage(scanEnvelope('sync_completed', { dock_id: 'dock-9', item_id: 'item-9', item_name: 'repo', duration_secs: 1 }));
     });
 
-    expect(scanButton().disabled).toBe(false);
-    expect(screen.queryByRole('progressbar', { name: 'storageScanInProgress' })).toBeNull();
+    expect(scanButton().disabled).toBe(true);
+    expect(screen.getByText(SCAN_COPY.storageScanWaiting)).toBeTruthy();
+    expect(screen.queryByTestId('storage-scan-notice')).toBeNull();
     expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore);
   });
 
-  it('L2-04: subscribes with one stable event-type list across re-renders', async () => {
-    await renderStorageStats();
+  it('F-T8: passes one event type list to the sse subscription on every render', async () => {
+    await renderScanPage();
     const { url, eventTypes } = storageSseSubscription();
     expect(url).toBe('/api/events/stream');
-    expect(eventTypes).toEqual(['sync_progress', 'sync_completed', 'sync_failed']);
+    // The scan's events: its progress and outcome, and the legacy completion and abort of the snapshot item.
+    expect(eventTypes).toEqual(['operation_progress', 'operation_completed', 'sync_completed', 'sync_failed']);
 
     // Tab switches, the legend popover and a scan each re-render the page.
-    fireEvent.click(screen.getByRole('tab', { name: 'storageTabTrend' }));
-    fireEvent.click(screen.getByRole('tab', { name: 'storageTabOverview' }));
-    fireEvent.click(screen.getByRole('button', { name: 'storageLegendAndScope' }));
-    fireEvent.click(scanButton());
+    fireEvent.click(screen.getByRole('tab', { name: SCAN_COPY.storageTabTrend }));
+    fireEvent.click(screen.getByRole('tab', { name: SCAN_COPY.storageTabOverview }));
+    fireEvent.click(screen.getByRole('button', { name: SCAN_COPY.storageLegendAndScope }));
+    await startScanFromThePage();
 
     // useSseReconnect rebuilds its EventSource whenever the event-type array
     // changes identity, so every render must pass the very same array.
@@ -1109,38 +1407,53 @@ describe('StorageStatsView scan feedback (SSE envelope)', () => {
     }
   });
 
-  it('L2-05: an aborted snapshot scan releases the button and reports the failure', async () => {
+  it('shows the snapshot triggered notice once the request is accepted, whatever order the events arrive in', async () => {
+    // The service starts the scan before it answers the request, so the scan's
+    // first event can reach the page while the request is still in flight.
+    let answer!: (value: { status: string; task_id: string }) => void;
+    mockApi.triggerStorageSnapshot.mockReturnValue(new Promise((resolve) => { answer = resolve; }));
     const onToast = vi.fn();
-    await renderStorageStats(onToast);
+    const utils = await renderScanPage(onToast);
     const { onMessage } = storageSseSubscription();
     fireEvent.click(scanButton());
     await waitFor(() => expect(mockApi.triggerStorageSnapshot).toHaveBeenCalledTimes(1));
-    expect(scanButton().disabled).toBe(true);
-    const requestsBefore = mockApi.getStorageStats.mock.calls.length;
-
-    // A failure of another item says nothing about the scan.
+    expect(onToast).not.toHaveBeenCalled();
     act(() => {
-      onMessage({ type: 'sync_failed', data: { dock_id: 'd1', item_id: 'item-1', item_name: 'repo', error: 'network unreachable' } });
+      onMessage(scanEnvelope('operation_progress', {
+        task_id: 'task-1', dock_id: '', phase: 'waiting', current: 0, total: 0, message: null,
+        scan: {
+          dock_name: null, dock_index: null, files_scanned: 0, bytes_scanned: 0, total_bytes_expected: null,
+          current_path: null, errors: 0, last_error: null, elapsed_secs: 0,
+        },
+      }));
     });
-    expect(scanButton().disabled).toBe(true);
-    expect(onToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    expect(screen.getByText(SCAN_COPY.storageScanWaiting)).toBeTruthy();
+    expect(onToast).not.toHaveBeenCalled();
 
-    // The server announces an aborted round as the failure of the snapshot item.
+    // The answer raises the notice, not a change of the scan block, and the
+    // scan it started raises nothing more.
+    await act(async () => {
+      answer({ status: 'accepted', task_id: 'task-1' });
+    });
+    expect(onToast).toHaveBeenCalledTimes(1);
+    expect(onToast).toHaveBeenCalledWith({ message: SCAN_COPY.storageSnapshotTriggered, type: 'success' });
     act(() => {
-      onMessage({
-        id: 'e3',
-        type: 'sync_failed',
-        data: { dock_id: '', item_id: 'snapshot', item_name: 'snapshot', error: 'failed to list docks' },
-        timestamp: '2026-12-16T00:00:02Z',
-      });
+      onMessage(scanProgressEvent());
     });
+    act(() => {
+      onMessage(scanOutcomeEvent(true, {}));
+    });
+    await waitFor(() => expect(screen.queryByTestId('storage-scan-progress')).toBeNull());
+    expect(onToast).toHaveBeenCalledTimes(1);
+    utils.unmount();
 
-    // The scan state ends and the failure is reported ...
-    expect(scanButton().disabled).toBe(false);
-    expect(scanButton().textContent).toContain('storageScanDisk');
-    expect(screen.queryByRole('progressbar', { name: 'storageScanInProgress' })).toBeNull();
-    expect(onToast).toHaveBeenCalledWith({ message: 'storageSnapshotFailed', type: 'error' });
-    // ... but an aborted round produced no new data, so nothing is re-fetched.
-    expect(mockApi.getStorageStats).toHaveBeenCalledTimes(requestsBefore);
+    // A refused request raises no such notice: the notice of the block says why instead.
+    mockApi.triggerStorageSnapshot.mockReset();
+    mockApi.triggerStorageSnapshot.mockRejectedValueOnce(Object.assign(new Error('scan already in progress'), { status: 409 }));
+    const refusedToasts = vi.fn();
+    await renderScanPage(refusedToasts);
+    fireEvent.click(scanButton());
+    expect(await screen.findByText(SCAN_COPY.storageScanAlreadyInProgress)).toBeTruthy();
+    expect(refusedToasts).not.toHaveBeenCalled();
   });
 });

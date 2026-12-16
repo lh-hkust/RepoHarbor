@@ -142,8 +142,8 @@ describe('useDiskScan', () => {
 
     expect(CapturingEventSource.instances).toHaveLength(1);
     expect(stream().url).toBe('/api/events/stream');
-    // The subscription is the scan's: both operation events and the legacy completion.
-    expect(DISK_SCAN_SSE_EVENT_TYPES).toEqual(['operation_progress', 'operation_completed', 'sync_completed']);
+    // The subscription is the scan's: both operation events, the legacy completion and the legacy abort.
+    expect(DISK_SCAN_SSE_EVENT_TYPES).toEqual(['operation_progress', 'operation_completed', 'sync_completed', 'sync_failed']);
     expect(stream().subscribed).toEqual(expect.arrayContaining(DISK_SCAN_SSE_EVENT_TYPES));
   });
 
@@ -240,6 +240,38 @@ describe('useDiskScan', () => {
     // The legacy completion of the same scan repeats it: nothing refreshes twice.
     act(() => send('sync_completed', { dock_id: '', item_id: 'snapshot', item_name: 'snapshot', duration_secs: 41.0 }));
     expect(result.current.status).toBe('idle');
+    expect(onFinished).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends an aborted scan from the legacy sync_failed event', async () => {
+    const onFinished = vi.fn();
+    const { result } = renderHook(() => useDiskScan({ onFinished }));
+    await flushed();
+    await act(async () => {
+      await result.current.startScan();
+    });
+    expect(result.current.status).toBe('waiting');
+
+    // The failure of another item says nothing about the scan.
+    act(() => send('sync_failed', { dock_id: 'dock-1', item_id: 'item-1', item_name: 'repo', error: 'network unreachable' }));
+    expect(result.current.status).toBe('waiting');
+    expect(onFinished).not.toHaveBeenCalled();
+
+    // The abort of the scan is received over the stream: released, reported as
+    // a failure, and refreshed once, like any other ended scan.
+    act(() => send('sync_failed', {
+      dock_id: '', item_id: 'snapshot', item_name: 'snapshot', error: 'storage snapshot aborted: dock size unknown',
+    }));
+    expect(result.current.status).toBe('idle');
+    expect(result.current.busy).toBe(false);
+    expect(result.current.notice).toMatchObject({
+      kind: 'error', key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeAborted', detail: 'storage snapshot aborted: dock size unknown',
+    });
+    expect(onFinished).toHaveBeenCalledTimes(1);
+
+    // The outcome event of the same task names the precise reason without a second refresh.
+    act(() => send('operation_completed', outcome(false, { success: false, error_code: 'walk_failed', error: 'join error' })));
+    expect(result.current.notice).toMatchObject({ key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeWalk', detail: 'join error' });
     expect(onFinished).toHaveBeenCalledTimes(1);
   });
 

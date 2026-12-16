@@ -273,6 +273,54 @@ describe('diskScanProgress state machine', () => {
     expect(reduceDiskScan(ended, { kind: 'message', message: completedEvent('task-2', { errors: 5 }) })).toBe(ended);
   });
 
+  it('the legacy sync_failed event of the snapshot item ends the scan as a failure', () => {
+    // The abort a service announces without an outcome event (crates/server/src/snapshot.rs).
+    const abortReason = 'storage snapshot aborted: the size of dock 3814108c could not be measured';
+    const aborted = envelope('sync_failed', {
+      dock_id: '', item_id: 'snapshot', item_name: 'snapshot', error: abortReason, message: `Sync failed for snapshot: ${abortReason}`,
+    });
+    const ended = reduceDiskScan(waitingFor(), { kind: 'message', message: aborted });
+    expect(ended.status).toBe('idle');
+    expect(ended.sample).toBeNull();
+    expect(ended.notice).toMatchObject({
+      kind: 'error', key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeAborted', detail: abortReason,
+    });
+    expect(ended.lastSettlement).toEqual({ taskId: 'task-1' });
+    expect(ended.settledByLegacy).toBe(true);
+
+    // An abort without an error text still names the interruption.
+    const bare = reduceDiskScan(waitingFor(), { kind: 'message', message: envelope('sync_failed', { item_id: 'snapshot' }) });
+    expect(bare.notice).toMatchObject({ key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeAborted', detail: null });
+
+    // The legacy event carries no error code: the outcome event of the same
+    // task, which a service reporting outcomes sends as well, completes the
+    // notice with the precise reason without settling the scan a second time.
+    const refined = reduceDiskScan(ended, {
+      kind: 'message',
+      message: completedEvent('task-1', { success: false, error_code: 'walk_failed', error: 'join error' }, false),
+    });
+    expect(refined.status).toBe('idle');
+    expect(refined.lastSettlement).toBe(ended.lastSettlement);
+    expect(refined.settledByLegacy).toBe(false);
+    expect(refined.notice).toMatchObject({ key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeWalk', detail: 'join error' });
+    // So does the status record of the same task, read after a reconnect.
+    const fromRecord = reduceDiskScan(ended, {
+      kind: 'status',
+      status: statusRecord('failed', 'task-1', { ...CLEAN_OUTCOME, success: false, error_code: 'list_docks_failed', error: 'dock list unreadable' }),
+    });
+    expect(fromRecord.status).toBe('idle');
+    expect(fromRecord.notice).toMatchObject({ reasonKey: 'storageScanErrorCodeListDocks', detail: 'dock list unreadable' });
+
+    // The failure of another item is not the scan's, and an idle page has no scan to end.
+    const waiting = waitingFor();
+    const foreign = envelope('sync_failed', { dock_id: 'dock-1', item_id: 'item-1', item_name: 'repo', error: 'network unreachable' });
+    expect(reduceDiskScan(waiting, { kind: 'message', message: foreign })).toBe(waiting);
+    const idle = initialDiskScanState();
+    expect(reduceDiskScan(idle, { kind: 'message', message: aborted })).toBe(idle);
+    // A flat payload without the envelope is not an event.
+    expect(reduceDiskScan(waiting, { kind: 'message', message: { type: 'sync_failed', item_id: 'snapshot', error: abortReason } })).toBe(waiting);
+  });
+
   it('a progress event received while idle joins the running scan', () => {
     // A scheduled collection runs while the page is open: its event is adopted without a click.
     const joined = reduceDiskScan(initialDiskScanState(), { kind: 'message', message: progressEvent('task-9') });
@@ -312,6 +360,36 @@ describe('diskScanProgress state machine', () => {
     expect(settled.status).toBe('idle');
     expect(settled.lastSettlement).toEqual({ taskId: 'task-8' });
     expect(settled.lastSettlement).not.toBe(first.lastSettlement);
+  });
+
+  it('ignores the late readings of a scan that already ended', () => {
+    const endedScans = [
+      // A clean completion, a failed scan and a completion with read errors alike.
+      reduceDiskScan(waitingFor(), { kind: 'message', message: completedEvent('task-1') }),
+      reduceDiskScan(waitingFor(), { kind: 'message', message: completedEvent('task-1', { success: false, error_code: 'walk_failed' }, false) }),
+      reduceDiskScan(waitingFor(), { kind: 'message', message: completedEvent('task-1', { errors: 2 }) }),
+      // One that ended while the page was closed and was reported by the status endpoint.
+      reduceDiskScan(initialDiskScanState(), { kind: 'status', status: statusRecord('completed', 'task-1', CLEAN_OUTCOME) }),
+      // One that the legacy completion event ended.
+      reduceDiskScan(waitingFor(), { kind: 'message', message: envelope('sync_completed', { item_id: 'snapshot', duration_secs: 3 }) }),
+    ];
+    for (const ended of endedScans) {
+      expect(ended.status).toBe('idle');
+      // A reading of the ended scan that arrives after its end, over the
+      // stream or from the status endpoint, is no scan that runs: the page
+      // stays released instead of waiting for an end it already handled.
+      expect(reduceDiskScan(ended, { kind: 'message', message: progressEvent('task-1') })).toBe(ended);
+      expect(reduceDiskScan(ended, { kind: 'status', status: statusRecord('scanning', 'task-1') })).toBe(ended);
+      expect(reduceDiskScan(ended, { kind: 'status', status: statusRecord('finalizing', 'task-1') })).toBe(ended);
+      expect(reduceDiskScan(ended, { kind: 'status', status: statusRecord('waiting', 'task-1') })).toBe(ended);
+    }
+
+    // The reading of another scan, one that runs, is still adopted ...
+    expect(reduceDiskScan(endedScans[0], { kind: 'message', message: progressEvent('task-2') }).status).toBe('scanning');
+    // ... also while a new scan is requested, whose own events may precede its answer.
+    const requesting = reduceDiskScan(endedScans[0], { kind: 'start' });
+    expect(reduceDiskScan(requesting, { kind: 'message', message: progressEvent('task-1') })).toBe(requesting);
+    expect(reduceDiskScan(requesting, { kind: 'message', message: progressEvent('task-3') }).status).toBe('scanning');
   });
 });
 
