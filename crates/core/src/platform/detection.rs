@@ -20,10 +20,9 @@ pub fn detect_platform(url: &str, gitlab_instances: &[String]) -> Result<String,
 pub fn extract_base_url(url: &str) -> Option<String> {
     let (scheme, rest) = if let Some(r) = url.strip_prefix("https://") {
         ("https", r)
-    } else if let Some(r) = url.strip_prefix("http://") {
-        ("http", r)
     } else {
-        return None;
+        let r = url.strip_prefix("http://")?;
+        ("http", r)
     };
     let host = rest.split('/').next()?;
     if host == "gitlab.com" || host == "github.com" {

@@ -138,7 +138,7 @@ pub async fn scheduler_tick(state: &AppState) {
         .map(|r| (r.id.clone(), r.platform.clone()))
         .collect();
 
-    items.sort_by(|a, b| b.priority.cmp(&a.priority));
+    items.sort_by_key(|item| std::cmp::Reverse(item.priority));
     for item in items {
         let is_release = item.item_type == "release";
         let (submitted, available) = if is_release {

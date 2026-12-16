@@ -74,7 +74,7 @@ pub async fn browse(
                 is_dir: entry.file_type().map(|t| t.is_dir()).unwrap_or(false),
             });
         }
-        entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        entries.sort_by_key(|a| a.name.to_lowercase());
         Ok(entries)
     })
     .await
@@ -204,7 +204,7 @@ pub async fn system_browse(
                 is_dir: entry.file_type().map(|t| t.is_dir()).unwrap_or(false),
             });
         }
-        entries.sort_by(|a, b| a.name.to_lowercase().cmp(&b.name.to_lowercase()));
+        entries.sort_by_key(|a| a.name.to_lowercase());
         Ok(entries)
     })
     .await

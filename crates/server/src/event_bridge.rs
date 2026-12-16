@@ -211,10 +211,8 @@ async fn report_settled_task(
                         event_broadcaster.broadcast_auth_failed(task.item_id, error);
                     }
                 }
-                "api_rate_limit" => {
-                    if notif_auth_events != Some(false) {
-                        event_broadcaster.broadcast_quota_exceeded("github", 0);
-                    }
+                "api_rate_limit" if notif_auth_events != Some(false) => {
+                    event_broadcaster.broadcast_quota_exceeded("github", 0);
                 }
                 _ => {}
             }
