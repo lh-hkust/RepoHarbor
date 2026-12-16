@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen, waitFor, fireEvent, within } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import type { ReactElement, ReactNode } from 'react';
 import { StorageTrendPanel, toTrendChartRows } from '../../components/storage/StorageTrendPanel';
 import type { StorageTrendPanelProps, TrendChartRow } from '../../components/storage/StorageTrendPanel';
 import { renderWithTheme, testTheme } from '../../test-utils';
@@ -129,6 +130,21 @@ const twoPointData = [
 ];
 const twoGrowth = rangeGrowth(twoPointData)!;
 
+// Four growth anomalies: more than the hint limit, so the toggle appears.
+const fourAnomalyDates = ['2026-12-02', '2026-12-05', '2026-12-08', '2026-12-09'];
+const fourAnomalyData = baselineTrend().map((point) => (
+  fourAnomalyDates.includes(point.date) ? { ...point, anomaly: true, anomaly_type: 'growth' } : point
+));
+const firstGapDate = fillDateGaps(baselineTrend()).find((row) => row.point === null)!.date;
+
+type AxisTick = (props: { x: number; y: number; payload: { value: unknown } }) => ReactElement;
+
+// The recorded XAxis `tick` renderer is driven by hand: recharts hands it one
+// date at a time, so a gap date and a snapshot date are rendered separately.
+function renderAxisTick(tick: AxisTick, date: string): string {
+  return renderToStaticMarkup(tick({ x: 10, y: 100, payload: { value: date } }));
+}
+
 function renderPanel(props?: Omit<StorageTrendPanelProps, 't' | 'docks'>) {
   return renderWithTheme(<StorageTrendPanel t={t} docks={[]} {...props} />);
 }
@@ -215,8 +231,84 @@ describe('StorageTrendPanel', () => {
     const hintEl = within(sizeCard).getByText(growthHint);
     expect(hintEl.textContent).toBe(growthHint);
     expect(hintEl).not.toBe(screen.getByText(translations.en.storageTrendJumpToDetail));
+    // A single hint fits the limit, so no toggle is offered.
+    expect(within(sizeCard).queryByRole('button', { name: translations.en.storageViewAll })).toBeNull();
     const countCard = screen.getByTestId('trend-count-card');
     expect(within(countCard).queryByText(growthHint)).toBeNull();
+  });
+
+  it('shows at most three anomaly hints behind a view-all toggle', async () => {
+    mockApi.getStorageTrend.mockResolvedValue(fourAnomalyData);
+    renderPanel();
+    const sizeCard = await screen.findByTestId('trend-size-card');
+    const hintRow = (date: string) => sizeCard.querySelector(`[data-date="${date}"]`);
+
+    for (const date of fourAnomalyDates.slice(0, 3)) {
+      expect(hintRow(date)).not.toBeNull();
+    }
+    expect(hintRow(fourAnomalyDates[3])).toBeNull();
+
+    const viewAll = within(sizeCard).getByRole('button', { name: translations.en.storageViewAll });
+    expect(viewAll.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(viewAll);
+    for (const date of fourAnomalyDates) {
+      expect(hintRow(date)).not.toBeNull();
+    }
+
+    const collapse = within(sizeCard).getByRole('button', { name: translations.en.storageCollapseAll });
+    expect(collapse.getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(collapse);
+    expect(hintRow(fourAnomalyDates[3])).toBeNull();
+    expect(within(sizeCard).getByRole('button', { name: translations.en.storageViewAll })).toBeTruthy();
+
+    // The toggle belongs to the size chart only.
+    expect(within(screen.getByTestId('trend-count-card')).queryByRole('button')).toBeNull();
+  });
+
+  it('connects the trend lines across days without a snapshot', async () => {
+    renderPanel();
+    await screen.findByTestId('trend-size-card');
+
+    // The charts still receive every calendar day, with null fields on the
+    // gap days that the lines have to bridge.
+    const chartData = recharts.areaChartProps.mock.calls.map((call) => call[0] as { data: TrendChartRow[] });
+    expect(chartData).toHaveLength(2);
+    for (const { data } of chartData) {
+      expect(data).toHaveLength(filledCount);
+      expect(data.filter((row) => row.total_dock_path_size === null)).toHaveLength(gapCount);
+    }
+
+    const areaProps = recharts.areaProps.mock.calls.map((call) => call[0] as Record<string, unknown>);
+    const dataKeys = new Set(areaProps.map((props) => props.dataKey));
+    // Size chart: three series; count chart: two series.
+    expect(dataKeys).toEqual(new Set([
+      'total_dock_path_size',
+      'total_source_size',
+      'total_release_size',
+      'total_files_count',
+      'total_sync_items_count',
+    ]));
+    for (const props of areaProps) {
+      expect(props.connectNulls).toBe(true);
+    }
+  });
+
+  it('draws no axis mark for days without a snapshot', async () => {
+    renderPanel();
+    await screen.findByTestId('trend-size-card');
+
+    const xAxisProps = recharts.xAxisProps.mock.calls.map((call) => call[0] as { tick: AxisTick });
+    expect(xAxisProps).toHaveLength(2);
+    for (const { tick } of xAxisProps) {
+      const gapMarkup = renderAxisTick(tick, firstGapDate);
+      const snapshotMarkup = renderAxisTick(tick, '2026-11-14');
+      // Both kinds of day render the same plain date label; the gap is no
+      // longer marked by a hollow circle.
+      expect(gapMarkup).not.toContain('<circle');
+      expect(gapMarkup).toContain(firstGapDate.slice(5));
+      expect(snapshotMarkup).not.toContain('<circle');
+      expect(snapshotMarkup).toContain('11-14');
+    }
   });
 
   it('shows a shrink hint under the size chart and no anomalies on the count chart', async () => {
@@ -255,26 +347,33 @@ describe('StorageTrendPanel', () => {
   it('highlights the daily detail row for an anomaly', async () => {
     renderPanel();
     await screen.findByTestId('trend-size-card');
-    fireEvent.click(screen.getByText(growthHint));
-    const row = screen.getByText('2026-12-09').closest('tr');
-    expect(row).not.toBeNull();
-    expect(row?.getAttribute('data-highlighted')).toBe('true');
-    for (const date of ['2026-11-14', '2026-12-13']) {
-      const other = screen.getByText(date).closest('tr');
-      expect(other?.getAttribute('data-highlighted')).toBeNull();
+    // jsdom has no scrollIntoView; a stand-in records the deferred scroll.
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      value: scrollIntoView, configurable: true, writable: true,
+    });
+    try {
+      // The daily detail starts collapsed; the hint link opens it.
+      expect(screen.queryByTestId('trend-daily-table')).toBeNull();
+      fireEvent.click(screen.getByText(growthHint));
+      expect(screen.getByTestId('trend-daily-table')).toBeTruthy();
+      const row = screen.getByText('2026-12-09').closest('tr');
+      expect(row).not.toBeNull();
+      expect(row?.getAttribute('data-highlighted')).toBe('true');
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.instances[0]).toBe(row);
+      for (const date of ['2026-11-14', '2026-12-13']) {
+        const other = screen.getByText(date).closest('tr');
+        expect(other?.getAttribute('data-highlighted')).toBeNull();
+      }
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
   });
 
-  it('marks snapshot gaps on the chart and in the daily detail', async () => {
+  it('reports snapshot gaps once under the charts', async () => {
     renderPanel();
     await screen.findByTestId('trend-size-card');
-
-    const chartData = recharts.areaChartProps.mock.calls.map((call) => call[0] as { data: TrendChartRow[] });
-    expect(chartData).toHaveLength(2);
-    for (const { data } of chartData) {
-      expect(data).toHaveLength(filledCount);
-      expect(data.filter((row) => row.total_dock_path_size === null)).toHaveLength(gapCount);
-    }
 
     const gapNote = translations.en.storageTrendGapNote.replace('{count}', String(gapCount));
     // The gap note is rendered exactly once, under the whole chart row: it
@@ -290,26 +389,75 @@ describe('StorageTrendPanel', () => {
     const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     expect(follows(sizeCard, gapNoteEl)).toBe(true);
     expect(follows(countCard, gapNoteEl)).toBe(true);
-    expect(follows(gapNoteEl, screen.getByTestId('trend-daily-table'))).toBe(true);
+    expect(follows(gapNoteEl, screen.getByTestId('trend-daily-section'))).toBe(true);
     expect(gapNoteEl.parentElement).toBe(sizeCard.parentElement?.parentElement);
-
-    expect(screen.getAllByText(translations.en.storageTrendNoSnapshot)).toHaveLength(gapCount);
   });
 
-  it('uses a single warning label for anomaly rows', async () => {
+  it('keeps the daily detail to snapshot days with four columns, collapsed by default', async () => {
     renderPanel();
-    await screen.findByTestId('trend-daily-table');
+    await screen.findByTestId('trend-size-card');
+    const section = screen.getByTestId('trend-daily-section');
+    expect(within(section).getByText(translations.en.storageTrendDailyDetail)).toBeTruthy();
 
-    const anomalyRow = screen.getByText('2026-12-09').closest('tr') as HTMLElement;
-    const labels = within(anomalyRow).getAllByText(translations.en.storageTrendAnomaly);
-    expect(labels).toHaveLength(1);
-    expect(labels[0].closest('[data-status="warning"]')).not.toBeNull();
+    // Collapsed by default: no table until the user expands the section.
+    expect(within(section).queryByTestId('trend-daily-table')).toBeNull();
+    const expandButton = within(section).getByRole('button', { name: translations.en.expand });
+    expect(expandButton.getAttribute('aria-expanded')).toBe('false');
+    fireEvent.click(expandButton);
+    expect(within(section).getByTestId('trend-daily-table')).toBeTruthy();
+    const collapseButton = within(section).getByRole('button', { name: translations.en.collapse });
+    expect(collapseButton.getAttribute('aria-expanded')).toBe('true');
 
-    expect(screen.queryByText(translations.en.storageTrendNormal)).toBeNull();
+    // Four columns: date, storage size, growth and file count. The growth rate,
+    // file growth and status columns are gone.
+    const headers = within(section).getAllByTestId('trend-daily-header').map((cell) => cell.textContent);
+    expect(headers).toEqual([
+      translations.en.storageTrendDate,
+      translations.en.storageTrendStorageSize,
+      translations.en.storageTrendGrowthAbsolute,
+      translations.en.storageTrendFileCount,
+    ]);
+    for (const removed of [
+      translations.en.storageTrendGrowthRate,
+      translations.en.storageTrendFileGrowth,
+      translations.en.storageTrendStatus,
+      translations.en.storageTrendAnomaly,
+    ]) {
+      expect(within(section).queryByText(removed)).toBeNull();
+    }
 
-    const normalRow = screen.getByText('2026-12-08').closest('tr') as HTMLElement;
-    const cells = within(normalRow).getAllByRole('cell');
-    expect(cells[cells.length - 1].textContent).toBe('');
+    // Only days with a snapshot are listed: no gap rows, one row per snapshot.
+    expect(within(section).queryByText(translations.en.storageTrendNoSnapshot)).toBeNull();
+    const data = baselineTrend();
+    const snapshotDates = data.map((point) => point.date);
+    const rows = within(section).getAllByRole('row').slice(1) as HTMLElement[];
+    expect(rows.map((row) => row.getAttribute('data-date'))).toEqual(snapshotDates);
+    for (const gapRow of fillDateGaps(data).filter((row) => row.point === null)) {
+      expect(within(section).queryByText(gapRow.date)).toBeNull();
+    }
+
+    // Every row has four cells: date, storage size, signed growth against the
+    // previous snapshot (a dash on the first day) and the file count.
+    const cellsOf = (row: HTMLElement) => within(row).getAllByRole('cell').map((cell) => cell.textContent);
+    expect(cellsOf(rows[0])).toEqual([
+      '2026-11-14',
+      formatSize(8_000_000_000),
+      '—',
+      (40_000).toLocaleString(),
+    ]);
+    for (let index = 1; index < data.length; index += 1) {
+      const current = data[index];
+      const previous = data[index - 1];
+      expect(cellsOf(rows[index])).toEqual([
+        current.date,
+        formatSize(current.total_dock_path_size),
+        signedSize(current.total_dock_path_size - previous.total_dock_path_size),
+        current.total_files_count.toLocaleString(),
+      ]);
+    }
+
+    fireEvent.click(collapseButton);
+    expect(within(section).queryByTestId('trend-daily-table')).toBeNull();
   });
 
   it('adds the anomaly point to the legend in warning colour', async () => {
@@ -376,15 +524,26 @@ describe('StorageTrendPanel', () => {
     const summary = screen.getByTestId('summary-growth');
     const sizeCard = screen.getByTestId('trend-size-card');
     const countCard = screen.getByTestId('trend-count-card');
-    const dailyTable = screen.getByTestId('trend-daily-table');
+    const dailySection = screen.getByTestId('trend-daily-section');
 
     const follows = (a: Element, b: Element) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0;
     expect(follows(rangeLabel, summary)).toBe(true);
     expect(follows(summary, sizeCard)).toBe(true);
     expect(follows(sizeCard, countCard)).toBe(true);
-    expect(follows(countCard, dailyTable)).toBe(true);
+    expect(follows(countCard, dailySection)).toBe(true);
     expect(sizeCard.parentElement).toBe(countCard.parentElement);
-    expect(screen.getAllByTestId('trend-daily-header')).toHaveLength(7);
+
+    // Expanded, the table keeps its height cap and the sticky header.
+    fireEvent.click(within(dailySection).getByRole('button', { name: translations.en.expand }));
+    const dailyTable = within(dailySection).getByTestId('trend-daily-table');
+    const tableStyles = window.getComputedStyle(dailyTable);
+    expect(tableStyles.maxHeight).toBe('320px');
+    expect(tableStyles.overflowY).toBe('auto');
+    const headerCells = within(dailyTable).getAllByTestId('trend-daily-header');
+    expect(headerCells).toHaveLength(4);
+    for (const cell of headerCells) {
+      expect(window.getComputedStyle(cell).position).toBe('sticky');
+    }
   });
 
   describe('toTrendChartRows', () => {

@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Storage trend panel: the daily detail is collapsed by default behind an "Expand" / "Collapse" button and, once expanded, lists only the days that have a snapshot (no more "No snapshot" rows) in four columns — date, storage size, signed growth against the previous snapshot (a dash on the first day) and file count; the growth rate, file growth and status columns are removed because anomaly days are already marked on the chart and reachable through the hint links, which now open the detail themselves
+- Storage trend panel: the size and count trend lines (and their areas) no longer break on days without a snapshot — recharts `connectNulls` bridges each gap to the next day that has data, the hollow axis ticks that used to mark those days are gone (the single "No snapshot for N day(s) in this range" note under both charts remains the only gap indicator), and the anomaly hints under the size chart are capped at three, with a "View All" / "Collapse" toggle when there are more
+
 ## [1.3.0] - 2026-12-15
 
 ### Added

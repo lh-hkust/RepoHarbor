@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import type { XAxisTickContentProps } from 'recharts';
 import {
-  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, MenuItem,
+  Alert, Box, Button, Card, CardContent, CircularProgress, MenuItem,
   Select, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead,
   TableRow, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
@@ -24,6 +24,9 @@ type TrendScope = 'global' | 'dock';
 
 /** "All" range: request all available history explicitly (data contract section 4). */
 const ALL_DAYS = 3650;
+
+/** Anomaly hints shown before the "View All" toggle takes over. */
+const ANOMALY_HINT_LIMIT = 3;
 
 function getChartTooltipStyle(theme: ChartTheme) {
   return {
@@ -70,6 +73,9 @@ export function StorageTrendPanel({
   const chartTheme = useChartTheme();
   const uid = useId().replace(/:/g, '_');
   const tableRef = useRef<HTMLDivElement>(null);
+  // Date of the daily detail row a hint click has to scroll to once the
+  // (possibly collapsed) table is mounted; null when nothing is pending.
+  const pendingScrollDate = useRef<string | null>(null);
 
   const [trendData, setTrendData] = useState<StorageTrendPoint[]>(initialData ?? []);
   const [range, setRange] = useState<number>(30);
@@ -79,6 +85,8 @@ export function StorageTrendPanel({
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(false);
   const [highlightDate, setHighlightDate] = useState<string | null>(null);
+  const [showAllAnomalyHints, setShowAllAnomalyHints] = useState(false);
+  const [detailExpanded, setDetailExpanded] = useState(false);
 
   const skipFirstFetch = useRef(!!(initialData && initialData.length > 0));
   const previousRefreshKey = useRef(refreshKey);
@@ -137,7 +145,11 @@ export function StorageTrendPanel({
   const filledRows = useMemo(() => fillDateGaps(trendData), [trendData]);
   const chartRows = useMemo(() => toTrendChartRows(filledRows), [filledRows]);
   const gapCount = useMemo(() => filledRows.filter((row) => row.point === null).length, [filledRows]);
-  const snapshotDates = useMemo(() => new Set(trendData.map((point) => point.date)), [trendData]);
+  // The daily detail lists snapshot days only; the chart carries the gaps.
+  const detailRows = useMemo(
+    () => filledRows.filter((row): row is { date: string; point: StorageTrendPoint } => row.point !== null),
+    [filledRows],
+  );
   const sizeGrowth = rangeGrowth(trendData, 'total_dock_path_size');
   const fileGrowth = rangeGrowth(trendData, 'total_files_count');
   const summaryReady = sizeGrowth !== null && fileGrowth !== null;
@@ -188,11 +200,28 @@ export function StorageTrendPanel({
     return hints;
   }, [trendData, sizeGrowth, t]);
 
+  const visibleAnomalyHints = showAllAnomalyHints
+    ? anomalyHints
+    : anomalyHints.slice(0, ANOMALY_HINT_LIMIT);
+
+  // A hint click locates the day in the daily detail, so a collapsed table is
+  // opened first; the scroll itself runs from the effect below once the row
+  // exists in the DOM.
   const handleHighlight = useCallback((date: string) => {
     setHighlightDate(date);
-    const row = tableRef.current?.querySelector<HTMLElement>(`[data-date="${date}"]`);
-    row?.scrollIntoView?.({ block: 'center' });
+    pendingScrollDate.current = date;
+    setDetailExpanded(true);
   }, []);
+
+  useEffect(() => {
+    if (pendingScrollDate.current === null || !detailExpanded) return;
+    const row = tableRef.current?.querySelector<HTMLElement>(
+      `[data-date="${pendingScrollDate.current}"]`,
+    );
+    if (!row) return;
+    pendingScrollDate.current = null;
+    row.scrollIntoView?.({ block: 'center' });
+  }, [detailExpanded, highlightDate, hasData]);
 
   const handleRangeChange = (_: unknown, value: string | null) => {
     if (value !== null) setRange(Number(value));
@@ -232,17 +261,12 @@ export function StorageTrendPanel({
     return null;
   };
 
-  // Hollow ticks for dates without a snapshot (verified by code review and
-  // the page assembly screenshots; jsdom renders no SVG).
-  const renderGapTick = (props: XAxisTickContentProps) => {
+  // Date ticks are plain "MM-DD" labels. Days without a snapshot get the same
+  // tick as any other day: the lines bridge them (connectNulls) and the gap
+  // count is reported once by the note under the charts.
+  const renderDateTick = (props: XAxisTickContentProps) => {
     const { x, y, payload } = props;
     const date = payload.value;
-    const yNum = typeof y === 'number' ? y : Number(y);
-    if (typeof date === 'string' && !snapshotDates.has(date)) {
-      return (
-        <circle cx={x} cy={Number.isFinite(yNum) ? yNum + 4 : undefined} r={3} fill="none" stroke={chartTheme.axisColor} strokeWidth={1} />
-      );
-    }
     return (
       <text x={x} y={y} dy={12} textAnchor="middle" fill={chartTheme.textColor} fontSize={12}>
         {typeof date === 'string' ? date.slice(5) : ''}
@@ -256,10 +280,7 @@ export function StorageTrendPanel({
     'storageTrendDate',
     'storageTrendStorageSize',
     'storageTrendGrowthAbsolute',
-    'storageTrendGrowthRate',
     'storageTrendFileCount',
-    'storageTrendFileGrowth',
-    'storageTrendStatus',
   ];
 
   return (
@@ -424,7 +445,7 @@ export function StorageTrendPanel({
                     <XAxis
                       dataKey="date"
                       stroke={chartTheme.axisColor}
-                      tick={renderGapTick}
+                      tick={renderDateTick}
                     />
                     <YAxis
                       stroke={chartTheme.axisColor}
@@ -450,40 +471,54 @@ export function StorageTrendPanel({
                         strokeDasharray={chartTheme.getDashPattern(idx)}
                         name={s.key}
                         dot={renderSizeDot}
+                        connectNulls
                       />
                     ))}
                   </AreaChart>
                 </ResponsiveContainer>
                 {anomalyHints.length > 0 && (
-                  <Box
-                    sx={{
-                      mt: 1,
-                      p: 1,
-                      maxHeight: 96,
-                      overflowY: 'auto',
-                      borderRadius: 1,
-                      backgroundColor: (mui) => mui.palette.custom.warningSubtle,
-                    }}
-                  >
-                    {anomalyHints.map((hint) => (
-                      <Box
-                        key={hint.date}
-                        onClick={() => handleHighlight(hint.date)}
-                        sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}
-                      >
-                        <Typography variant="caption">{hint.text}</Typography>
-                        <Typography
-                          component="a"
-                          href="#"
-                          onClick={(e) => e.preventDefault()}
-                          variant="caption"
-                          sx={{ color: 'primary.main', textDecoration: 'underline', flexShrink: 0 }}
+                  <>
+                    <Box
+                      sx={{
+                        mt: 1,
+                        p: 1,
+                        maxHeight: 96,
+                        overflowY: 'auto',
+                        borderRadius: 1,
+                        backgroundColor: (mui) => mui.palette.custom.warningSubtle,
+                      }}
+                    >
+                      {visibleAnomalyHints.map((hint) => (
+                        <Box
+                          key={hint.date}
+                          data-date={hint.date}
+                          onClick={() => handleHighlight(hint.date)}
+                          sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}
                         >
-                          {t('storageTrendJumpToDetail')}
-                        </Typography>
-                      </Box>
-                    ))}
-                  </Box>
+                          <Typography variant="caption">{hint.text}</Typography>
+                          <Typography
+                            component="a"
+                            href="#"
+                            onClick={(e) => e.preventDefault()}
+                            variant="caption"
+                            sx={{ color: 'primary.main', textDecoration: 'underline', flexShrink: 0 }}
+                          >
+                            {t('storageTrendJumpToDetail')}
+                          </Typography>
+                        </Box>
+                      ))}
+                    </Box>
+                    {anomalyHints.length > ANOMALY_HINT_LIMIT && (
+                      <Button
+                        size="small"
+                        aria-expanded={showAllAnomalyHints}
+                        onClick={() => setShowAllAnomalyHints((prev) => !prev)}
+                        sx={{ mt: 0.5 }}
+                      >
+                        {showAllAnomalyHints ? t('storageCollapseAll') : t('storageViewAll')}
+                      </Button>
+                    )}
+                  </>
                 )}
                 <Box sx={{ display: 'flex', gap: 2, mt: 1, flexWrap: 'wrap', alignItems: 'center' }}>
                   {sizeSeries.map((s) => (
@@ -514,7 +549,7 @@ export function StorageTrendPanel({
                     <XAxis
                       dataKey="date"
                       stroke={chartTheme.axisColor}
-                      tick={renderGapTick}
+                      tick={renderDateTick}
                     />
                     <YAxis
                       stroke={chartTheme.axisColor}
@@ -538,6 +573,7 @@ export function StorageTrendPanel({
                         strokeWidth={2}
                         strokeDasharray={chartTheme.getDashPattern(idx)}
                         name={s.key}
+                        connectNulls
                       />
                     ))}
                   </AreaChart>
@@ -560,35 +596,48 @@ export function StorageTrendPanel({
               </Typography>
             )}
 
-            {/* Daily detail: all dates (including gap rows), scrollable with a sticky header. */}
-            <Box sx={{ mt: 3 }}>
-              <SectionHeader title={t('storageTrendDailyDetail')} mb={1} />
-              <TableContainer data-testid="trend-daily-table" ref={tableRef} sx={{ maxHeight: 320, overflowY: 'auto' }}>
-                <Table size="small" sx={{ '& .MuiTableCell-head': { fontWeight: 600 } }}>
-                  <TableHead>
-                    <TableRow>
-                      {tableColumns.map((key) => (
-                        <TableCell
-                          key={key}
-                          data-testid="trend-daily-header"
-                          sx={{ position: 'sticky', top: 0, zIndex: 1, backgroundColor: 'background.paper' }}
-                        >
-                          {t(key)}
-                        </TableCell>
-                      ))}
-                    </TableRow>
-                  </TableHead>
-                  <TableBody>
-                    {filledRows.map(({ date, point }, index) => {
-                      let previousPoint: StorageTrendPoint | null = null;
-                      for (let i = index - 1; i >= 0; i -= 1) {
-                        if (filledRows[i].point !== null) {
-                          previousPoint = filledRows[i].point;
-                          break;
-                        }
-                      }
-                      const isHighlighted = highlightDate === date;
-                      if (point === null) {
+            {/* Daily detail: snapshot dates only, collapsed until expanded;
+                expanded it scrolls under a sticky header. Anomaly days are
+                marked on the chart and reachable through the hint links. */}
+            <Box data-testid="trend-daily-section" sx={{ mt: 3 }}>
+              <SectionHeader
+                title={t('storageTrendDailyDetail')}
+                mb={detailExpanded ? 1 : 0}
+                action={
+                  <Button
+                    size="small"
+                    aria-expanded={detailExpanded}
+                    onClick={() => setDetailExpanded((prev) => !prev)}
+                  >
+                    {detailExpanded ? t('collapse') : t('expand')}
+                  </Button>
+                }
+              />
+              {detailExpanded && (
+                <TableContainer data-testid="trend-daily-table" ref={tableRef} sx={{ maxHeight: 320, overflowY: 'auto' }}>
+                  <Table size="small" sx={{ '& .MuiTableCell-head': { fontWeight: 600 } }}>
+                    <TableHead>
+                      <TableRow>
+                        {tableColumns.map((key) => (
+                          <TableCell
+                            key={key}
+                            data-testid="trend-daily-header"
+                            sx={{ position: 'sticky', top: 0, zIndex: 1, backgroundColor: 'background.paper' }}
+                          >
+                            {t(key)}
+                          </TableCell>
+                        ))}
+                      </TableRow>
+                    </TableHead>
+                    <TableBody>
+                      {detailRows.map(({ date, point }, index) => {
+                        // Growth is measured against the previous snapshot, never
+                        // against the calendar days in between (which carry no data).
+                        const previousPoint = index > 0 ? detailRows[index - 1].point : null;
+                        const isHighlighted = highlightDate === date;
+                        const sizeGrowthDelta = previousPoint !== null
+                          ? point.total_dock_path_size - previousPoint.total_dock_path_size
+                          : null;
                         return (
                           <TableRow
                             key={date}
@@ -597,45 +646,16 @@ export function StorageTrendPanel({
                             sx={{ backgroundColor: isHighlighted ? (mui) => mui.palette.custom.warningSubtle : undefined }}
                           >
                             <TableCell>{date}</TableCell>
-                            <TableCell colSpan={5}>{t('storageTrendNoSnapshot')}</TableCell>
-                            <TableCell />
+                            <TableCell>{formatSize(point.total_dock_path_size)}</TableCell>
+                            <TableCell>{sizeGrowthDelta !== null ? signedSize(sizeGrowthDelta) : '—'}</TableCell>
+                            <TableCell>{point.total_files_count.toLocaleString()}</TableCell>
                           </TableRow>
                         );
-                      }
-                      const sizeGrowthDelta = previousPoint !== null
-                        ? point.total_dock_path_size - previousPoint.total_dock_path_size
-                        : null;
-                      const fileGrowthDelta = previousPoint !== null
-                        ? point.total_files_count - previousPoint.total_files_count
-                        : null;
-                      return (
-                        <TableRow
-                          key={date}
-                          data-date={date}
-                          data-highlighted={isHighlighted ? 'true' : undefined}
-                          sx={{ backgroundColor: isHighlighted ? (mui) => mui.palette.custom.warningSubtle : undefined }}
-                        >
-                          <TableCell>{date}</TableCell>
-                          <TableCell>{formatSize(point.total_dock_path_size)}</TableCell>
-                          <TableCell>{sizeGrowthDelta !== null ? signedSize(sizeGrowthDelta) : '—'}</TableCell>
-                          <TableCell>
-                            {point.growth_rate !== null
-                              ? `${point.growth_rate > 0 ? '+' : ''}${point.growth_rate.toFixed(2)}%`
-                              : '—'}
-                          </TableCell>
-                          <TableCell>{point.total_files_count.toLocaleString()}</TableCell>
-                          <TableCell>{fileGrowthDelta !== null ? signedInt(fileGrowthDelta) : '—'}</TableCell>
-                          <TableCell>
-                            {point.anomaly
-                              ? <Chip size="small" color="warning" label={t('storageTrendAnomaly')} data-status="warning" />
-                              : null}
-                          </TableCell>
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </TableContainer>
+                      })}
+                    </TableBody>
+                  </Table>
+                </TableContainer>
+              )}
             </Box>
           </>
         )}

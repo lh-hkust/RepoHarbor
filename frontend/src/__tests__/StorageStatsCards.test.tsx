@@ -794,6 +794,14 @@ describe('StorageStatsView redesigned overview (T5)', () => {
     await renderStorageStats();
     fireEvent.click(screen.getByRole('tab', { name: 'storageTabTrend' }));
 
+    // The daily detail is collapsed by default, so the section has to be
+    // expanded before its rows exist. The page-level translator renders bare
+    // keys, so the toggle is the section's button labelled "expand"; it is
+    // scoped to the section because the anomaly hints have their own toggle.
+    const dailySection = await screen.findByTestId('trend-daily-section');
+    const expandButton = within(dailySection).getByRole('button', { expanded: false });
+    fireEvent.click(expandButton);
+
     const shrinkRow = (await screen.findByText('2026-12-09')).closest('tr');
     expect(shrinkRow).not.toBeNull();
     expect(within(shrinkRow as HTMLElement).getByText('-12.5 MB')).toBeTruthy();
