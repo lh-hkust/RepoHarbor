@@ -21,6 +21,8 @@ import type {
   DockStorageStats,
   StorageByPlatformItem,
   StorageAnalysisDockRepoItem,
+  StorageTopRepoItem,
+  RepoGrowthWindow,
 } from '../domain';
 
 const mockApi = vi.hoisted(() => {
@@ -194,6 +196,29 @@ function drillRepo(repoId: string, repoOwner: string, repoName: string): Storage
     dock_id: 'dock-1', dock_name: 'RepoHarbor', repo_id: repoId, repo_owner: repoOwner, repo_name: repoName,
     total_size: 1024, source_size: 512, release_size: 512,
   };
+}
+
+// One ranking row as the endpoint returns it (r1 on the docked fixture).
+const rankedRepo: StorageTopRepoItem = {
+  repo_id: 'r1', repo_name: 'hello-world', repo_owner: 'octocat', dock_id: 'dock-1', dock_name: 'RepoHarbor', platform: 'github',
+  storage_size: 1024, sync_items_count: 2, source_count: 1, release_count: 1,
+};
+
+// A growth window of a ranking row (with_growth=true): seven calendar days
+// ending on 2026-12-13, the delta in bytes.
+function growthWindow(delta: number, ratePct: number | null): RepoGrowthWindow {
+  return { delta, rate_pct: ratePct, from_date: '2026-12-07', to_date: '2026-12-13', calendar_days: 7 };
+}
+
+// The page refreshes on a visibilitychange event only while the document is
+// visible; jsdom may report otherwise, so the getter is pinned for the call.
+function asVisibleDocument(run: () => void) {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'visible' });
+  try {
+    run();
+  } finally {
+    Reflect.deleteProperty(document, 'visibilityState');
+  }
 }
 
 beforeEach(() => {
@@ -542,6 +567,43 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
     assertOneEach();
   });
 
+  it('GR-33: the top-repos tour anchor appears exactly once under every ranking metric and in the loading, failed and drill-down states', async () => {
+    const anchor = '[data-tour="storage-stats-top-repos"]';
+    const assertOneAnchor = () => expect(document.querySelectorAll(anchor), 'top-repos tour anchor').toHaveLength(1);
+    const metricButtons = ['storageRankingMetricTotal', 'storageRankingMetric7d', 'storageRankingMetric30d'];
+    const clickEveryMetric = () => {
+      for (const name of metricButtons) {
+        fireEvent.click(screen.getByRole('button', { name }));
+        assertOneAnchor();
+      }
+    };
+    const ranking = () => screen.getByTestId('repo-ranking');
+
+    // Ready rows with growth, under each of the three metrics.
+    useDockedFixtures();
+    mockApi.getStorageTopRepos.mockResolvedValue([{ ...rankedRepo, growth: { '7d': growthWindow(70 * MB, 16.3), '30d': null } }]);
+    let utils = await renderStorageStats();
+    expect(await screen.findByText('octocat/hello-world')).toBeTruthy();
+    clickEveryMetric();
+
+    // The drill-down panel replaces the ranking; the metric switch stays in the header.
+    fireEvent.click(screen.getByText('storageDockViewRepos'));
+    await screen.findByText(/storageDockRepos/);
+    clickEveryMetric();
+    utils.unmount();
+
+    // A failed ranking request, under each metric, then its retry held in the loading state.
+    useDockedFixtures();
+    mockApi.getStorageTopRepos.mockRejectedValueOnce(new Error('repositories unavailable'));
+    utils = await renderStorageStats();
+    expect(await within(ranking()).findByText('storageTopReposLoadError')).toBeTruthy();
+    clickEveryMetric();
+    mockApi.getStorageTopRepos.mockReturnValueOnce(new Promise(() => { /* stays pending */ }));
+    fireEvent.click(within(ranking()).getByRole('button', { name: 'storageRetry' }));
+    await waitFor(() => expect(ranking().querySelector('[role="status"][aria-busy="true"]')).not.toBeNull());
+    clickEveryMetric();
+  });
+
   it('a repository ranking row opens the repository sync-item page', async () => {
     useDockedFixtures();
     mockApi.getStorageTopRepos.mockResolvedValue([
@@ -632,7 +694,7 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
     await renderStorageStats();
     expect(screen.queryByText('storageLegendRepoHarbor')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'storageLegendAndScope' }));
-    for (const key of ['storageLegendRepoHarbor', 'storageLegendOtherData', 'storageLegendFree', 'storageLegendComposition', 'storageLegendLengthBar']) {
+    for (const key of ['storageLegendRepoHarbor', 'storageLegendOtherData', 'storageLegendFree', 'storageLegendComposition', 'storageLegendLengthBar', 'storageLegendGrowthBar']) {
       const text = screen.getByText(key);
       expect(text.className).toContain('MuiTypography-body2');
     }
@@ -705,7 +767,8 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
     expect(mockApi.getDiskUsage).toHaveBeenCalledTimes(1);
     expect(mockApi.getSettings).toHaveBeenCalledTimes(1);
     expect(mockApi.getStorageByPlatform).toHaveBeenCalledTimes(1);
-    expect(mockApi.getStorageTopRepos).toHaveBeenCalledWith(1000);
+    // The ranking is requested with its growth (third argument), for every refresh of the page.
+    expect(mockApi.getStorageTopRepos).toHaveBeenCalledWith(1000, undefined, true);
     expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(1);
     // One global 30-day trend: the KPI cards, the sparkline and the trend tab share it.
     expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(1);
@@ -735,6 +798,36 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
     expect(mockApi.getSettings).toHaveBeenCalledTimes(2);
     expect(mockApi.getStorageByPlatform).toHaveBeenCalledTimes(2);
     expect(mockApi.getStorageTrend).toHaveBeenCalledTimes(2);
+  });
+
+  it('GR-31: the refresh cycle behind a scan completion re-requests the ranking with growth and hands the refreshed increments to the ranking', async () => {
+    useDockedFixtures();
+    // The first response predates the growth feature (no growth field); the
+    // response after the scan carries the increments.
+    const scannedRepo: StorageTopRepoItem = {
+      ...rankedRepo,
+      growth: { '7d': growthWindow(70 * MB, 16.3), '30d': null },
+    };
+    mockApi.getStorageTopRepos.mockResolvedValueOnce([rankedRepo]).mockResolvedValue([scannedRepo]);
+    await renderStorageStats();
+    expect(await screen.findByText('octocat/hello-world')).toBeTruthy();
+    expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(1);
+    expect(mockApi.getStorageTopRepos).toHaveBeenLastCalledWith(1000, undefined, true);
+
+    // The scan completion handler refreshes through the page's silent cycle
+    // (refresh key bump + shared data refetch). On this baseline the SSE
+    // completion envelope is not parsed yet (the L2 fix is pending), so the
+    // same cycle is driven through the visibility handler, which runs those
+    // same two steps. fireEvent dispatches inside act(), so the synchronous
+    // state update of the handler does not leak out of the test's act scope.
+    asVisibleDocument(() => fireEvent(document, new Event('visibilitychange')));
+    await waitFor(() => expect(mockApi.getStorageTopRepos).toHaveBeenCalledTimes(2));
+    expect(mockApi.getStorageTopRepos).toHaveBeenLastCalledWith(1000, undefined, true);
+    // The refreshed growth reaches the ranking as returned: the 7-day metric
+    // shows the increment and the rate of the scanned response.
+    fireEvent.click(screen.getByRole('button', { name: 'storageRankingMetric7d' }));
+    expect(await screen.findByText('+70.0 MB')).toBeTruthy();
+    expect(screen.getByText('+16.3%')).toBeTruthy();
   });
 
   it('mounts the storage trend panel on the trend tab', async () => {

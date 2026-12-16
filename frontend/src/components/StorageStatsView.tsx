@@ -117,11 +117,13 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
   }, []);
 
   // The ranking is fetched without relying on the backend default limit
-  // (limit=1000 explicitly, Q6) so the shares cover the whole dataset.
+  // (limit=1000 explicitly, Q6) so the shares cover the whole dataset, and
+  // together with its growth so the 7-day / 30-day rankings read the same
+  // response instead of a second request.
   const fetchTopRepos = useCallback(async () => {
     setReposStatus('loading');
     try {
-      const data = await api.getStorageTopRepos(1000);
+      const data = await api.getStorageTopRepos(1000, undefined, true);
       setRepos(data);
       setReposStatus('ready');
     } catch (e) {
@@ -638,6 +640,7 @@ export function StorageStatsView({ onToast }: { onToast?: (t: { message: string;
           <Typography variant="body2">{t('storageLegendFree')}</Typography>
           <Typography variant="body2">{t('storageLegendComposition')}</Typography>
           <Typography variant="body2">{t('storageLegendLengthBar')}</Typography>
+          <Typography variant="body2">{t('storageLegendGrowthBar')}</Typography>
         </Box>
       </Popover>
     </PageContainer>
