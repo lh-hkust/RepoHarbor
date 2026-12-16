@@ -59,7 +59,9 @@ export function StorageTrendSparkline({ t, trend, status = 'ready', onOpenTrend 
   const rows = trend === null ? [] : toSparklineRows(trend);
   const measured = rows.filter((row) => row.size !== null);
   const latest = measured.length > 0 ? measured[measured.length - 1] : null;
-  const color = chartTheme.colors[0];
+  // The scanned dock usage is RepoHarbor's data as a whole, so the line takes
+  // the primary colour like the "RepoHarbor usage" sector of the disk donut.
+  const color = chartTheme.series.total;
 
   let body: ReactNode;
   if (status === 'loading') {

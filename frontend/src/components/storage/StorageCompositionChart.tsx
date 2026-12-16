@@ -71,8 +71,10 @@ export function StorageCompositionChart({ t, stats, overview, status, onRetry }:
   const chartTheme = useChartTheme();
   const parts = buildCompositionParts(t, stats, overview);
   const total = parts.reduce((sum, part) => sum + part.bytes, 0);
+  // A part takes the colour of its own key, so a missing or zero part never
+  // shifts the colours of the parts after it.
   const data = parts
-    .map((part, index) => ({ ...part, fill: chartTheme.colors[index % chartTheme.colors.length] }))
+    .map((part) => ({ ...part, fill: chartTheme.series[part.key] }))
     .filter((part) => part.bytes > 0);
 
   let body: ReactNode;
@@ -151,9 +153,9 @@ export function StorageCompositionChart({ t, stats, overview, status, onRetry }:
           </Box>
         </Box>
         <Box sx={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 0.5 }} data-testid="storage-composition-legend">
-          {parts.map((part, index) => (
+          {parts.map((part) => (
             <Box key={part.key} data-part={part.key} sx={{ display: 'flex', alignItems: 'center', gap: 0.75, minWidth: 0 }}>
-              <LegendDot color={chartTheme.colors[index % chartTheme.colors.length]} />
+              <LegendDot color={chartTheme.series[part.key]} />
               <Typography variant="caption" noWrap sx={{ flex: 1, minWidth: 0 }}>
                 {part.label}
               </Typography>

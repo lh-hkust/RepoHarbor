@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { renderWithTheme } from '../../test-utils';
+import { renderWithTheme, testTheme } from '../../test-utils';
 import { translations } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
 import { formatSize } from '../../utils/format';
@@ -92,6 +92,17 @@ describe('StorageTrendSparkline', () => {
     const tooltip = calls[calls.length - 1][0] as { formatter: (value: number | null) => [string, string] };
     expect(tooltip.formatter(9_900 * MB)).toEqual([formatSize(9_900 * MB), translations.en.storageDockPathSize]);
     expect(tooltip.formatter(null)[0]).toBe(translations.en.storageStatsUnavailable);
+  });
+
+  it('draws the line and its gradient in the primary colour of the whole', () => {
+    renderSparkline();
+    // The scanned dock usage is RepoHarbor's data as a whole, so it takes the
+    // primary colour like the "RepoHarbor usage" sector of the disk donut,
+    // not a category colour.
+    const primary = testTheme.palette.primary.main;
+    expect(lastProps(rechartsSpy.areaProps).stroke).toBe(primary);
+    const stops = screen.getByTestId('recharts-area-chart').querySelectorAll('stop');
+    expect(Array.from(stops).map((stop) => stop.getAttribute('stop-color'))).toEqual([primary, primary]);
   });
 
   it('offers the view-trend entry only when a handler is given and calls it on click', async () => {

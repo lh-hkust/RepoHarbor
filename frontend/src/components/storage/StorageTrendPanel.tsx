@@ -138,15 +138,17 @@ export function StorageTrendPanel({
     { label: 'storageTrendRangeAll', value: ALL_DAYS },
   ];
 
+  // Every line takes the colour of its role (see ChartSeriesKey): the same
+  // category has the same colour here as in the usage breakdown donut.
   const sizeSeries = [
-    { key: 'total_dock_path_size' as TrendField, label: t('storageDockPathSize'), color: chartTheme.colors[0], gradientId: `${uid}-colorDockPath` },
-    { key: 'total_source_size' as TrendField, label: t('sourceSize'), color: chartTheme.colors[1], gradientId: `${uid}-colorSource` },
-    { key: 'total_release_size' as TrendField, label: t('releaseSize'), color: chartTheme.colors[2] ?? chartTheme.colors[1], gradientId: `${uid}-colorRelease` },
+    { key: 'total_dock_path_size' as TrendField, label: t('storageDockPathSize'), color: chartTheme.series.total, gradientId: `${uid}-colorDockPath` },
+    { key: 'total_source_size' as TrendField, label: t('sourceSize'), color: chartTheme.series.source, gradientId: `${uid}-colorSource` },
+    { key: 'total_release_size' as TrendField, label: t('releaseSize'), color: chartTheme.series.release, gradientId: `${uid}-colorRelease` },
   ];
 
   const countSeries = [
-    { key: 'total_files_count' as TrendField, label: t('storageFiles'), color: chartTheme.colors[0], gradientId: `${uid}-colorFilesCount` },
-    { key: 'total_sync_items_count' as TrendField, label: t('storageSyncItemsCount'), color: chartTheme.colors[1], gradientId: `${uid}-colorSyncItemsCount` },
+    { key: 'total_files_count' as TrendField, label: t('storageFiles'), color: chartTheme.series.files, gradientId: `${uid}-colorFilesCount` },
+    { key: 'total_sync_items_count' as TrendField, label: t('storageSyncItemsCount'), color: chartTheme.series.syncItems, gradientId: `${uid}-colorSyncItemsCount` },
   ];
 
   const filledRows = useMemo(() => fillDateGaps(trendData), [trendData]);
@@ -258,13 +260,13 @@ export function StorageTrendPanel({
     if (isAnomaly) {
       return (
         <g>
-          <circle cx={cx} cy={cy} r={5} fill={chartTheme.warning} stroke={chartTheme.warning} strokeWidth={2} />
+          <circle cx={cx} cy={cy} r={5} fill={chartTheme.series.anomaly} stroke={chartTheme.series.anomaly} strokeWidth={2} />
           {isHighlighted && <circle cx={cx} cy={cy} r={8} fill="none" stroke={chartTheme.warning} strokeWidth={2} strokeOpacity={0.4} />}
         </g>
       );
     }
     if (isHighlighted) {
-      return <circle cx={cx} cy={cy} r={8} fill={chartTheme.colors[0]} stroke={chartTheme.warning} strokeWidth={2} strokeOpacity={0.4} />;
+      return <circle cx={cx} cy={cy} r={8} fill={chartTheme.series.total} stroke={chartTheme.warning} strokeWidth={2} strokeOpacity={0.4} />;
     }
     return null;
   };
@@ -538,7 +540,7 @@ export function StorageTrendPanel({
                     </Box>
                   ))}
                   <Box data-testid="trend-anomaly-legend" sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
-                    <LegendDot color={chartTheme.warning} />
+                    <LegendDot color={chartTheme.series.anomaly} />
                     <Typography variant="caption">{t('storageTrendAnomalyPoint')}</Typography>
                   </Box>
                 </Box>

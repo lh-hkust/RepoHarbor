@@ -1,11 +1,16 @@
+import type { ReactNode } from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ThemeProvider } from '@mui/material/styles';
 import { renderWithTheme, testTheme } from '../../test-utils';
+import { computedColorOf } from '../../test-style';
 import { translations } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
 import { formatSize } from '../../utils/format';
 import { StorageCompositionChart, buildCompositionParts } from '../../components/storage/StorageCompositionChart';
+import { useChartTheme } from '../../hooks/useChartTheme';
+import type { ChartCategoryKey, ChartTheme } from '../../hooks/useChartTheme';
 import { rechartsSpy } from './rechartsMock';
 import type { StorageOverview, StorageStats } from '../../domain';
 
@@ -59,7 +64,42 @@ function renderChart(props: Partial<Parameters<typeof StorageCompositionChart>[0
 
 function pieData() {
   const calls = rechartsSpy.pieProps.mock.calls;
-  return (calls[calls.length - 1][0] as { data: Array<{ key: string; bytes: number; fill: string; label: string }> }).data;
+  return (calls[calls.length - 1][0] as { data: CompositionDatum[] }).data;
+}
+
+interface CompositionDatum {
+  key: ChartCategoryKey;
+  label: string;
+  bytes: number;
+  fill: string;
+}
+
+/** The chart theme of the test theme, read through the hook the component uses. */
+function testChartTheme(): ChartTheme {
+  const wrapper = ({ children }: { children: ReactNode }) => <ThemeProvider theme={testTheme}>{children}</ThemeProvider>;
+  return renderHook(() => useChartTheme(), { wrapper }).result.current;
+}
+
+/** The rows of the size / share legend beside the donut, in legend order. */
+function legendRows(): HTMLElement[] {
+  return Array.from(screen.getByTestId('storage-composition-legend').children) as HTMLElement[];
+}
+
+/** Computed background colour of the legend dot that opens a legend row. */
+function dotColorOf(row: HTMLElement): string {
+  const dot = row.querySelector('span');
+  expect(dot).not.toBeNull();
+  return window.getComputedStyle(dot as HTMLElement).backgroundColor;
+}
+
+/**
+ * The payload with the cache size left out. The API types declare it as a
+ * number, but the chart guards against an unknown value at runtime
+ * (`overview?.cache_size ?? stats?.cache_size ?? null`); this builds that
+ * payload.
+ */
+function withoutCacheSize<T extends { cache_size: number }>(payload: T): T {
+  return { ...payload, cache_size: null } as unknown as T;
 }
 
 beforeEach(() => {
@@ -114,13 +154,28 @@ describe('StorageCompositionChart', () => {
     expect(rechartsSpy.pieProps).not.toHaveBeenCalled();
   });
 
-  it('draws one sector per non-zero part in legend colours and the total in the centre', () => {
+  it('draws one sector per non-zero part in the colour of its category and the total in the centre', () => {
     renderChart();
     const data = pieData();
     expect(data.map((part) => part.key)).toEqual(['source', 'release', 'cache', 'programData', 'otherFiles']);
     expect(data.map((part) => part.bytes)).toEqual([600 * MB, 200 * MB, 100 * MB, 50 * MB, 200 * MB]);
-    const light = createChartColors();
-    expect(data.map((part) => part.fill)).toEqual(light.slice(0, 5));
+    const { series } = testChartTheme();
+    expect(data.map((part) => part.fill)).toEqual([
+      series.source,
+      series.release,
+      series.cache,
+      series.programData,
+      series.otherFiles,
+    ]);
+    // The legend dot of every part carries the colour of the same category.
+    const rows = legendRows();
+    expect(rows.map((row) => dotColorOf(row))).toEqual([
+      computedColorOf(series.source),
+      computedColorOf(series.release),
+      computedColorOf(series.cache),
+      computedColorOf(series.programData),
+      computedColorOf(series.otherFiles),
+    ]);
     expect(screen.getByText(formatSize(1150 * MB))).toBeTruthy();
     expect(screen.getByTestId('storage-composition-card')).toBeTruthy();
     expect(screen.getByText(translations.en.storageCompositionTitle)).toBeTruthy();
@@ -130,8 +185,7 @@ describe('StorageCompositionChart', () => {
 
   it('lists every part with its size and share of the total', () => {
     renderChart();
-    const legend = screen.getByTestId('storage-composition-legend');
-    const rows = Array.from(legend.children) as HTMLElement[];
+    const rows = legendRows();
     expect(rows.map((row) => row.getAttribute('data-part'))).toEqual(['source', 'release', 'cache', 'programData', 'otherFiles']);
     expect(within(rows[0]).getByText('600.0 MB')).toBeTruthy();
     expect(within(rows[0]).getByText('52%')).toBeTruthy();
@@ -144,21 +198,40 @@ describe('StorageCompositionChart', () => {
     expect(tooltip.formatter(600 * MB, translations.en.storagePlatformSourceSize)).toEqual(['600.0 MB', translations.en.storagePlatformSourceSize]);
   });
 
-  it('leaves out a zero-sized part without renumbering the legend colours', () => {
+  it('leaves out a zero-sized part without moving the colours of the parts after it', () => {
     renderChart({ stats: { ...stats, sync_items_size: { ...stats.sync_items_size, release_size: 0 } } });
     const data = pieData();
     expect(data.map((part) => part.key)).toEqual(['source', 'cache', 'programData', 'otherFiles']);
+    const { series } = testChartTheme();
     // The cache keeps its own colour even though it moved up a sector.
-    expect(data[1].fill).toBe(createChartColors()[2]);
-    const rows = Array.from(screen.getByTestId('storage-composition-legend').children) as HTMLElement[];
+    expect(data[1].fill).toBe(series.cache);
+    for (const part of data) {
+      expect(part.fill).toBe(series[part.key]);
+    }
+    const rows = legendRows();
     expect(rows).toHaveLength(5);
     expect(within(rows[1]).getByText('0 B')).toBeTruthy();
+    // The zero-sized release keeps its legend row and its own dot colour.
+    expect(dotColorOf(rows[1])).toBe(computedColorOf(series.release));
+  });
+
+  it('keeps the colour of every remaining part when the cache size is unknown', () => {
+    renderChart({ stats: withoutCacheSize(stats), overview: withoutCacheSize(overview) });
+    const data = pieData();
+    expect(data.map((part) => part.key)).toEqual(['source', 'release', 'programData', 'otherFiles']);
+    const { series } = testChartTheme();
+    // No colour moves to the part that took the cache's place.
+    for (const part of data) {
+      expect(part.fill).toBe(series[part.key]);
+    }
+    expect(data[2].fill).toBe(series.programData);
+    const rows = legendRows();
+    expect(rows.map((row) => row.getAttribute('data-part'))).toEqual(['source', 'release', 'programData', 'otherFiles']);
+    expect(rows.map((row) => dotColorOf(row))).toEqual([
+      computedColorOf(series.source),
+      computedColorOf(series.release),
+      computedColorOf(series.programData),
+      computedColorOf(series.otherFiles),
+    ]);
   });
 });
-
-/** The chart palette of the test theme (light mode, see useChartTheme). */
-function createChartColors(): string[] {
-  return testTheme.palette.mode === 'dark'
-    ? ['#0fb89f', '#b88bf0', '#8bb0f0', '#8bf0c8', '#b0f08b', '#f0e08b', '#f09d8b', '#f08bb0']
-    : ['#0d9488', '#9a6ad2', '#5e9ad2', '#5ed2a6', '#8ad25e', '#d2c25e', '#d27b5e', '#d25e8a'];
-}

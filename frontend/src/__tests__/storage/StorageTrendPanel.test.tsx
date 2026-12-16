@@ -1,11 +1,14 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { renderHook, screen, waitFor, fireEvent, within } from '@testing-library/react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement, ReactNode } from 'react';
+import { ThemeProvider } from '@mui/material/styles';
 import { StorageTrendPanel, toTrendChartRows } from '../../components/storage/StorageTrendPanel';
 import type { StorageTrendPanelProps, TrendChartRow } from '../../components/storage/StorageTrendPanel';
 import { renderWithTheme, testTheme } from '../../test-utils';
 import { computedColorOf } from '../../test-style';
+import { useChartTheme } from '../../hooks/useChartTheme';
+import type { ChartTheme } from '../../hooks/useChartTheme';
 import { translations } from '../../i18n';
 import type { TranslationKey } from '../../i18n';
 import { formatSize } from '../../utils/format';
@@ -147,6 +150,39 @@ function renderAxisTick(tick: AxisTick, date: string): string {
 
 function renderPanel(props?: Omit<StorageTrendPanelProps, 't' | 'docks'>) {
   return renderWithTheme(<StorageTrendPanel t={t} docks={[]} {...props} />);
+}
+
+/** The chart theme of the test theme, read through the hook the panel uses. */
+function testChartTheme(): ChartTheme {
+  const wrapper = ({ children }: { children: ReactNode }) => <ThemeProvider theme={testTheme}>{children}</ThemeProvider>;
+  return renderHook(() => useChartTheme(), { wrapper }).result.current;
+}
+
+/** Stroke colour of every Area the panel has drawn so far, by data key. */
+function strokeByDataKey(): Map<string, string> {
+  return new Map(recharts.areaProps.mock.calls.map((call) => {
+    const props = call[0] as { dataKey: string; stroke: string };
+    return [props.dataKey, props.stroke];
+  }));
+}
+
+/** Markup of the size chart dot renderer for one chart row. */
+function renderSizeDot(date: string, anomaly: boolean): string {
+  const sizeAreas = recharts.areaProps.mock.calls
+    .map((call) => call[0] as { dataKey: string; dot: (props: unknown) => ReactElement | null })
+    .filter((props) => props.dataKey === 'total_dock_path_size');
+  const dot = sizeAreas[sizeAreas.length - 1].dot;
+  const row: TrendChartRow = {
+    date,
+    anomaly,
+    total_dock_path_size: 17_240_000_000,
+    total_sync_items_size: 8_620_000_000,
+    total_source_size: 8_620_000_000,
+    total_release_size: 0,
+    total_files_count: 54_487,
+    total_sync_items_count: 2,
+  };
+  return renderToStaticMarkup(dot({ cx: 10, cy: 20, payload: row }));
 }
 
 describe('StorageTrendPanel', () => {
@@ -499,6 +535,52 @@ describe('StorageTrendPanel', () => {
     expect(window.getComputedStyle(dot as HTMLElement).backgroundColor)
       .toBe(computedColorOf(testTheme.palette.warning.main));
     expect(within(screen.getByTestId('trend-count-card')).queryByTestId('trend-anomaly-legend')).toBeNull();
+  });
+
+  it('colours every line by its role and keeps the highlighted date on the colour of the whole', async () => {
+    renderPanel();
+    await screen.findByTestId('trend-size-card');
+    const { series } = testChartTheme();
+
+    const strokes = strokeByDataKey();
+    // Size chart: the whole, then the two categories with the colours they
+    // also have in the usage breakdown donut.
+    expect(strokes.get('total_dock_path_size')).toBe(series.total);
+    expect(strokes.get('total_source_size')).toBe(series.source);
+    expect(strokes.get('total_release_size')).toBe(series.release);
+    // Count chart: the file count shares the role of the whole, the sync-item
+    // count is neutral.
+    expect(strokes.get('total_files_count')).toBe(series.files);
+    expect(strokes.get('total_sync_items_count')).toBe(series.syncItems);
+
+    // The legend dots in front of the labels follow their lines.
+    const dotBefore = (label: string) => screen.getByText(label).previousElementSibling;
+    expect(window.getComputedStyle(dotBefore(translations.en.storageDockPathSize) as HTMLElement).backgroundColor)
+      .toBe(computedColorOf(series.total));
+    expect(window.getComputedStyle(dotBefore(translations.en.sourceSize) as HTMLElement).backgroundColor)
+      .toBe(computedColorOf(series.source));
+    expect(window.getComputedStyle(dotBefore(translations.en.releaseSize) as HTMLElement).backgroundColor)
+      .toBe(computedColorOf(series.release));
+    expect(window.getComputedStyle(dotBefore(translations.en.storageTrendAnomalyPoint) as HTMLElement).backgroundColor)
+      .toBe(computedColorOf(series.anomaly));
+    expect(window.getComputedStyle(dotBefore(translations.en.storageFiles) as HTMLElement).backgroundColor)
+      .toBe(computedColorOf(series.files));
+    expect(window.getComputedStyle(dotBefore(translations.en.storageSyncItemsCount) as HTMLElement).backgroundColor)
+      .toBe(computedColorOf(series.syncItems));
+
+    // An anomaly keeps the warning colour (R19); without a highlighted date it gets no ring.
+    const anomalyDot = renderSizeDot('2026-12-09', true);
+    expect(anomalyDot).toContain(`fill="${testTheme.palette.warning.main}"`);
+    expect(anomalyDot).not.toContain('r="8"');
+    expect(renderSizeDot('2026-12-13', false)).toBe('');
+
+    // The hint highlights the anomaly day: its dot gains the translucent ring.
+    fireEvent.click(screen.getByText(growthHint));
+    expect(renderSizeDot('2026-12-09', true)).toContain('r="8"');
+    // A highlighted day that is no anomaly is drawn in the colour of the whole, ringed in the warning colour.
+    const highlighted = renderSizeDot('2026-12-09', false);
+    expect(highlighted).toContain(`fill="${series.total}"`);
+    expect(highlighted).toContain(`stroke="${testTheme.palette.warning.main}"`);
   });
 
   it('shows the latest snapshot date in the actions group', async () => {

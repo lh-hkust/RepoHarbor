@@ -17,6 +17,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Test infrastructure: on Windows, vitest is capped at 4 workers by default (`maxWorkers` in `frontend/vitest.config.ts`, overridable with `VITEST_MAX_WORKERS`) so the heavy UI test files stop hitting the 5000 ms test timeout when the machine is under load, and the `TaskCompleted` wait in the server async task manager end-to-end test (`test_manual_source_sync_e2e`) is raised from 10 s to 30 s; Linux and CI behaviour and all runtime behaviour are unchanged
+- Storage statistics charts: the category colours are fixed per category instead of following the position in a chart — source stays teal, release becomes brown, cache peacock blue, program data rose and other files slate, each with a light and a dark value that all reach the 3:1 graphic-contrast minimum on the card background (in the light theme the old cache, program data and other files colours fell below it, down to 1.76:1); the dock usage total, the file count and the 30-day sparkline now use the primary colour that already marks "RepoHarbor usage" on the page, the sync-item count takes the neutral secondary text colour and the anomaly points keep the warning colour; the usage breakdown donut, the size and count trend charts and the sparkline take every colour from this one mapping, so the same category has the same colour in every chart and the colours no longer shift when a part is missing from the donut
 
 ### Fixed
 
