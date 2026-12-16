@@ -266,6 +266,8 @@ Before creating any commit, verify:
 - [ ] `npm ci && npm run build` (if frontend changed)
 - [ ] Review `git diff --staged` for secrets, debug statements, commented-out code
 
+**Windows — vitest parallelism:** On Windows, `frontend/vitest.config.ts` caps vitest at 4 workers (`maxWorkers`) by default. Without the cap vitest starts a worker for every logical core but one (27 on the project's 28-core dev machines), and on such a many-core machine the heavy UI test files (`BatchAddReposModal`, `SettingsView`, `RepositoryModal`, `RemoveFromDockDialog`, `AddSyncItemModal`) hit the 5000 ms default test timeout whenever the machine is under other load, so a full run fails on a different set of files each time while every file passes on its own. To change the cap, set `VITEST_MAX_WORKERS` (vitest reads it itself and it overrides the config file); Linux and CI keep vitest's default. If `check.sh` fails on an unrelated test timeout, re-run that one file first (`cd frontend && npx vitest run src/__tests__/<file>`) and judge from the re-run — a file that passes alone indicates machine load, not a regression.
+
 ---
 
 ## 5. AI Coding Agent Guidelines

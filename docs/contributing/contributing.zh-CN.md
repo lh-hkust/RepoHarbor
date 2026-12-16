@@ -266,6 +266,8 @@ function parseSource(url: string, rootId: string): SyncItem {
 - [ ] `npm ci && npm run build`（如果前端有变更）
 - [ ] 检查 `git diff --staged` 中的密钥、调试语句、被注释掉的代码
 
+**Windows——vitest 并行度：** Windows 上 `frontend/vitest.config.ts` 默认把 vitest 限制为最多 4 个 worker（`maxWorkers`）。不加限制时 vitest 会为除一个逻辑核之外的每个核启动一个 worker（项目开发机为 28 个逻辑核，即 27 个 worker），在这样的多核机器上重型 UI 测试文件（`BatchAddReposModal`、`SettingsView`、`RepositoryModal`、`RemoveFromDockDialog`、`AddSyncItemModal`）在机器另有负载时会撞上 5000 ms 的默认用例超时，导致全量运行每次失败的文件组合不同，而单独运行全部通过。需要调整时设置 `VITEST_MAX_WORKERS`（由 vitest 自身读取，优先于配置文件）；Linux 与 CI 保持 vitest 默认值。运行 `check.sh` 时若遇到无关用例超时，先单独重跑该文件（`cd frontend && npx vitest run src/__tests__/<file>`）再作判断——单独运行通过说明是机器负载，而非回归。
+
 ---
 
 ## 5. AI 编码代理指南

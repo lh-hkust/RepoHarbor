@@ -111,7 +111,10 @@ async fn test_manual_source_sync_e2e() {
         .await
         .unwrap();
 
-    let event = wait_for_task_completed(&mut rx, &task_id, 10).await;
+    // This end-to-end case needs a longer wait when the machine is under
+    // heavy load (for example during a full `cargo test` run), so allow up
+    // to 30 seconds for the TaskCompleted event.
+    let event = wait_for_task_completed(&mut rx, &task_id, 30).await;
     match event {
         TaskEvent::TaskCompleted { status, .. } => {
             assert_eq!(status, "failed", "task should fail (fake repo URL)");
