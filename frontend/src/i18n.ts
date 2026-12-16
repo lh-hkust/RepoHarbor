@@ -1680,6 +1680,17 @@ export const translations = {
     storageViewTrend: 'View trend',
     storagePlatformTitle: 'By platform',
     storageLegendComposition: 'RepoHarbor usage breakdown: source and release sizes are measured at sync time, cache and program data come from the storage overview, and other files = scanned dock usage − sync item usage',
+    // Repository ranking by total size / 7-day / 30-day growth
+    storageRankingMetricLabel: 'Ranking metric',
+    storageRankingMetricTotal: 'Total size',
+    storageRankingMetric7d: '7-day growth',
+    storageRankingMetric30d: '30-day growth',
+    storageRankingDelta: 'Increment',
+    storageRankingGrowthRate: 'Growth rate',
+    storageRankingPartialWindow: '{days} day(s)',
+    storageRankingGrowthSummary: 'Net {size} · {count} repos with data · through {date}',
+    storageRankingGrowthInsufficientHint: 'Per-repository snapshots are recorded while RepoHarbor is running. Increments appear once two days of snapshots exist.',
+    storageLegendGrowthBar: 'Growth ranking: change of a repository\'s sync item usage against the snapshot N days ago; hatched bars shrank',
     // Polling fallback (T19b / ER-21, ER-22): said when live tracking of a
     // running task is given up and its outcome is only visible in task history.
     pollTrackingStopped: 'Stopped tracking this task. Check Task History for its progress.',
@@ -3462,6 +3473,17 @@ export const translations = {
     storageViewTrend: '查看趋势',
     storagePlatformTitle: '平台分布',
     storageLegendComposition: 'RepoHarbor 占用构成：源码与制品为同步时测量的大小，缓存与程序数据取自存储概览，其他文件 = 渡口扫描占用 − 同步项占用',
+    // 仓库排行：总量 / 近 7 天增量 / 近 30 天增量
+    storageRankingMetricLabel: '排行口径',
+    storageRankingMetricTotal: '总量',
+    storageRankingMetric7d: '近 7 天增量',
+    storageRankingMetric30d: '近 30 天增量',
+    storageRankingDelta: '增量',
+    storageRankingGrowthRate: '增长率',
+    storageRankingPartialWindow: '{days} 天',
+    storageRankingGrowthSummary: '合计 {size} · {count} 个仓库有数据 · 数据截至 {date}',
+    storageRankingGrowthInsufficientHint: '按仓库的每日快照在 RepoHarbor 运行期间记录，累计 2 天后可显示增量。',
+    storageLegendGrowthBar: '增量排行：仓库的同步项占用相对 N 天前快照的变化；斜纹条表示缩小',
     // Polling fallback (T19b / ER-21, ER-22)
     pollTrackingStopped: '已停止跟踪此任务，请到任务历史查看进度',
     pollTrackingStoppedAction: '查看任务历史',

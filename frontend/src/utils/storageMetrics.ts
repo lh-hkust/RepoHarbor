@@ -3,7 +3,9 @@ import type {
   DiskUsageResponse,
   DockDiskUsage,
   DockStorageStats,
+  RepoGrowthWindow,
   StorageTrendPoint,
+  StorageTopRepoItem,
 } from '../domain';
 import { formatSize } from './format';
 
@@ -336,6 +338,13 @@ export function signedSize(bytes: number): string {
   return bytes >= 0 ? `+${formatSize(bytes)}` : formatSize(bytes);
 }
 
+// A percentage that is already expressed in percent units (such as the
+// `rate_pct` of a growth window), with one decimal and an explicit sign.
+export function signedPct1(pct: number | null): string | null {
+  if (pct === null || !Number.isFinite(pct)) return null;
+  return `${pct >= 0 ? '+' : ''}${pct.toFixed(1)}%`;
+}
+
 export function signedInt(n: number): string {
   const formatted = n.toLocaleString('en-US');
   return n >= 0 ? `+${formatted}` : formatted;
@@ -504,4 +513,134 @@ export function buildDiskLayout(input: {
   const programDataElsewhere = !programDataOnDockDisk && !programDataOnCacheDisk ? dataDirPath : null;
 
   return { dockDisks: rows, secondaryCacheDisk, programDataElsewhere };
+}
+
+// ---------------------------------------------------------------------------
+// (8) Repository ranking metrics (growth ranking)
+// ---------------------------------------------------------------------------
+
+/** The metric a repository ranking is ordered by: the total size or the increment of a trailing window. */
+export type RankingMetric = 'total' | '7d' | '30d';
+
+// Length in days of every metric's window; the total metric has no window.
+const RANKING_METRIC_DAYS: Record<RankingMetric, number | null> = { total: null, '7d': 7, '30d': 30 };
+
+/** Number of days the metric's window spans (7 or 30); null for the total metric. */
+export function metricWindowDays(metric: RankingMetric): number | null {
+  return RANKING_METRIC_DAYS[metric];
+}
+
+/** Orders repositories by size, largest first; equal sizes keep the input order. */
+export function rankBySize(repos: StorageTopRepoItem[]): StorageTopRepoItem[] {
+  return repos
+    .map((repo, index) => ({ repo, index }))
+    .sort((a, b) => b.repo.storage_size - a.repo.storage_size || a.index - b.index)
+    .map((entry) => entry.repo);
+}
+
+/**
+ * The growth window of one ranking row under a growth metric. Null for the
+ * total metric and when the row has no data for the window: the window is
+ * null, or the row carries no `growth` field at all (older backends).
+ */
+export function growthWindowOf(repo: StorageTopRepoItem, metric: RankingMetric): RepoGrowthWindow | null {
+  if (metric === 'total' || repo.growth === null || repo.growth === undefined) return null;
+  return repo.growth[metric];
+}
+
+export interface RankingPartition {
+  /** Rows with data for the metric: ordered by increment, largest first; equal increments keep the total-size order. */
+  ranked: StorageTopRepoItem[];
+  /** Rows without data for the metric, in total-size order. */
+  insufficient: StorageTopRepoItem[];
+}
+
+/**
+ * Splits a dataset for a ranking metric. Both lists together hold every row
+ * exactly once. Under the total metric every row is ranked (by size) and
+ * `insufficient` is empty.
+ */
+export function partitionByMetric(repos: StorageTopRepoItem[], metric: RankingMetric): RankingPartition {
+  const bySize = rankBySize(repos);
+  if (metric === 'total') return { ranked: bySize, insufficient: [] };
+  const sizeRank = new Map<StorageTopRepoItem, number>();
+  bySize.forEach((repo, index) => sizeRank.set(repo, index));
+  const sizeOrder = (a: StorageTopRepoItem, b: StorageTopRepoItem) =>
+    (sizeRank.get(a) ?? 0) - (sizeRank.get(b) ?? 0);
+  const ranked: StorageTopRepoItem[] = [];
+  const insufficient: StorageTopRepoItem[] = [];
+  for (const repo of repos) {
+    (growthWindowOf(repo, metric) === null ? insufficient : ranked).push(repo);
+  }
+  ranked.sort(
+    (a, b) =>
+      (growthWindowOf(b, metric)?.delta ?? 0) - (growthWindowOf(a, metric)?.delta ?? 0) ||
+      sizeOrder(a, b),
+  );
+  insufficient.sort(sizeOrder);
+  return { ranked, insufficient };
+}
+
+/**
+ * Bar length of an increment, in percent of the largest absolute increment
+ * among all rows with data; a zero increment (or no data) draws no bar.
+ */
+export function growthBarPct(delta: number | null, maxAbsDelta: number): number {
+  if (delta === null || delta === 0 || maxAbsDelta <= 0) return 0;
+  return (Math.abs(delta) / maxAbsDelta) * 100;
+}
+
+/** The largest absolute increment among the given rows; 0 when none has data. */
+export function maxAbsDelta(repos: StorageTopRepoItem[], metric: RankingMetric): number {
+  let max = 0;
+  for (const repo of repos) {
+    const window = growthWindowOf(repo, metric);
+    if (window !== null) max = Math.max(max, Math.abs(window.delta));
+  }
+  return max;
+}
+
+export interface GrowthSummary {
+  /** Sum of the increments of the rows with data (signed). */
+  netDelta: number;
+  /** Number of rows with data. */
+  count: number;
+  /** Latest window end date among the rows with data; null without data. */
+  toDate: string | null;
+}
+
+/** Bottom-line figures of a growth ranking: net increment, rows with data and the data date. */
+export function summarizeGrowth(repos: StorageTopRepoItem[], metric: RankingMetric): GrowthSummary {
+  let netDelta = 0;
+  let count = 0;
+  let toDate: string | null = null;
+  for (const repo of repos) {
+    const window = growthWindowOf(repo, metric);
+    if (window === null) continue;
+    netDelta += window.delta;
+    count += 1;
+    if (toDate === null || window.to_date > toDate) toDate = window.to_date;
+  }
+  return { netDelta, count, toDate };
+}
+
+/** Identifies one "repository x dock" pair, the grain of a ranking row and of a drill-down row. */
+export function dockRepoKey(dockId: string, repoId: string): string {
+  return `${dockId}:${repoId}`;
+}
+
+/**
+ * Growth windows of the ranking rows keyed by "dock id : repository id", so
+ * rows that come from another response (the dock drill-down) can look up the
+ * increment of the same repository x dock pair without another request.
+ */
+export function growthByDockRepo(
+  repos: StorageTopRepoItem[],
+  metric: RankingMetric,
+): Map<string, RepoGrowthWindow | null> {
+  const index = new Map<string, RepoGrowthWindow | null>();
+  for (const repo of repos) {
+    index.set(dockRepoKey(repo.dock_id, repo.repo_id), growthWindowOf(repo, metric));
+  }
+  return index;
 }

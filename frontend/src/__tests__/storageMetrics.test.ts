@@ -5,7 +5,10 @@ import type {
   DiskUsageResponse,
   DockDiskUsage,
   DockStorageStats,
+  RepoGrowth,
+  RepoGrowthWindow,
   StorageOverview,
+  StorageTopRepoItem,
   StorageTrendPoint,
 } from '../domain'
 import {
@@ -16,19 +19,29 @@ import {
   diskKeyOfPath,
   diskLabelOf,
   diskScanFreshness,
+  dockRepoKey,
   fillDateGaps,
   forecastDiskFull,
+  growthBarPct,
+  growthByDockRepo,
+  growthWindowOf,
   isBelowThreshold,
   isSameDisk,
+  maxAbsDelta,
+  metricWindowDays,
   normalizePath,
   parseDateKey,
   pct1,
   pctInt,
+  partitionByMetric,
+  rankBySize,
   rangeGrowth,
   repoShare,
   signedInt,
+  signedPct1,
   signedSize,
   sumNullable,
+  summarizeGrowth,
   windowGrowth,
 } from '../utils/storageMetrics'
 
@@ -324,6 +337,15 @@ describe('share and display helpers', () => {
     expect(signedInt(3)).toBe('+3')
     expect(signedInt(-3)).toBe('-3')
   })
+
+  it('signedPct1 formats a percentage with one decimal and a sign', () => {
+    expect(signedPct1(16.28)).toBe('+16.3%')
+    expect(signedPct1(-9.09)).toBe('-9.1%')
+    expect(signedPct1(0)).toBe('+0.0%')
+    expect(signedPct1(100)).toBe('+100.0%')
+    expect(signedPct1(null)).toBeNull()
+    expect(signedPct1(Number.NaN)).toBeNull()
+  })
 })
 
 describe('disk scan freshness', () => {
@@ -502,5 +524,152 @@ describe('buildDiskLayout', () => {
     expect(asNull.snapshot_taken_at).toBeNull()
     expect(asString.snapshot_taken_at).toBe('2026-12-13 08:00:00')
     expect(true).toBe(true)
+  })
+})
+
+describe('repository ranking metrics', () => {
+  const MB = 1024 ** 2
+  const dataDate = '2026-12-16'
+
+  function window(deltaMb: number, ratePct: number | null, calendarDays = 7, toDate = dataDate): RepoGrowthWindow {
+    return {
+      delta: deltaMb * MB,
+      rate_pct: ratePct,
+      from_date: '2026-12-10',
+      to_date: toDate,
+      calendar_days: calendarDays,
+    }
+  }
+
+  // Without a `growth` argument the row carries no growth field (old backend);
+  // `null` is the new backend answering "no data" for both windows.
+  function topRepo(id: string, sizeMb: number, growth?: RepoGrowth | null): StorageTopRepoItem {
+    return {
+      repo_id: id,
+      repo_name: `name-${id}`,
+      repo_owner: 'owner',
+      dock_id: 'dock-1',
+      dock_name: 'RepoHarbor',
+      platform: 'github',
+      storage_size: sizeMb * MB,
+      sync_items_count: 1,
+      source_count: 1,
+      release_count: 0,
+      ...(growth === undefined ? {} : { growth }),
+    }
+  }
+
+  const rows: StorageTopRepoItem[] = [
+    topRepo('a', 500, { '7d': window(70, 16.28), '30d': window(210, 70) }),
+    topRepo('b', 450, { '7d': window(70, 18.42), '30d': window(-45, -9.09) }),
+    topRepo('c', 400, { '7d': window(-10, -9.09), '30d': window(50, 12.5) }),
+    topRepo('d', 300, { '7d': window(300, null, 3), '30d': window(300, null, 3) }),
+    topRepo('e', 100, { '7d': window(0, 0), '30d': window(0, 0) }),
+    topRepo('f', 350, { '7d': null, '30d': window(20, 6) }),
+    topRepo('g', 250, { '7d': null, '30d': null }),
+    topRepo('h', 50),
+    topRepo('i', 200, null),
+  ]
+  const ids = (items: StorageTopRepoItem[]) => items.map((item) => item.repo_id)
+
+  it('metricWindowDays gives the window length of every metric', () => {
+    expect(metricWindowDays('total')).toBeNull()
+    expect(metricWindowDays('7d')).toBe(7)
+    expect(metricWindowDays('30d')).toBe(30)
+  })
+
+  it('rankBySize orders by size, largest first, and keeps the input order on ties', () => {
+    expect(ids(rankBySize(rows))).toEqual(['a', 'b', 'c', 'f', 'd', 'g', 'i', 'e', 'h'])
+    const ties = [topRepo('x', 10), topRepo('y', 30), topRepo('z', 10)]
+    expect(ids(rankBySize(ties))).toEqual(['y', 'x', 'z'])
+    expect(rankBySize([])).toEqual([])
+  })
+
+  it('growthWindowOf returns null for the total metric and for rows without data', () => {
+    expect(growthWindowOf(rows[0], 'total')).toBeNull()
+    expect(growthWindowOf(rows[0], '7d')).toBe(rows[0].growth!['7d'])
+    expect(growthWindowOf(rows[0], '30d')).toBe(rows[0].growth!['30d'])
+    // A null window, a null growth object and a missing growth field are all "no data".
+    expect(growthWindowOf(rows[5], '7d')).toBeNull()
+    expect(growthWindowOf(rows[6], '7d')).toBeNull()
+    expect(growthWindowOf(rows[8], '7d')).toBeNull()
+    expect(growthWindowOf(rows[7], '7d')).toBeNull()
+    expect(growthWindowOf(rows[7], '30d')).toBeNull()
+  })
+
+  it('partitionByMetric ranks every row by size under the total metric', () => {
+    const { ranked, insufficient } = partitionByMetric(rows, 'total')
+    expect(ids(ranked)).toEqual(['a', 'b', 'c', 'f', 'd', 'g', 'i', 'e', 'h'])
+    expect(insufficient).toEqual([])
+  })
+
+  it('partitionByMetric orders rows with data by increment and puts rows without data last', () => {
+    const week = partitionByMetric(rows, '7d')
+    // Largest increment first, shrunken rows after; equal increments keep the total-size order (a before b).
+    expect(ids(week.ranked)).toEqual(['d', 'a', 'b', 'e', 'c'])
+    // Rows without data follow in total-size order, whatever their input order.
+    expect(ids(week.insufficient)).toEqual(['f', 'g', 'i', 'h'])
+    expect(ids([...week.ranked, ...week.insufficient]).sort()).toEqual(ids(rows).sort())
+
+    const month = partitionByMetric(rows, '30d')
+    expect(ids(month.ranked)).toEqual(['d', 'a', 'c', 'f', 'e', 'b'])
+    expect(ids(month.insufficient)).toEqual(['g', 'i', 'h'])
+  })
+
+  it('partitionByMetric keeps every row without data when nothing has data', () => {
+    const legacy = [topRepo('a', 500), topRepo('b', 450, { '7d': null, '30d': null })]
+    for (const metric of ['7d', '30d'] as const) {
+      const { ranked, insufficient } = partitionByMetric(legacy, metric)
+      expect(ranked).toEqual([])
+      expect(ids(insufficient)).toEqual(['a', 'b'])
+    }
+    expect(partitionByMetric([], '7d')).toEqual({ ranked: [], insufficient: [] })
+  })
+
+  it('growthBarPct measures the absolute increment against the largest one', () => {
+    expect(growthBarPct(300 * MB, 300 * MB)).toBe(100)
+    expect(growthBarPct(-10 * MB, 300 * MB)).toBeCloseTo((10 / 300) * 100, 12)
+    expect(growthBarPct(150 * MB, 300 * MB)).toBe(50)
+    // A zero increment and a row without data draw no bar.
+    expect(growthBarPct(0, 300 * MB)).toBe(0)
+    expect(growthBarPct(null, 300 * MB)).toBe(0)
+    expect(growthBarPct(5, 0)).toBe(0)
+  })
+
+  it('maxAbsDelta takes the largest absolute increment over rows with data', () => {
+    expect(maxAbsDelta(rows, '7d')).toBe(300 * MB)
+    expect(maxAbsDelta(rows, '30d')).toBe(300 * MB)
+    expect(maxAbsDelta([rows[1], rows[2]], '7d')).toBe(70 * MB)
+    expect(maxAbsDelta([rows[1]], '30d')).toBe(45 * MB)
+    expect(maxAbsDelta(rows.slice(5), '7d')).toBe(0)
+    expect(maxAbsDelta(rows, 'total')).toBe(0)
+  })
+
+  it('summarizeGrowth nets the increments of the rows with data', () => {
+    const week = partitionByMetric(rows, '7d').ranked
+    expect(summarizeGrowth(week, '7d')).toEqual({ netDelta: 430 * MB, count: 5, toDate: dataDate })
+    const month = partitionByMetric(rows, '30d').ranked
+    expect(summarizeGrowth(month, '30d')).toEqual({ netDelta: 535 * MB, count: 6, toDate: dataDate })
+  })
+
+  it('summarizeGrowth reports the latest end date and nothing without data', () => {
+    const mixed = [
+      topRepo('a', 500, { '7d': window(70, 16.28, 7, '2026-12-15'), '30d': null }),
+      topRepo('b', 450, { '7d': window(-20, -4.26, 7, '2026-12-16'), '30d': null }),
+      topRepo('c', 400, { '7d': null, '30d': null }),
+    ]
+    expect(summarizeGrowth(mixed, '7d')).toEqual({ netDelta: 50 * MB, count: 2, toDate: '2026-12-16' })
+    expect(summarizeGrowth([mixed[2]], '7d')).toEqual({ netDelta: 0, count: 0, toDate: null })
+    expect(summarizeGrowth([], '30d')).toEqual({ netDelta: 0, count: 0, toDate: null })
+  })
+
+  it('growthByDockRepo keys the windows by dock and repository id', () => {
+    const index = growthByDockRepo(rows, '7d')
+    expect(dockRepoKey('dock-1', 'a')).toBe('dock-1:a')
+    expect(index.get(dockRepoKey('dock-1', 'a'))).toBe(rows[0].growth!['7d'])
+    expect(index.get('dock-1:f')).toBeNull()
+    expect(index.get('dock-1:h')).toBeNull()
+    expect(index.get('dock-2:a')).toBeUndefined()
+    expect(index.size).toBe(rows.length)
   })
 })
