@@ -9,6 +9,7 @@
 
 ### 变更
 
+- 新手引导：driver.js 依赖自 1.4.0 精确重 pin 至 1.14.0（仍为精确 pin，不带插入符）。1.14.0 中本仓使用的全部 10 个 `driver()` 选项、`paintPopover` 涉及的 9 个 `PopoverDOM` 字段以及箭头与页脚按钮 CSS 覆盖所指向的 popover DOM 类名（`driver-popover-prev-btn`、`driver-popover-next-btn`、`driver-popover-arrow-side-*`）均未变化，因此引导产品代码零改动：唯一编辑在引导测试——`onPopoverRender` 调用补传 1.14.0 hook 选项必填的 `index` 字段。针对 1.14.0 的运行时冒烟证实：popover 仍被覆盖规则命中（新 `driver-popover-footer-btn` 类与旧按钮类并存），箭头经 popover 背景自定义属性仍呈三角，且 popover 现聚焦 Next 按钮，按 Enter 前进引导而非关闭
 - 文档整理：`docs/internal/analysis/` 下的十份内部分析文档提炼为一份英文产品决策摘要（`docs/analysis/product-decisions-summary.md`——产品定位、D1–D5 价值评估框架、渡口/Release/同步项 UX 决策日志、交叉分析后的 change 拆分、三份 VOC 裁决（含运行时功能开关方案与架构调整计划）、进度感知分析、Release 同步收尾）并出库，逐字节副本归档于仓库体外；原本指向过程稿的十二处活链（settings、design-philosophy、architecture、roadmap overview 与 value-assessment、contributing，均双语）改指摘要或其节锚点，`versioning.md`、`versioning.zh-CN.md` 与 `RELEASING.md` 的 CI 条款由「平台未确认、条件适用」改写为「CI 运行于 GitHub Actions、无条件适用」
 - 存储统计概览页：回应「页面只有三张卡片且大量文字」的反馈，概览标签页改为指标卡 + 图表优先的布局——首屏是 8 张指标卡（数据盘剩余，超过磁盘空间阈值时显示为警示色；RepoHarbor 占用；近 7 天增量；预计写满；可回收缓存，附清理缓存入口；同步项占用；程序数据；仓库 · 同步项），其下是三张图（每个渡口所在盘一个使用率环形图，缓存所在盘不同时另加一个较小的环形图；RepoHarbor 占用构成环形图；近 30 天趋势迷你面积图，无快照的日期连线不断开），再往下一行是仓库排行（占用最大的 10 个仓库以横向条形展示，「查看全部」切换为完整列表）、平台分布环形图（图例可筛选仓库排行）与渡口列表（点击「查看各仓库」进入按渡口下钻）；解释性文字移入提示与图例弹层，「数据采集于」移到标签页行右侧，引导锚点与 `dock_repository` 下钻保持不变，并删除不再使用的磁盘行、次要行、仓库排行表格组件及仅被它们引用的 21 个存储文案键
 - 存储趋势面板：「每日明细」默认收起，通过「展开」/「收起」按钮切换；展开后只列出有快照的日期（不再出现「无快照」行），并精简为 4 列——日期、存储大小、相对前一快照的带符号增长（首日显示「—」）、文件数；去掉「增长率」「文件增长」「状态」三列，异常日已在图上标出，点击图下方的异常提示会自动展开明细并定位到对应行

@@ -462,7 +462,7 @@ describe('GuidedTourProvider', () => {
 
       const config = drivers[0].config;
       const popover = createPopover();
-      config?.onPopoverRender?.(popover, { config: config ?? {}, state: {}, driver: {} as Driver });
+      config?.onPopoverRender?.(popover, { config: config ?? {}, state: {}, driver: {} as Driver, index: 0 });
 
       const { wrapper, title, description, footer, progress, previousButton, nextButton, closeButton, footerButtons } =
         popover;
@@ -490,7 +490,7 @@ describe('GuidedTourProvider', () => {
 
       const config = drivers[0].config;
       const popover = createPopover();
-      config?.onPopoverRender?.(popover, { config: config ?? {}, state: {}, driver: {} as Driver });
+      config?.onPopoverRender?.(popover, { config: config ?? {}, state: {}, driver: {} as Driver, index: 0 });
 
       // An inline `border-color` would also color the three sides that
       // driver.js keeps transparent, and turn the arrow into a square.

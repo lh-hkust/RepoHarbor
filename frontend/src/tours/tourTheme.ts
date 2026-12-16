@@ -3,7 +3,7 @@ import { alpha, type Theme } from '@mui/material/styles';
 /**
  * Colors of a driver.js popover, taken from the MUI theme.
  *
- * The stylesheet of driver.js 1.4.0 hardcodes a white popover with dark text,
+ * The stylesheet of driver.js 1.14.0 hardcodes a white popover with dark text,
  * which is unreadable in dark mode. The UI layer therefore writes these values
  * as inline styles from the `onPopoverRender` callback and passes
  * `overlayColor` as the driver's `overlayColor` option.
