@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
 ### Changed
 
 - sysinfo: the workspace declaration rises from "0.32" to "0.38" (locked 0.32.1 → 0.38.4), catching up six minors in one move — a 0.x cross-minor jump reviewed as a major-version change per the dependency policy; every breaking-candidate item in the 0.33–0.38 changelogs is checked against the crate's two call sites and none hits them: the load monitor's `System::new` / `refresh_cpu_usage` / `refresh_memory` / `global_cpu_usage` / `total_memory` / `used_memory` and the drive listing's `Disks::new_with_refreshed_list` / `list` / `mount_point` / `name` / `available_space` all survive unchanged (0.33 renamed the `Disks::refresh_list` member but not the constructor, and `Disks::list` is only removed in 0.40), so the upgrade lands with zero source changes; the lockfile slims by nine packages (rayon, crossbeam-deque, crossbeam-epoch and the windows 0.57 family leave because sysinfo's `multithread` feature is off by default since 0.34; objc2-io-kit joins for the macOS target), the MSRV 1.88 that sysinfo requires since 0.37 sits well below the pinned 1.97.0 toolchain, and under 0.38.4 the workspace builds clean and the load-monitor tests pass
@@ -817,7 +819,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...v1.1.0

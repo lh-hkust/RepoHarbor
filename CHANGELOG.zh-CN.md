@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
 ### 变更
 
 - sysinfo：workspace 声明自 "0.32" 升至 "0.38"（实锁 0.32.1 → 0.38.4），一步顺补 6 个 minor——按依赖政策，0.x 跨 minor 以主版本变更规格评审；0.33–0.38 各版本 changelog 的每一条破坏性候选均已对照本仓仅有的两处调用点，无一命中：负载监控使用的 `System::new` / `refresh_cpu_usage` / `refresh_memory` / `global_cpu_usage` / `total_memory` / `used_memory` 与驱动器列表使用的 `Disks::new_with_refreshed_list` / `list` / `mount_point` / `name` / `available_space` 全部原样存活（0.33 改名的是 `Disks::refresh_list` 成员方法而非构造器，`Disks::list` 要到 0.40 才移除），因此升级以零源码改动落地；锁定文件收敛 9 个包（rayon、crossbeam-deque、crossbeam-epoch 与 windows 0.57 系因 sysinfo 自 0.34 起 `multithread` feature 默认关闭而移出依赖图；objc2-io-kit 为 macOS 目标新入），sysinfo 自 0.37 起要求的 MSRV 1.88 远低于 pin 的 1.97.0 工具链，且 0.38.4 下 workspace 构建零错误、负载监控测试全部通过
@@ -737,7 +739,8 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.0.1...v1.1.0
