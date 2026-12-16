@@ -545,7 +545,8 @@ export function rankBySize(repos: StorageTopRepoItem[]): StorageTopRepoItem[] {
  */
 export function growthWindowOf(repo: StorageTopRepoItem, metric: RankingMetric): RepoGrowthWindow | null {
   if (metric === 'total' || repo.growth === null || repo.growth === undefined) return null;
-  return repo.growth[metric];
+  // A growth object that omits the window key (instead of holding null) is "no data" as well.
+  return repo.growth[metric] ?? null;
 }
 
 export interface RankingPartition {

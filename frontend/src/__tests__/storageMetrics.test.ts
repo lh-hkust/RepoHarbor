@@ -595,6 +595,9 @@ describe('repository ranking metrics', () => {
     expect(growthWindowOf(rows[8], '7d')).toBeNull()
     expect(growthWindowOf(rows[7], '7d')).toBeNull()
     expect(growthWindowOf(rows[7], '30d')).toBeNull()
+    // A growth object that lacks the window key altogether is "no data" as well.
+    const keyed = { ...topRepo('j', 10), growth: { '30d': null } as unknown as RepoGrowth }
+    expect(growthWindowOf(keyed, '7d')).toBeNull()
   })
 
   it('partitionByMetric ranks every row by size under the total metric', () => {
@@ -614,6 +617,26 @@ describe('repository ranking metrics', () => {
     const month = partitionByMetric(rows, '30d')
     expect(ids(month.ranked)).toEqual(['d', 'a', 'c', 'f', 'e', 'b'])
     expect(ids(month.insufficient)).toEqual(['g', 'i', 'h'])
+  })
+
+  it('partitionByMetric breaks equal increments by total size, not by input order', () => {
+    // The smaller repositories come first in the input; the tie is still broken by total size.
+    const tied = [
+      topRepo('b', 450, { '7d': window(70, 18.42), '30d': null }),
+      topRepo('z', 250, { '7d': window(70, 20), '30d': null }),
+      topRepo('a', 500, { '7d': window(70, 16.28), '30d': null }),
+    ]
+    expect(ids(partitionByMetric(tied, '7d').ranked)).toEqual(['a', 'b', 'z'])
+    // A larger increment in between keeps its lead over the tied rows.
+    const mixed = [tied[1], topRepo('d', 300, { '7d': window(300, null, 3), '30d': null }), tied[0], tied[2]]
+    expect(ids(partitionByMetric(mixed, '7d').ranked)).toEqual(['d', 'a', 'b', 'z'])
+    // Zero increments tie the same way.
+    const zero = [
+      topRepo('e', 100, { '7d': window(0, 0), '30d': null }),
+      topRepo('c', 400, { '7d': window(0, 0), '30d': null }),
+      topRepo('d', 300, { '7d': window(0, 0), '30d': null }),
+    ]
+    expect(ids(partitionByMetric(zero, '7d').ranked)).toEqual(['c', 'd', 'e'])
   })
 
   it('partitionByMetric keeps every row without data when nothing has data', () => {
