@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import type { XAxisTickContentProps } from 'recharts';
 import {
-  Alert, Box, Button, Card, CardContent, CircularProgress, MenuItem,
+  Alert, Box, Button, ButtonBase, Card, CardContent, CircularProgress, MenuItem,
   Select, Skeleton, Table, TableBody, TableCell, TableContainer, TableHead,
   TableRow, ToggleButton, ToggleButtonGroup, Typography,
 } from '@mui/material';
@@ -213,9 +213,9 @@ export function StorageTrendPanel({
     ? anomalyHints
     : anomalyHints.slice(0, ANOMALY_HINT_LIMIT);
 
-  // A hint click locates the day in the daily detail, so a collapsed table is
-  // opened first; the scroll itself runs from the effect below once the row
-  // exists in the DOM.
+  // Activating a hint (click, Enter or Space) locates the day in the daily
+  // detail, so a collapsed table is opened first; the scroll itself runs from
+  // the effect below once the row exists in the DOM.
   const handleHighlight = useCallback((date: string) => {
     setHighlightDate(date);
     pendingScrollDate.current = date;
@@ -249,9 +249,12 @@ export function StorageTrendPanel({
     void fetchTrend(range, scope === 'dock' ? selectedDockId : undefined);
   };
 
-  // Size chart dot: warning-coloured anomaly dots (R19) and the highlighted
-  // date with a larger radius and a translucent ring. The count chart carries
-  // no anomaly dots (Q7), so it gets no dot renderer at all.
+  // Chart dot of the whole (the total line): warning-coloured anomaly dots
+  // (R19) and the highlighted date with a larger radius and a translucent
+  // ring. A day is marked once, on this line only: the source and release
+  // lines run close to the baseline, where a dot per line piled up into
+  // several warning-coloured dots for a single day. The category lines and
+  // the count chart (Q7) therefore get no dot renderer at all.
   const renderSizeDot = (props: { cx?: number; cy?: number; payload?: TrendChartRow }) => {
     const { cx, cy, payload } = props;
     if (!payload) return null;
@@ -480,7 +483,7 @@ export function StorageTrendPanel({
                         strokeWidth={2}
                         strokeDasharray={chartTheme.getDashPattern(idx)}
                         name={s.key}
-                        dot={renderSizeDot}
+                        dot={s.key === 'total_dock_path_size' ? renderSizeDot : undefined}
                         connectNulls
                       />
                     ))}
@@ -499,24 +502,32 @@ export function StorageTrendPanel({
                         backgroundColor: (mui) => mui.palette.custom.warningSubtle,
                       }}
                     >
+                      {/* Each hint is one button, so it can be reached with Tab and
+                          activated with Enter or Space, not by mouse only. */}
                       {visibleAnomalyHints.map((hint) => (
-                        <Box
+                        <ButtonBase
                           key={hint.date}
                           data-date={hint.date}
                           onClick={() => handleHighlight(hint.date)}
-                          sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}
+                          sx={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'flex-start',
+                            gap: 1,
+                            width: '100%',
+                            textAlign: 'left',
+                            // The hint carries a message worth copying.
+                            userSelect: 'text',
+                          }}
                         >
                           <Typography variant="caption">{hint.text}</Typography>
                           <Typography
-                            component="a"
-                            href="#"
-                            onClick={(e) => e.preventDefault()}
                             variant="caption"
                             sx={{ color: 'primary.main', textDecoration: 'underline', flexShrink: 0 }}
                           >
                             {t('storageTrendJumpToDetail')}
                           </Typography>
-                        </Box>
+                        </ButtonBase>
                       ))}
                     </Box>
                     {anomalyHints.length > ANOMALY_HINT_LIMIT && (
@@ -610,7 +621,7 @@ export function StorageTrendPanel({
 
             {/* Daily detail: snapshot dates only, collapsed until expanded;
                 expanded it scrolls under a sticky header. Anomaly days are
-                marked on the chart and reachable through the hint links. */}
+                marked on the chart and reachable through the hint buttons. */}
             <Box data-testid="trend-daily-section" sx={{ mt: 3 }}>
               <SectionHeader
                 title={t('storageTrendDailyDetail')}

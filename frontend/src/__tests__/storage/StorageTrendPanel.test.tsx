@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { renderHook, screen, waitFor, fireEvent, within } from '@testing-library/react';
+import { renderHook, screen, waitFor, fireEvent, within, act } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { ReactElement, ReactNode } from 'react';
 import { ThemeProvider } from '@mui/material/styles';
@@ -166,13 +167,22 @@ function strokeByDataKey(): Map<string, string> {
   }));
 }
 
-/** Markup of the size chart dot renderer for one chart row. */
-function renderSizeDot(date: string, anomaly: boolean): string {
-  const sizeAreas = recharts.areaProps.mock.calls
-    .map((call) => call[0] as { dataKey: string; dot: (props: unknown) => ReactElement | null })
-    .filter((props) => props.dataKey === 'total_dock_path_size');
-  const dot = sizeAreas[sizeAreas.length - 1].dot;
-  const row: TrendChartRow = {
+interface AreaPropsLike {
+  dataKey: string;
+  dot?: (props: unknown) => ReactElement | null;
+}
+
+/** Props of the Area drawn last for a data key: the panel renders more than once. */
+function lastAreaProps(dataKey: string): AreaPropsLike {
+  const drawn = recharts.areaProps.mock.calls
+    .map((call) => call[0] as AreaPropsLike)
+    .filter((props) => props.dataKey === dataKey);
+  return drawn[drawn.length - 1];
+}
+
+/** The chart row the dot renderers are driven with. */
+function chartRow(date: string, anomaly: boolean): TrendChartRow {
+  return {
     date,
     anomaly,
     total_dock_path_size: 17_240_000_000,
@@ -182,7 +192,24 @@ function renderSizeDot(date: string, anomaly: boolean): string {
     total_files_count: 54_487,
     total_sync_items_count: 2,
   };
-  return renderToStaticMarkup(dot({ cx: 10, cy: 20, payload: row }));
+}
+
+/** Markup a line's dot renderer produces for one chart row; '' when the line has none. */
+function renderDot(dataKey: string, row: TrendChartRow): string {
+  const { dot } = lastAreaProps(dataKey);
+  return dot ? renderToStaticMarkup(dot({ cx: 10, cy: 20, payload: row })) : '';
+}
+
+/** Markup of the total line's dot renderer for one chart row. */
+function renderSizeDot(date: string, anomaly: boolean): string {
+  return renderDot('total_dock_path_size', chartRow(date, anomaly));
+}
+
+/** The anomaly hint row of one date, inside the size chart card. */
+function hintRowOf(date: string): HTMLElement {
+  const row = screen.getByTestId('trend-size-card').querySelector<HTMLElement>(`[data-date="${date}"]`);
+  if (row === null) throw new Error(`no anomaly hint row for ${date}`);
+  return row;
 }
 
 describe('StorageTrendPanel', () => {
@@ -384,6 +411,29 @@ describe('StorageTrendPanel', () => {
     }
   });
 
+  it('marks an anomaly day on the total line only', async () => {
+    renderPanel();
+    await screen.findByTestId('trend-size-card');
+
+    // What every line draws for an anomaly day; a line without a dot
+    // renderer draws nothing.
+    const anomalyDay = chartRow('2026-12-09', true);
+    const drawn = [
+      'total_dock_path_size',
+      'total_source_size',
+      'total_release_size',
+      'total_files_count',
+      'total_sync_items_count',
+    ]
+      .map((dataKey) => ({ dataKey, markup: renderDot(dataKey, anomalyDay) }))
+      .filter(({ markup }) => markup !== '');
+    // The day is marked once, on the whole: the source and release lines run
+    // close to the baseline, where a dot per line piled up several markers.
+    expect(drawn.map(({ dataKey }) => dataKey)).toEqual(['total_dock_path_size']);
+    expect(drawn[0].markup.match(/<circle/g)).toHaveLength(1);
+    expect(drawn[0].markup).toContain(`fill="${testTheme.palette.warning.main}"`);
+  });
+
   it('highlights the daily detail row for an anomaly', async () => {
     renderPanel();
     await screen.findByTestId('trend-size-card');
@@ -406,6 +456,42 @@ describe('StorageTrendPanel', () => {
         const other = screen.getByText(date).closest('tr');
         expect(other?.getAttribute('data-highlighted')).toBeNull();
       }
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
+  // The hint row is a button, so the browser turns Enter and Space into a
+  // click; user-event reproduces that default action.
+  it.each([
+    ['Enter', '{Enter}'],
+    ['Space', '{ }'],
+  ])('jumps to the daily detail row when the hint is activated with %s', async (_key, press) => {
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByTestId('trend-size-card');
+    // jsdom has no scrollIntoView; a stand-in records the deferred scroll.
+    const scrollIntoView = vi.fn();
+    Object.defineProperty(Element.prototype, 'scrollIntoView', {
+      value: scrollIntoView, configurable: true, writable: true,
+    });
+    try {
+      const hintRow = hintRowOf('2026-12-09');
+      // The whole row is the control: it takes focus and holds no link of its own.
+      expect(within(hintRow).queryByRole('link')).toBeNull();
+      // Focusing a button updates the button's own focus state.
+      act(() => { hintRow.focus(); });
+      expect(document.activeElement).toBe(hintRow);
+
+      // The daily detail starts collapsed; the key opens it and scrolls to the day.
+      expect(screen.queryByTestId('trend-daily-table')).toBeNull();
+      await user.keyboard(press);
+      expect(screen.getByTestId('trend-daily-table')).toBeTruthy();
+      const row = screen.getByText('2026-12-09').closest('tr');
+      expect(row).not.toBeNull();
+      expect(row?.getAttribute('data-highlighted')).toBe('true');
+      expect(scrollIntoView).toHaveBeenCalledTimes(1);
+      expect(scrollIntoView.mock.instances[0]).toBe(row);
     } finally {
       delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
     }
