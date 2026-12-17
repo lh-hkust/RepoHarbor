@@ -1,6 +1,7 @@
 use crate::event_broadcaster::EventBroadcaster;
 use crate::scan_progress::{self, ScanOutcomeGuard};
 use crate::state::AppState;
+use repoharbor_core::disk_space::DiskUsage;
 use repoharbor_core::models::{Dock, RepoStorageSnapshot, StorageSnapshot, StorageStatsCache};
 use repoharbor_core::paths;
 use std::path::{Path, PathBuf};
@@ -19,6 +20,8 @@ enum EnumerationFor<'a> {
     SnapshotDock { task_id: &'a str, dock_id: &'a str },
     /// The data and cache directories, measured for the statistics cache.
     StatsCache,
+    /// The disk holding the data directory, read for the statistics cache.
+    StatsCacheDisk,
 }
 
 impl EnumerationFor<'_> {
@@ -44,6 +47,14 @@ impl EnumerationFor<'_> {
                 );
                 format!("the data and cache directories could not be measured ({error})")
             }
+            Self::StatsCacheDisk => {
+                tracing::error!(
+                    panicked = error.is_panic(),
+                    error = %error,
+                    "stats_cache: disk usage measurement failed, skipping the cache update"
+                );
+                format!("the usage of the data disk could not be measured ({error})")
+            }
         }
     }
 }
@@ -63,6 +74,42 @@ fn settle_enumeration<T>(
         Ok(measured) => Ok(measured),
         Err(e) => Err(purpose.report_failure(&e)),
     }
+}
+
+/// Reads the usage of the disk that holds the data directory for the
+/// statistics cache.
+///
+/// `Ok` is a measurement with a capacity. The text of an `Err` describes a
+/// measurement that does not exist — the blocking task panicked or was
+/// cancelled, or the capacity of the disk could not be read — so the caller
+/// drops the round with it instead of caching zeros.
+async fn measure_data_disk_usage(data_dir: PathBuf) -> Result<DiskUsage, String> {
+    let measured = settle_enumeration(
+        EnumerationFor::StatsCacheDisk,
+        tokio::task::spawn_blocking(move || repoharbor_core::disk_space::get_disk_usage(&data_dir))
+            .await,
+    )?;
+    disk_usage_with_capacity(measured)
+}
+
+/// Passes a disk usage that carries a capacity through.
+///
+/// [`repoharbor_core::disk_space::get_disk_usage`] reports a failed capacity
+/// query as zeros, and no disk is 0 bytes large: such a reading is no
+/// measurement, so it is logged and rejected for the caller to drop the
+/// round with. Zeros would be cached as a disk without space.
+fn disk_usage_with_capacity(usage: DiskUsage) -> Result<DiskUsage, String> {
+    if usage.total_bytes > 0 {
+        return Ok(usage);
+    }
+    tracing::error!(
+        available_bytes = %usage.available_bytes,
+        "stats_cache: disk usage of the data directory reported no capacity, skipping the cache update"
+    );
+    Err(
+        "the usage of the data disk could not be measured (its capacity was not reported)"
+            .to_string(),
+    )
 }
 
 /// Tells the storage page that the snapshot round was aborted without a
@@ -700,11 +747,11 @@ pub async fn collect_stats_cache(state: &AppState) {
         return;
     };
 
-    let disk_usage = {
-        let data_dir = state.data_dir.clone();
-        tokio::task::spawn_blocking(move || repoharbor_core::disk_space::get_disk_usage(&data_dir))
-            .await
-            .unwrap_or_default()
+    // The same holds for the usage of the data disk: without a measurement
+    // the round is dropped, so the previous cache row keeps its figures
+    // instead of a total of 0 bytes.
+    let Ok(disk_usage) = measure_data_disk_usage(state.data_dir.clone()).await else {
+        return;
     };
 
     let cache = StorageStatsCache {
@@ -984,6 +1031,97 @@ mod tests {
         assert!(
             !log.contains("dock_id="),
             "the cache has no dock to name, log: {log}"
+        );
+    }
+
+    #[test]
+    fn settle_enumeration_logs_a_failed_data_disk_measurement_and_yields_no_number() {
+        let join_error = panicked_enumeration();
+        let failed: Result<DiskUsage, tokio::task::JoinError> = Err(join_error);
+
+        let (log, outcome) =
+            capturing_errors(|| settle_enumeration(EnumerationFor::StatsCacheDisk, failed));
+
+        // The round is dropped, so the previous disk figures survive.
+        let reason = outcome.expect_err("a failed measurement must not yield a disk usage");
+        assert!(
+            reason.contains("injected enumeration panic"),
+            "reason: {reason}"
+        );
+        assert!(
+            log.contains("stats_cache: disk usage measurement failed, skipping the cache update"),
+            "log: {log}"
+        );
+        assert!(log.contains("panicked=true"), "log: {log}");
+    }
+
+    #[test]
+    fn disk_usage_without_a_capacity_is_no_measurement_and_logs_the_skip() {
+        // What get_disk_usage returns when the capacity query failed: zeros.
+        let (log, outcome) = capturing_errors(|| disk_usage_with_capacity(DiskUsage::default()));
+
+        let reason = outcome.expect_err("a disk usage without a capacity must not be cached");
+        assert!(reason.contains("capacity"), "reason: {reason}");
+        assert!(log.contains("ERROR"), "log: {log}");
+        assert!(
+            log.contains(
+                "stats_cache: disk usage of the data directory reported no capacity, skipping the cache update"
+            ),
+            "log: {log}"
+        );
+        assert!(log.contains("available_bytes=0"), "log: {log}");
+
+        // A reading with a capacity passes through unchanged, silently.
+        let (quiet, kept) = capturing_errors(|| {
+            disk_usage_with_capacity(DiskUsage {
+                total_bytes: 100,
+                used_bytes: 60,
+                available_bytes: 40,
+            })
+        });
+        let kept = kept.expect("a disk usage with a capacity is a measurement");
+        assert_eq!(
+            (kept.total_bytes, kept.used_bytes, kept.available_bytes),
+            (100, 60, 40)
+        );
+        assert!(quiet.is_empty(), "a measurement must not log, log: {quiet}");
+    }
+
+    #[test]
+    fn data_disk_usage_of_a_readable_disk_is_a_measurement() {
+        // The data directory of an installation on a disk that answers: the
+        // read goes through the blocking task and comes back as it was taken.
+        let (log, outcome) = capturing_errors(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("test runtime must build")
+                .block_on(measure_data_disk_usage(std::env::temp_dir()))
+        });
+
+        let usage = outcome.expect("a readable disk must yield its usage");
+        assert!(usage.total_bytes > 0, "total_bytes: {}", usage.total_bytes);
+        assert!(log.is_empty(), "a measurement must not log, log: {log}");
+    }
+
+    #[test]
+    fn data_disk_usage_of_a_disk_that_reports_no_capacity_yields_no_number() {
+        // An empty path names no volume, so the capacity query fails as it
+        // does for a disk that is not mounted: the read comes back as zeros
+        // and is rejected, with the skip in the log.
+        let (log, outcome) = capturing_errors(|| {
+            tokio::runtime::Builder::new_current_thread()
+                .build()
+                .expect("test runtime must build")
+                .block_on(measure_data_disk_usage(PathBuf::new()))
+        });
+
+        assert!(
+            outcome.is_err(),
+            "a disk without a capacity must not yield a disk usage, got {outcome:?}"
+        );
+        assert!(
+            log.contains("reported no capacity, skipping the cache update"),
+            "log: {log}"
         );
     }
 

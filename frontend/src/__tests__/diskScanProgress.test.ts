@@ -228,11 +228,6 @@ describe('diskScanProgress state machine', () => {
         reasonKey: 'storageScanErrorCodeWalk',
         detail: 'join error',
       },
-      {
-        event: completedEvent('task-1', { success: false, error_code: 'aborted', error: 'service shutting down' }, false),
-        reasonKey: 'storageScanErrorCodeAborted',
-        detail: 'service shutting down',
-      },
       // A completion without an error code is the one a background panic emits: the internal error text names it.
       { event: panickedEvent('task-1', PANIC), reasonKey: 'storageScanErrorCodePanicked', detail: PANIC },
       { event: completedEvent('task-1', { success: false, error_code: 'panicked' }, false), reasonKey: 'storageScanErrorCodePanicked', detail: null },
@@ -251,6 +246,27 @@ describe('diskScanProgress state machine', () => {
       status: statusRecord('failed', 'task-1', { ...CLEAN_OUTCOME, success: false, error_code: 'walk_failed', error: 'join error' }),
     });
     expect(failed.notice).toMatchObject({ kind: 'error', key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeWalk', detail: 'join error' });
+  });
+
+  it('an aborted scan raises the scan aborted notice instead of a failure', () => {
+    const abortedOutcome: DiskScanOutcome = { ...CLEAN_OUTCOME, success: false, error_code: 'aborted', error: 'service shutting down' };
+    // The outcome event of the scan.
+    const ended = reduceDiskScan(waitingFor(), { kind: 'message', message: completedEvent('task-1', abortedOutcome, false) });
+    expect(ended.status).toBe('idle');
+    // Not a failure with a reason: the scan was stopped, which its own message says.
+    expect(ended.notice).toEqual({ kind: 'error', key: 'storageScanAborted', count: null, reasonKey: null, detail: 'service shutting down' });
+
+    // A record the endpoint reports as failed with the aborted code names the same notice.
+    const fromRecord = reduceDiskScan(initialDiskScanState(), {
+      kind: 'status',
+      status: statusRecord('failed', 'task-1', abortedOutcome),
+    });
+    expect(fromRecord.status).toBe('idle');
+    expect(fromRecord.notice).toEqual(ended.notice);
+
+    // Without an error text the notice stands alone.
+    const bare = reduceDiskScan(waitingFor(), { kind: 'message', message: completedEvent('task-1', { success: false, error_code: 'aborted' }, false) });
+    expect(bare.notice).toEqual({ kind: 'error', key: 'storageScanAborted', count: null, reasonKey: null, detail: null });
   });
 
   it('the legacy sync_completed event finishes the scan', () => {
@@ -273,7 +289,7 @@ describe('diskScanProgress state machine', () => {
     expect(reduceDiskScan(ended, { kind: 'message', message: completedEvent('task-2', { errors: 5 }) })).toBe(ended);
   });
 
-  it('the legacy sync_failed event of the snapshot item ends the scan as a failure', () => {
+  it('the legacy sync_failed event of the snapshot item ends the scan as aborted', () => {
     // The abort a service announces without an outcome event (crates/server/src/snapshot.rs).
     const abortReason = 'storage snapshot aborted: the size of dock 3814108c could not be measured';
     const aborted = envelope('sync_failed', {
@@ -283,18 +299,19 @@ describe('diskScanProgress state machine', () => {
     expect(ended.status).toBe('idle');
     expect(ended.sample).toBeNull();
     expect(ended.notice).toMatchObject({
-      kind: 'error', key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeAborted', detail: abortReason,
+      kind: 'error', key: 'storageScanAborted', reasonKey: null, detail: abortReason,
     });
     expect(ended.lastSettlement).toEqual({ taskId: 'task-1' });
     expect(ended.settledByLegacy).toBe(true);
 
-    // An abort without an error text still names the interruption.
+    // An abort without an error text still says that the scan was aborted.
     const bare = reduceDiskScan(waitingFor(), { kind: 'message', message: envelope('sync_failed', { item_id: 'snapshot' }) });
-    expect(bare.notice).toMatchObject({ key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeAborted', detail: null });
+    expect(bare.notice).toMatchObject({ kind: 'error', key: 'storageScanAborted', reasonKey: null, detail: null });
 
     // The legacy event carries no error code: the outcome event of the same
     // task, which a service reporting outcomes sends as well, completes the
-    // notice with the precise reason without settling the scan a second time.
+    // notice as a failure with the precise reason, without settling the scan
+    // a second time.
     const refined = reduceDiskScan(ended, {
       kind: 'message',
       message: completedEvent('task-1', { success: false, error_code: 'walk_failed', error: 'join error' }, false),
@@ -310,6 +327,12 @@ describe('diskScanProgress state machine', () => {
     });
     expect(fromRecord.status).toBe('idle');
     expect(fromRecord.notice).toMatchObject({ reasonKey: 'storageScanErrorCodeListDocks', detail: 'dock list unreadable' });
+    // An outcome that reports the abort itself keeps the aborted notice.
+    const stillAborted = reduceDiskScan(ended, {
+      kind: 'message',
+      message: completedEvent('task-1', { success: false, error_code: 'aborted', error: 'service shutting down' }, false),
+    });
+    expect(stillAborted.notice).toEqual({ kind: 'error', key: 'storageScanAborted', count: null, reasonKey: null, detail: 'service shutting down' });
 
     // The failure of another item is not the scan's, and an idle page has no scan to end.
     const waiting = waitingFor();
@@ -536,7 +559,7 @@ describe('diskScanProgress display helpers and copy', () => {
       'storageScanErrorCodeListDocks',
       'storageScanErrorCodeWalk',
       'storageScanErrorCodePanicked',
-      'storageScanErrorCodeAborted',
+      'storageScanAborted',
     ] as const;
     for (const key of keys) {
       expect(translations.en[key], key).toBeTruthy();
@@ -547,5 +570,8 @@ describe('diskScanProgress display helpers and copy', () => {
     expect(translations.zh.storageScanCompletedWithErrors).toContain('{count}');
     expect(translations.en.storageScanFailed).toContain('{reason}');
     expect(translations.zh.storageScanFailed).toContain('{reason}');
+    // The aborted notice is a sentence of its own, with no placeholder.
+    expect(translations.en.storageScanAborted).toBe('Scan aborted');
+    expect(translations.zh.storageScanAborted).toBe('扫描已中止');
   });
 });

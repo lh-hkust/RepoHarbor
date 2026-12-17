@@ -6,6 +6,7 @@ import { Box, Card, CardContent, Tooltip as MuiTooltip, Typography } from '@mui/
 import InfoOutlinedIcon from '@mui/icons-material/InfoOutlined';
 import type { ReactNode } from 'react';
 import type {
+  DiskUsage,
   DiskUsageResponse,
   Settings,
   StorageOverview,
@@ -18,6 +19,7 @@ import {
   buildDiskLayout,
   dailyGrowthRate,
   forecastDiskFull,
+  isBelowThreshold,
   pct1,
   signedSize,
   windowGrowth,
@@ -73,10 +75,21 @@ export interface StorageKpiStripProps {
   actions?: Partial<Record<StorageKpiKey, ReactNode>>;
 }
 
-const GIB = 1024 ** 3;
-// Used-share limit that turns the free-space number warning-coloured when
-// no disk space threshold is configured.
+// Used share of a disk that counts as low when no disk space threshold is
+// configured.
 const DEFAULT_USED_LIMIT = 0.9;
+
+/**
+ * Whether a disk that holds a dock is low, by the test that paints the free
+ * sector of the disk's donut in the warning colour: its free space is below
+ * the configured threshold, or 90% of it is used without one.
+ */
+function isDiskLow(space: DiskUsage, thresholdGb: number | null | undefined): boolean {
+  if (thresholdGb !== null && thresholdGb !== undefined && thresholdGb > 0) {
+    return isBelowThreshold(space.available_bytes, thresholdGb);
+  }
+  return space.total_bytes > 0 && space.used_bytes / space.total_bytes > DEFAULT_USED_LIMIT;
+}
 
 /** Splits a formatted size ("195.3 GB", "+100.0 MB") into number and unit. */
 export function splitSizeText(text: string): { value: string; unit: string } {
@@ -108,12 +121,16 @@ export function buildStorageKpis({ t, stats, overview, diskUsage, settings, tren
   }
   const capacityOk = diskTotal > 0;
 
-  // 1. Data disk free: warning-coloured once the used share passes the
-  //    configured free-space threshold (or 90% without one).
+  // 1. Data disk free: warning-coloured as soon as one of the disks that
+  //    hold the docks is low (see `isDiskLow`), like its donut. The used
+  //    share of the disks summed would hide a nearly full disk next to an
+  //    empty one.
   const thresholdGb = settings?.disk_space_threshold_gb;
-  const usedLimit = thresholdGb !== null && thresholdGb !== undefined && thresholdGb > 0
-    ? 1 - (thresholdGb * GIB) / diskTotal
-    : DEFAULT_USED_LIMIT;
+  const disksChecked: DiskUsage[] = diskRows.length > 0
+    ? diskRows.map((row) => row.space)
+    : capacityOk
+      ? [{ total_bytes: diskTotal, used_bytes: diskUsed, available_bytes: diskFree }]
+      : [];
   const diskFreeItem: StorageKpiItem = {
     key: 'diskFree',
     label: t('storageKpiDiskFree'),
@@ -123,7 +140,7 @@ export function buildStorageKpis({ t, stats, overview, diskUsage, settings, tren
     secondary: capacityOk
       ? t('storageKpiUsedOfTotal').replace('{used}', formatSize(diskUsed)).replace('{total}', formatSize(diskTotal))
       : undefined,
-    warning: capacityOk && diskUsed / diskTotal > usedLimit,
+    warning: disksChecked.some((space) => isDiskLow(space, thresholdGb)),
   };
 
   // 2. RepoHarbor usage: the scanned size of every dock folder.

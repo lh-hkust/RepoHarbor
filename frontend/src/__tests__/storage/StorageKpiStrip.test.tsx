@@ -126,7 +126,7 @@ describe('buildStorageKpis', () => {
     expect(kpi(empty, 'daysUntilFull').value).toBe(translations.en.storageDataInsufficient);
   });
 
-  it('sums the data disks for the free-space card and warns past the configured threshold', () => {
+  it('sums the data disks for the free-space card and warns once one of them runs low', () => {
     const diskFree = kpi(buildStorageKpis(input()), 'diskFree');
     // 195.1 GB + 250 GB free; 774.9 GB used of 1220 GB.
     expect(diskFree.value).toBe('445.1');
@@ -134,12 +134,50 @@ describe('buildStorageKpis', () => {
     expect(diskFree.secondary).toBe(
       translations.en.storageKpiUsedOfTotal.replace('{used}', formatSize(774.9 * GB)).replace('{total}', formatSize(1220 * GB)),
     );
+    // Both disks keep more than the 10 GB threshold.
     expect(diskFree.warning).toBe(false);
 
-    // A 10 GB threshold on 1220 GB means the warning starts past 99.2% used;
-    // a 1200 GB threshold leaves the disks permanently below it.
-    expect(kpi(buildStorageKpis(input()), 'diskFree').warning).toBe(false);
+    // A 1200 GB threshold leaves neither disk above it.
     expect(kpi(buildStorageKpis(input({ settings: { disk_space_threshold_gb: 1200 } as unknown as Settings })), 'diskFree').warning).toBe(true);
+  });
+
+  it('warns for the data disk free card as soon as one dock disk is low, like its donut', () => {
+    // D: has 5 GB left of 720 GB; E: is nearly empty.
+    const oneNearlyFull: DiskUsageResponse = {
+      ...diskUsage,
+      docks: [
+        { ...diskUsage.docks[0], used_bytes: 715 * GB, available_bytes: 5 * GB },
+        { ...diskUsage.docks[1], used_bytes: 1 * GB, available_bytes: 499 * GB },
+      ],
+    };
+    const nearlyFull = input({ diskUsage: oneNearlyFull });
+    expect(kpi(buildStorageKpis(nearlyFull), 'diskFree').value).toBe('504.0');
+    // 716 GB used of 1220 GB is 58.7%: summed, the disks are far from any
+    // limit, yet D: is below the 10 GB threshold, so its free sector would be
+    // warning-coloured on the donut.
+    expect(kpi(buildStorageKpis(nearlyFull), 'diskFree').warning).toBe(true);
+    // Without a threshold (or with one of 0, which is none) the 90% used share of D: decides.
+    expect(kpi(buildStorageKpis({ ...nearlyFull, settings: null }), 'diskFree').warning).toBe(true);
+    expect(kpi(buildStorageKpis({ ...nearlyFull, settings: { disk_space_threshold_gb: 0 } as unknown as Settings }), 'diskFree').warning).toBe(true);
+
+    // Every disk with room keeps the number plain, threshold or not.
+    const roomy: DiskUsageResponse = {
+      ...diskUsage,
+      docks: [{ ...diskUsage.docks[0], used_bytes: 600 * GB, available_bytes: 120 * GB }, diskUsage.docks[1]],
+    };
+    expect(kpi(buildStorageKpis(input({ diskUsage: roomy })), 'diskFree').warning).toBe(false);
+    expect(kpi(buildStorageKpis(input({ diskUsage: roomy, settings: null })), 'diskFree').warning).toBe(false);
+
+    // Without a dock disk the overview's disk figures take the same test.
+    const overviewOnly = { ...overview, disk_total_bytes: 100 * GB, disk_used_bytes: 40 * GB, disk_available_bytes: 60 * GB };
+    const noDockDisks = input({ diskUsage: { ...diskUsage, docks: [] }, overview: overviewOnly });
+    expect(kpi(buildStorageKpis(noDockDisks), 'diskFree').warning).toBe(false);
+    expect(kpi(buildStorageKpis({ ...noDockDisks, settings: { disk_space_threshold_gb: 70 } as unknown as Settings }), 'diskFree').warning).toBe(true);
+    expect(kpi(buildStorageKpis({
+      ...noDockDisks,
+      settings: null,
+      overview: { ...overviewOnly, disk_used_bytes: 95 * GB, disk_available_bytes: 5 * GB },
+    }), 'diskFree').warning).toBe(true);
   });
 
   it('falls back to a 90% used-share limit when no threshold is configured', () => {

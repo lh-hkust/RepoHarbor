@@ -196,4 +196,36 @@ describe('StorageDiskDonut', () => {
     expect(within(dDonut).getByText('—')).toBeTruthy();
     expect(within(dDonut).queryByText(/%/)).toBeNull();
   });
+
+  it('names the program data when it lies on a disk that holds neither a dock nor the cache', () => {
+    // The dock on D:, the cache on C: and the program data on E:.
+    const elsewhere = renderDonut({ overview: { ...overview, data_dir_path: 'E:\\ProgramData\\RepoHarbor' } });
+    const card = screen.getByTestId('storage-disk-donut-card');
+    expect(
+      within(card).getByText(translations.en.storageProgramDataElsewhere.replace('{size}', formatSize(128 * 1024 ** 2))),
+    ).toBeTruthy();
+    // The interface has no capacity for that disk: no donut is drawn for it.
+    expect(screen.getAllByTestId('storage-disk-donut')).toHaveLength(2);
+    expect(screen.queryByText('E:')).toBeNull();
+    elsewhere.unmount();
+
+    // On the cache disk the program data is part of the smaller donut: no line names it.
+    const onCacheDisk = renderDonut();
+    expect(screen.queryByText(/Program data is on another disk/)).toBeNull();
+    onCacheDisk.unmount();
+
+    // On a dock disk it is part of that donut, and the secondary donut covers the cache only.
+    const onDockDisk = renderDonut({ overview: { ...overview, data_dir_path: 'D:\\Test\\data' } });
+    expect(screen.queryByText(/Program data is on another disk/)).toBeNull();
+    expect(screen.getByText(translations.en.storageSecondaryDiskCacheOnly)).toBeTruthy();
+    onDockDisk.unmount();
+
+    // The line belongs to the ready card: an error or a pending request shows none.
+    const elsewhereData = { ...overview, data_dir_path: 'E:\\ProgramData\\RepoHarbor' };
+    const failed = renderDonut({ status: 'error', overview: elsewhereData });
+    expect(screen.queryByTestId('storage-program-data-elsewhere')).toBeNull();
+    failed.unmount();
+    renderDonut({ status: 'loading', overview: elsewhereData });
+    expect(screen.queryByTestId('storage-program-data-elsewhere')).toBeNull();
+  });
 });

@@ -7,6 +7,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Storage statistics: the "Disk usage" card of the Overview tab shows a line under its legend — "Program data is on another disk: {size}" — when the program data (the data directory) lies on a disk that holds neither a dock nor the sync cache; the disk-usage interface reports no capacity for such a disk, so no donut exists for it, and the card used to say nothing about where the program data shown on its KPI card lives
+
+### Changed
+
+- Storage statistics: the "Data disk free" KPI card turns warning-coloured as soon as one disk that holds a dock has less free space than the disk space threshold from Settings (or 90% of it is used when no threshold is set) — the test its donut already applied; the card used to judge the used share of every dock disk summed, so a nearly full disk passed unnoticed next to an empty one
+
+### Fixed
+
+- Storage statistics cache: the usage of the data disk is no longer cached as 0 bytes when it cannot be measured — the read behind `get_disk_usage` had no guard, so a blocking task that panicked or was cancelled, or a capacity query that failed (a disk that is not mounted reports zeros), stored a total, used and available space of 0 in the statistics cache, which the storage page read as a disk without space; the failure is now logged as an error with structured fields and that round of the cache update is skipped, so the previous row keeps its figures — the guard the program-data and cache sizes already had
+- Notifications: the "View Details" action of the notification that reports an aborted disk scan (the `sync_failed` event of the pseudo item `snapshot`) opens the storage statistics page instead of the task list, where no task row exists for that item; the failure notifications of sync items keep the task list as their destination
+- Storage statistics: a disk scan that the service aborts is reported as "Scan aborted", with the service's text as the second line, instead of "Disk scan failed" with a reason — an abort is not a failure of what the scan found; "Snapshot trigger failed" stays reserved for a scan request that the service rejected
+
 ## [1.5.0] - 2026-12-17
 
 ### Added

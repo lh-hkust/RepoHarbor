@@ -1305,7 +1305,7 @@ describe('StorageStatsView scan feedback (disk scan hook over the event stream)'
     });
     notice = screen.getByTestId('storage-scan-notice');
     expect(notice.classList.contains('MuiAlert-standardError')).toBe(true);
-    expect(within(notice).getByText(`Disk scan failed: ${SCAN_COPY.storageScanErrorCodeAborted}`)).toBeTruthy();
+    expect(within(notice).getByText(SCAN_COPY.storageScanAborted)).toBeTruthy();
     expect(within(notice).getByText('storage snapshot aborted: dock size unknown')).toBeTruthy();
     expect(screen.queryByTestId('storage-scan-progress')).toBeNull();
     expect(scanButton().disabled).toBe(false);

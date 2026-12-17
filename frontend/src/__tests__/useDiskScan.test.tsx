@@ -258,14 +258,15 @@ describe('useDiskScan', () => {
     expect(onFinished).not.toHaveBeenCalled();
 
     // The abort of the scan is received over the stream: released, reported as
-    // a failure, and refreshed once, like any other ended scan.
+    // aborted (not as a failed trigger nor a failed scan), and refreshed once,
+    // like any other ended scan.
     act(() => send('sync_failed', {
       dock_id: '', item_id: 'snapshot', item_name: 'snapshot', error: 'storage snapshot aborted: dock size unknown',
     }));
     expect(result.current.status).toBe('idle');
     expect(result.current.busy).toBe(false);
     expect(result.current.notice).toMatchObject({
-      kind: 'error', key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeAborted', detail: 'storage snapshot aborted: dock size unknown',
+      kind: 'error', key: 'storageScanAborted', reasonKey: null, detail: 'storage snapshot aborted: dock size unknown',
     });
     expect(onFinished).toHaveBeenCalledTimes(1);
 
@@ -273,6 +274,21 @@ describe('useDiskScan', () => {
     act(() => send('operation_completed', outcome(false, { success: false, error_code: 'walk_failed', error: 'join error' })));
     expect(result.current.notice).toMatchObject({ key: 'storageScanFailed', reasonKey: 'storageScanErrorCodeWalk', detail: 'join error' });
     expect(onFinished).toHaveBeenCalledTimes(1);
+  });
+
+  it('ends a scan the service aborted with the scan aborted notice', async () => {
+    const { result } = renderHook(() => useDiskScan());
+    await flushed();
+    await act(async () => {
+      await result.current.startScan();
+    });
+
+    act(() => send('operation_completed', outcome(false, { success: false, error_code: 'aborted', error: 'service shutting down' })));
+    expect(result.current.status).toBe('idle');
+    // Neither a failed trigger nor a failed scan: the scan was stopped.
+    expect(result.current.notice).toEqual({
+      kind: 'error', key: 'storageScanAborted', count: null, reasonKey: null, detail: 'service shutting down',
+    });
   });
 
   it('joins a running scan on mount without a click', async () => {

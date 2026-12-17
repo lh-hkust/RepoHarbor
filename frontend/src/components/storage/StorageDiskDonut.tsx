@@ -2,8 +2,10 @@
 // holds a dock, plus a smaller one for the disk holding the sync cache (and
 // program data) when that is a different disk. Every sector is one of
 // RepoHarbor usage / other data / free space; the centre shows the used
-// share. Purely presentational: the payloads arrive through props and the
-// disk attribution comes from the shared `buildDiskLayout` derivation.
+// share. Program data on a disk that holds neither gets no donut (the
+// interface has no capacity for it) but a line under the legend. Purely
+// presentational: the payloads arrive through props and the disk
+// attribution comes from the shared `buildDiskLayout` derivation.
 import { Box, Button, Skeleton, Typography, useTheme } from '@mui/material';
 import { Cell, Pie, PieChart, Tooltip as RechartsTooltip } from 'recharts';
 import type { ReactNode } from 'react';
@@ -277,6 +279,9 @@ export function StorageDiskDonut({ t, diskUsage, stats, overview, settings, stat
   const freeColor = specs?.some((spec) => spec.freeColor === theme.palette.warning.main)
     ? theme.palette.warning.main
     : theme.palette.divider;
+  // The interface reports no capacity for a disk that holds only the program
+  // data, so none is drawn for it: a line at the bottom of the card names it.
+  const programDataElsewhere = status === 'ready' ? (layout?.programDataElsewhere ?? null) : null;
 
   return (
     <StorageChartCard heading={t('storageDiskUsageTitle')} data-testid="storage-disk-donut-card">
@@ -286,6 +291,17 @@ export function StorageDiskDonut({ t, diskUsage, stats, overview, settings, stat
         <LegendLine color={theme.palette.text.disabled} label={t('storageDiskOtherData')} />
         <LegendLine color={freeColor} label={t('storageDiskFreeShort')} />
       </Box>
+      {programDataElsewhere !== null && (
+        <Typography
+          variant="caption"
+          component="div"
+          color="text.secondary"
+          data-testid="storage-program-data-elsewhere"
+          sx={{ textAlign: 'center' }}
+        >
+          {t('storageProgramDataElsewhere').replace('{size}', formatSize(overview?.program_data_size ?? 0))}
+        </Typography>
+      )}
     </StorageChartCard>
   );
 }

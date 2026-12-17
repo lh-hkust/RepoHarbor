@@ -180,13 +180,29 @@ async function resolveTerminalTaskId(eventData: Record<string, unknown>): Promis
   }
 }
 
+/** Route of the storage statistics page, where a disk scan is started and its result is shown. */
+const STORAGE_STATS_ROUTE = '/storage-stats';
+
+/** `item_id` of the pseudo item the service announces an aborted disk scan under. */
+const SNAPSHOT_ITEM_ID = 'snapshot';
+
+/**
+ * True for the `sync_failed` event of the pseudo item `snapshot`: an aborted
+ * disk scan, which is not a sync item and has no task row. Its notification
+ * opens the storage page instead of the task list, and no task is looked up
+ * for it.
+ */
+function isAbortedDiskScan(type: NotificationType, eventData: Record<string, unknown>): boolean {
+  return type === 'sync_failed' && eventData.item_id === SNAPSHOT_ITEM_ID;
+}
+
 const actionMap: Partial<Record<NotificationType, { labelKey: TranslationKey; route: string }>> = {
   sync_failed: { labelKey: 'notifActionViewDetails', route: '/tasks' },
   sync_partial: { labelKey: 'notifActionViewDetails', route: '/tasks' },
   auth_failed: { labelKey: 'notifActionCheckCredentials', route: '/settings' },
   // ER-13: the storage statistics page lives at /storage-stats.
-  disk_warning: { labelKey: 'notifActionViewStorage', route: '/storage-stats' },
-  quota_exceeded: { labelKey: 'notifActionViewStorage', route: '/storage-stats' },
+  disk_warning: { labelKey: 'notifActionViewStorage', route: STORAGE_STATS_ROUTE },
+  quota_exceeded: { labelKey: 'notifActionViewStorage', route: STORAGE_STATS_ROUTE },
 };
 
 /** Types whose action route should be task-scoped when a task_id is present. */
@@ -612,6 +628,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
         if (eventId === null || !isNotificationEnabled(nType, notificationSettingsRef.current)) return;
 
         const action = actionMap[nType];
+        const abortedDiskScan = isAbortedDiskScan(nType, eventData);
         const t = getTranslator(detectLang());
         // FB-28: user-cancelled syncs arrive as sync_failed whose error
         // text is the bare status word; render those as informational
@@ -628,7 +645,7 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
           typeof eventData.message === 'string' ? eventData.message :
           nType;
         const actionLabel = action ? t(action.labelKey) : undefined;
-        const taskScoped = Boolean(action) && TASK_SCOPED_ACTION_TYPES.has(nType);
+        const taskScoped = Boolean(action) && TASK_SCOPED_ACTION_TYPES.has(nType) && !abortedDiskScan;
         const pushNotification = (taskId?: string) => setNotifications(prev =>
           [{
             id: eventId,
@@ -644,8 +661,12 @@ export function NotificationProvider({ children }: { children: ReactNode }) {
             actionLabel,
             // FB-25: terminal-sync actions carry the task_id so /tasks can
             // pre-select and highlight the row the notification refers to.
+            // An aborted disk scan has no such row: its action opens the
+            // storage page, where the scan can be started again.
             actionRoute: action
-              ? buildActionRoute(action.route, taskScoped ? taskId : undefined)
+              ? abortedDiskScan
+                ? STORAGE_STATS_ROUTE
+                : buildActionRoute(action.route, taskScoped ? taskId : undefined)
               : undefined,
           }, ...prev]
         );

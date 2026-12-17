@@ -209,6 +209,7 @@ function readOutcome(success: boolean, summary: unknown): DiskScanOutcomeView {
 /**
  * Message key naming why a scan failed. The completion a background panic
  * emits carries no error code, so a missing one reads as the internal error.
+ * An aborted scan is not a failure with a reason: it gets its own notice.
  */
 export function diskScanFailureReasonKey(errorCode: string | null): TranslationKey {
   switch (errorCode) {
@@ -216,14 +217,30 @@ export function diskScanFailureReasonKey(errorCode: string | null): TranslationK
       return 'storageScanErrorCodeListDocks';
     case 'walk_failed':
       return 'storageScanErrorCodeWalk';
-    case 'aborted':
-      return 'storageScanErrorCodeAborted';
     default:
       return 'storageScanErrorCodePanicked';
   }
 }
 
+/**
+ * The notice of a scan the service aborted before it had a result. It is an
+ * error (the scan can be started again), with the service's own text as the
+ * second line.
+ */
+function abortedNotice(outcome: DiskScanOutcomeView): DiskScanNotice {
+  return {
+    kind: 'error',
+    key: 'storageScanAborted',
+    count: null,
+    reasonKey: null,
+    detail: outcome.error,
+  };
+}
+
 function failureNotice(outcome: DiskScanOutcomeView): DiskScanNotice {
+  // The scan was stopped before it could finish; that is not a failure of
+  // what it scanned, so it is not reported as one.
+  if (outcome.errorCode === 'aborted') return abortedNotice(outcome);
   return {
     kind: 'error',
     key: 'storageScanFailed',
@@ -372,16 +389,16 @@ function applyMessage(state: DiskScanState, message: DiskScanMessage | null): Di
   if (message.kind === 'legacy_completed') {
     return isDiskScanRunning(state.status) ? settle(state, state.taskId, null, true) : state;
   }
-  // A scan aborted without an outcome event: it reads as a failed completion,
-  // so the page is released and told. The legacy event names no error code, so
-  // the reason reads as an interruption; the settlement is marked as legacy
+  // A scan aborted without an outcome event: the page is released and told
+  // that the scan was aborted, with the service's text as the second line.
+  // The legacy event names no error code; the settlement is marked as legacy
   // all the same, letting the outcome event or the status record of the same
   // task name the precise reason without settling the scan a second time.
   return isDiskScanRunning(state.status)
     ? settle(
         state,
         state.taskId,
-        failureNotice({ success: false, errors: 0, lastError: null, errorCode: 'aborted', error: message.error }),
+        abortedNotice({ success: false, errors: 0, lastError: null, errorCode: 'aborted', error: message.error }),
         true,
       )
     : state;
