@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-17
+
 ### Added
 
 - Storage statistics: "Scan Disk" reports its progress file by file, and a scan survives a reload of the page — while a scan runs, the block under the page header names the dock being walked, the files and bytes scanned so far and the current path, next to a percent and an estimated time remaining whenever the previous snapshot gives a total to measure against (a first scan has none, so its counts sit over an indeterminate bar, and the waiting phase before the walk says that running sync tasks are being waited for); every ended scan — clean, finished with unreadable locations, or failed — refreshes the page data, a scan finished with unreadable locations raises a dismissable warning naming their count, and a failed scan raises a dismissable error naming the reason with a Retry entry, a scan the service aborts included, which no longer leaves the button disabled until the page is reloaded; opening or reloading the page while a scan runs (the midnight collection included) joins it through the read-only scan status endpoint and shows the same block without a click, and the block is read back the same way after the event stream reconnects
@@ -842,7 +844,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...v1.2.0

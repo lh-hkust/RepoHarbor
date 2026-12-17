@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-17
+
 ### 新增
 
 - 存储统计：「扫描磁盘」按文件汇报进度，扫描进行中重新打开页面也能接上——扫描运行时，页头下方的进度块显示正在扫描的渡口、已扫描的文件数与字节数以及当前路径；上一次快照能提供总量时，另显示百分比与预计剩余时间（首次扫描没有总量可估，计数显示在不确定进度条上方；遍历开始前的等待阶段说明正在等待进行中的同步任务结束）。无论扫描干净完成、带无法读取的位置完成还是失败，页面都会重新取数：带无法读取位置的完成弹出可关闭的黄色警示并写明数量；失败的扫描弹出可关闭的红色警示、写明原因并带「重试」入口；服务中止的扫描同样按失败报告，按钮不再停用到页面刷新为止。扫描进行中打开或刷新页面（含 UTC 零点的定时采集）时，页面通过只读的扫描状态接口直接并入正在进行的扫描并显示同一进度块，无需点击；事件流断线重连后，进度块也以同样方式恢复
@@ -762,7 +764,8 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.1.0...v1.2.0
