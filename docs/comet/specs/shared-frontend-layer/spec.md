@@ -286,10 +286,8 @@ DashboardView 和 StorageStatsView 卡片统一：
 - 统一使用 MUI 图标（非自定义 SVG 或 emoji）
 - DockCard 添加 hover 效果（与全局 MuiCard hover 一致：translateY(-1px) + boxShadow），确保 DockCard 的 `sx` 不覆盖全局 hover
 - DockCard 顶部色条从 4px 增至 6px
-- Source/Release 卡片有视觉区分：使用图表色板颜色而非 theme secondary（secondary = #dc004e 红色，读作错误/危险）
-  - Source 卡片左边框：`borderLeft: 3px solid` + 图表色板 colors[0]（#5e6ad2 系）
-  - Release 卡片左边框：`borderLeft: 3px solid` + 图表色板 colors[1]（#9a6ad2 系）
-  - 与图表中 Source/Release 的颜色对应，保持一致性
+- Source/Release 有视觉区分：使用类别色而非 theme secondary（secondary = #dc004e 红色，读作错误/危险），颜色按类别键取自 `useChartTheme()` 的 `series` 映射
+  - 历史记录：曾在 Source / Release 卡片上加 `borderLeft: 3px solid` 左边框，颜色取图表色板 colors[0] / colors[1]（02f3c16f 引入，3a0ca94e 随存储页重建移除）；当前代码已无此左边框，也不再按下标取色
 
 `theme/index.ts` MuiCard hover 已有 `translateY(-1px)`，确保 DockCard 不覆盖此样式。
 
@@ -545,9 +543,7 @@ When user views DashboardView and StorageStatsView cards:
 - All cards use MUI icons (no custom SVG or emoji)
 - DockCard has hover effect (translateY(-1px) + boxShadow) matching global MuiCard hover, not overridden by sx
 - DockCard top color bar is 6px (not 4px)
-- Source cards have chart palette colors[0]-colored left border (3px)
-- Release cards have chart palette colors[1]-colored left border (3px)
-- Source/Release border colors match their chart legend colors
+- Source and Release are told apart by their category colors, taken by key from `useChartTheme().series` and identical to their legend colors in the charts; the cards have no colored left border (the left border of the first implementation was removed with the storage page rebuild, see §A9)
 
 ## Scenario: Program data progress bar threshold coloring with pulse
 

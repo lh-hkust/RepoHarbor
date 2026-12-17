@@ -723,7 +723,7 @@ describe('StorageStatsView overview (v2: KPI cards + charts)', () => {
     { key: 'cache', label: 'storageCacheShort' },
     { key: 'programData', label: 'storageProgramData' },
     { key: 'otherFiles', label: 'storageOtherFilesShort' },
-    { key: 'total', label: 'storageDockPathSize' },
+    { key: 'total', label: 'storageDiskRepoHarborUsage' },
     { key: 'anomaly', label: 'storageTrendAnomalyPoint' },
   ];
 

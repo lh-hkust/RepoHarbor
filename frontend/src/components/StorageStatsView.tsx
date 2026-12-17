@@ -69,7 +69,9 @@ const LEGEND_COLOR_KEY: ReadonlyArray<{ key: ChartSeriesKey; label: TranslationK
   { key: 'cache', label: 'storageCacheShort' },
   { key: 'programData', label: 'storageProgramData' },
   { key: 'otherFiles', label: 'storageOtherFilesShort' },
-  { key: 'total', label: 'storageDockPathSize' },
+  // The whole is the primary colour, the colour of the "RepoHarbor usage" KPI
+  // card; the label names that role, not the disk usage card of the page.
+  { key: 'total', label: 'storageDiskRepoHarborUsage' },
   { key: 'anomaly', label: 'storageTrendAnomalyPoint' },
 ];
 

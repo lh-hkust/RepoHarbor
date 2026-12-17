@@ -14,6 +14,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Storage statistics: the "Data disk free" KPI card turns warning-coloured as soon as one disk that holds a dock has less free space than the disk space threshold from Settings (or 90% of it is used when no threshold is set) — the test its donut already applied; the card used to judge the used share of every dock disk summed, so a nearly full disk passed unnoticed next to an empty one
+- Storage statistics: in the colour key of the "Legend & definitions" popover, the dot that stands for the RepoHarbor total is labelled "RepoHarbor usage" — the label of its KPI card and the quantity the primary colour marks across the page — instead of "Disk Usage", the name of the total trend curve that reads like the title of the disk usage card
+- Tests: the growth option of the storage ranking endpoint (`GET /api/stats/storage-top-repos` with `with_growth=true`) gains two server cases — a snapshot row dated exactly three days before a window's nominal start is adopted as its baseline (the lower edge of the baseline slack, of which only the row one day earlier was covered), and `limit=1` together with `with_growth=true` answers one row that still carries its growth (the limit cases covered only the upper cap)
+- Documentation: the shared-frontend-layer design record (`docs/comet/specs/shared-frontend-layer/spec.md`) marks the coloured left border of the Source and Release cards as a historical note — it was implemented in `02f3c16f` and removed with the rebuild of the storage page (`3a0ca94e`) — and its "Card visual consistency" scenario now states that the two are told apart by their category colours taken by key from the `useChartTheme` mapping; the spec no longer describes a design the code dropped or a colour taken by palette index
 
 ### Fixed
 

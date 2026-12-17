@@ -2505,6 +2505,43 @@ async fn test_storage_top_repos_growth_is_null_without_a_row_in_the_slack() {
     assert!(old["30d"].is_null());
 }
 
+/// GR-18, the other side of the edge: the slack ends three days before the
+/// nominal start `S`, so a row dated exactly `S - 3` is still adopted as the
+/// baseline.
+#[tokio::test]
+async fn test_storage_top_repos_growth_adopts_a_row_at_the_slack_edge() {
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    let long_window_repo = add_ranked_repo(&state, &dock_id, "repo2", 2000).await;
+    // `S - 3` lies nine days before D for the 7-day window and 32 days before
+    // D for the 30-day window.
+    write_repo_snapshot_day(&state, -9, &[(&repo_id, &dock_id, 1000)]).await;
+    write_repo_snapshot_day(&state, -32, &[(&long_window_repo, &dock_id, 800)]).await;
+    write_repo_snapshot_day(
+        &state,
+        0,
+        &[
+            (&repo_id, &dock_id, 1500),
+            (&long_window_repo, &dock_id, 1000),
+        ],
+    )
+    .await;
+
+    let rows = fetch_top_repo_rows(state, "?limit=1000&with_growth=true").await;
+
+    let short = &row_of(&rows, "repo1")["growth"];
+    let expected = Some((500, Some(50.0), snapshot_day(-9), snapshot_day(0), 10));
+    assert_eq!(window_fields(&short["7d"]), expected);
+    // No row lies closer to the 30-day start, so the same row is its baseline.
+    assert_eq!(window_fields(&short["30d"]), expected);
+    let long = &row_of(&rows, "repo2")["growth"];
+    assert!(long["7d"].is_null());
+    assert_eq!(
+        window_fields(&long["30d"]),
+        Some((200, Some(25.0), snapshot_day(-32), snapshot_day(0), 33))
+    );
+}
+
 /// GR-19: `with_growth` accepts only `true` or `false`; any other value is
 /// rejected with the endpoint's JSON error body in the `validation` category.
 #[tokio::test]
@@ -2537,6 +2574,39 @@ async fn test_storage_top_repos_growth_keeps_the_limit_cap() {
     assert_eq!(rows.len(), 1000);
     assert!(rows.iter().all(|row| row["growth"]["7d"].is_null()));
     assert!(rows.iter().all(|row| row["growth"]["30d"].is_null()));
+}
+
+/// GR-20, the lower edge: `limit=1` together with `with_growth=true` answers
+/// exactly one row, and that row still carries its own growth.
+#[tokio::test]
+async fn test_storage_top_repos_growth_with_limit_one_returns_one_row() {
+    let state = common::setup_test_state().await;
+    let (dock_id, repo_id, _guard) = setup_storage_test_data(&state).await;
+    let larger = add_ranked_repo(&state, &dock_id, "repo2", 9000).await;
+    write_repo_snapshot_day(
+        &state,
+        -1,
+        &[(&repo_id, &dock_id, 1000), (&larger, &dock_id, 1000)],
+    )
+    .await;
+    write_repo_snapshot_day(
+        &state,
+        0,
+        &[(&repo_id, &dock_id, 1500), (&larger, &dock_id, 1200)],
+    )
+    .await;
+
+    let rows = fetch_top_repo_rows(state, "?limit=1&with_growth=true").await;
+
+    assert_eq!(rows.len(), 1);
+    assert_eq!(
+        rows[0]["repo_name"], "repo2",
+        "the largest row wins the limit"
+    );
+    assert_eq!(
+        window_fields(&rows[0]["growth"]["7d"]),
+        Some((200, Some(20.0), snapshot_day(-1), snapshot_day(0), 2))
+    );
 }
 
 /// GR-21: when the latest snapshot date cannot be read, the ranking still
