@@ -26,6 +26,53 @@
 - `.env`, `.env.*` — secrets (except `.env.example`)
 - Test execution reports — see "Test Artifacts Policy" below
 
+## Worktree & Branch Management
+
+### Rules
+
+| Rule | Detail |
+|------|--------|
+| **Directory** | All worktrees go under `.worktrees/` (already in .gitignore) |
+| **Naming** | Worktree directory name = branch name without `<type>/` prefix, kebab-case |
+| **No suffixes** | No date/time/sequence/random suffixes — `.worktrees/sync-engine` ✅ \| `.worktrees/2024-12-10-sync` ❌ \| `.worktrees/tmp-debug` ❌ |
+| **Creation** | `git worktree add .worktrees/<name> -b <type>/<name> origin/main` |
+| **Parallel isolation** | Multi-session parallel work MUST use worktree isolation — never share the same working directory |
+
+**Naming examples:**
+- `feature/sync-engine` → `.worktrees/sync-engine`
+- `fix/windows-path` → `.worktrees/windows-path`
+
+### Worktree Lifecycle
+
+| Phase | Action | Checkpoint |
+|-------|--------|------------|
+| Create | `git worktree add .worktrees/<name> -b <type>/<name> origin/main` | Directory under `.worktrees/`; name matches branch (kebab-case) |
+| Develop | Commit in worktree; don't switch branches across worktrees | `git fetch origin` before starting to align base |
+| Merge | PR squash-merge to `main` | Squash commit message follows conventional commit format |
+| Cleanup | Remove worktree, delete branch, clean build cache | Worktree removed; branches deleted; `target/` cleaned |
+
+### Cleanup Checklist (DoD)
+
+- [ ] PR squash-merged to `main`
+- [ ] `git worktree remove .worktrees/<name>`
+- [ ] Remote branch deleted: `git push origin --delete <type>/<name>`
+- [ ] Local branch deleted: `git branch -d <type>/<name>`
+- [ ] Build cache cleaned (Rust `target/` can be several GB for debug builds)
+
+### Rust `target/` Note
+
+Each worktree has its own `target/` directory (Rust build cache), which can consume **several GB** for debug builds. Always clean up worktrees after merge — don't leave them accumulating. `target/` is already in `.gitignore` and should never be committed.
+
+### Prohibitions
+
+| Prohibited | Should do instead |
+|------------|-------------------|
+| Sharing one working directory across parallel sessions | Use separate worktrees per session |
+| Naming worktrees with date/time/sequence/random suffixes | Use branch name (kebab-case): `feature/sync-engine` → `.worktrees/sync-engine` |
+| Creating worktrees outside `.worktrees/` | Always place under `.worktrees/` |
+| Leaving worktrees after merge | `git worktree remove` + delete branch + clean `target/` immediately after merge |
+| `git add .` | `git add <specific files>` |
+
 ### Logging Standard
 **Quick reference** (see docs/contributing/logging-standard.md for full spec):
 - **Structured fields always**: `tracing::warn!(error = %e, task_id = %task_id, "message")` — never `"msg: {}", e`
@@ -73,6 +120,7 @@ RepoHarbor uses **bilingual documentation** (English + Chinese):
 4. Verify commit message format and English-only rule — conventional format + no CJK + no trailing period (enforced by commit-msg hook)
 5. Stage specific files only: `git add <file1> <file2>` — never `git add .`
 6. Check `git diff --staged` for secrets, debug statements, commented-out code, `console.log` / `dbg!` / `println!` / `eprintln!`
+7. Verify no stray worktrees: `git worktree list` should show only intentional worktrees
 
 See: docs/contributing/contributing.md#pre-commit-checklist for the canonical version.
 

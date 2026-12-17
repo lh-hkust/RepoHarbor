@@ -34,7 +34,7 @@ Branch dropdown with Autocomplete freeSolo in AddSyncItemModal (fetches branches
 
 | Priority | ID | Item | Status | Notes |
 |----------|----|------|--------|-------|
-| **P1** | FF-1 | Feature flag system — Settings fields + backend conditional startup | Planned | Runtime toggle for Level 2 features; see [product decisions summary](../analysis/product-decisions-summary.md) |
+| **P1** | FF-1 | Feature flag system — Settings fields + backend conditional startup | Planned | Runtime toggle for Level 2 features; see [product decisions summary](../explanation/product-decisions.md) |
 | **P1** | FF-2 | PlatformRegistry consistency fix | Planned | Replace `create_platform()` calls with registry; prerequisite for platform-level toggles |
 | **P1** | FF-3 | Frontend lazy loading + route gating | Planned | `React.lazy()` for heavy views; `FeatureRoute` wrapper for disabled features |
 | **P2** | C2b | Release asset naming pattern matching — LLM fallback | Blocked by Phase 4 | Depends on Phase 4 (LLM Intelligence) completion |

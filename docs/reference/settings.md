@@ -30,7 +30,7 @@
 
 ### Planned: Feature Flags
 
-The following feature flag fields are planned for the runtime feature toggle system (see [product decisions summary](../analysis/product-decisions-summary.md)):
+The following feature flag fields are planned for the runtime feature toggle system (see [product decisions summary](../explanation/product-decisions.md)):
 
 | Setting | Default | Description |
 |---------|---------|-------------|

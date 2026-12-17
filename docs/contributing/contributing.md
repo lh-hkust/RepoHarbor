@@ -166,15 +166,79 @@ RepoHarbor uses **trunk-based development** (simplified GitHub Flow):
 ### Branch Lifecycle
 
 ```
-1. Create:   git checkout -b feat/release-sync-engine
-2. Develop:  commit incrementally with conventional commit messages
-3. Verify:   run pre-commit checks (see Section 4)
-4. Push:     git push -u origin feat/release-sync-engine
-5. PR:       create PR with conventional commit title
-6. Review:   address feedback with new commits (don't amend)
-7. Merge:    squash-merge to main (PR title becomes the squash commit message)
-8. Cleanup:  delete the feature branch (local and remote)
+1. Create worktree:  git worktree add .worktrees/<name> -b feat/<description> origin/main
+2. Develop:          commit incrementally with conventional commit messages
+3. Verify:           run pre-commit checks (see Section 4)
+4. Push:             git push -u origin feat/<description>
+5. PR:               create PR with conventional commit title
+6. Review:           address feedback with new commits (don't amend)
+7. Merge:            squash-merge to main (PR title becomes the squash commit message)
+8. Cleanup:          git worktree remove .worktrees/<name> + delete branches + clean target/
 ```
+
+### Worktree Management
+
+#### Worktree Rules
+
+| Rule | Detail |
+|------|--------|
+| Directory | `.worktrees/` — never create worktrees in other paths |
+| Naming | Same as branch name without `<type>/` prefix, kebab-case |
+| No suffixes | No date, time, sequence, or random suffixes |
+| Creation | `git worktree add .worktrees/<name> -b <type>/<name> origin/main` |
+| Parallel isolation | Multi-session parallel work MUST use worktree isolation |
+
+#### Worktree Naming Examples
+
+| Branch | Worktree path | Correct? |
+|--------|---------------|----------|
+| `feature/sync-engine` | `.worktrees/sync-engine` | ✅ |
+| `fix/windows-path` | `.worktrees/windows-path` | ✅ |
+| `feature/sync-engine` | `.worktrees/2024-12-10-sync` | ❌ date suffix |
+| `fix/windows-path` | `.worktrees/tmp-debug` | ❌ random name |
+| `feature/sync-engine` | `.worktrees/sync-engine-v2` | ❌ version suffix |
+
+#### Worktree Lifecycle
+
+| Phase | Action | Checkpoint |
+|-------|--------|------------|
+| **Create** | `git worktree add .worktrees/<name> -b <type>/<name> origin/main` | Directory under `.worktrees/`; name matches branch (kebab-case) |
+| **Develop** | Commit in worktree; `git fetch origin` before starting | Don't switch branches across worktrees |
+| **Merge** | PR squash-merge to `main` | Squash commit follows conventional commit format |
+| **Cleanup** | Remove worktree + delete branches + clean build cache | See DoD checklist below |
+
+#### Worktree Cleanup DoD (Definition of Done)
+
+After squash merge, verify ALL items before closing the worktree:
+
+- [ ] PR squash-merged to `main`
+- [ ] `git worktree remove .worktrees/<name>`
+- [ ] Remote branch deleted: `git push origin --delete <type>/<name>`
+- [ ] Local branch deleted: `git branch -d <type>/<name>`
+- [ ] Rust build cache cleaned: `target/` directory removed (can be several GB for debug builds)
+
+```bash
+# ── Create ──
+git worktree add .worktrees/sync-engine -b feature/sync-engine origin/main
+cd .worktrees/sync-engine
+
+# ── Develop ──
+git fetch origin
+# ... develop, commit ...
+git push -u origin feature/sync-engine
+
+# ── After squash merge, cleanup ──
+cd /path/to/main-repo
+git worktree remove .worktrees/sync-engine
+git push origin --delete feature/sync-engine
+git branch -d feature/sync-engine
+# target/ is removed automatically by git worktree remove,
+# but verify no large directories remain
+```
+
+#### Rust Build Cache Note
+
+Each worktree has its own `target/` directory. For debug builds, this can consume **several GB** per worktree. Accumulating abandoned worktrees will quickly exhaust disk space. Always clean up immediately after merge.
 
 ### Merge Strategy
 
@@ -366,7 +430,7 @@ When adding a Level 2 feature:
 - Provide presets (Minimal / Standard / Full / Silent) to reduce cognitive burden
 - Each toggle must have a one-line impact description and expandable details
 
-See the [product decisions summary](../analysis/product-decisions-summary.md) for the complete feature toggle design.
+See the [product decisions summary](../explanation/product-decisions.md) for the complete feature toggle design.
 
 ---
 

@@ -53,7 +53,7 @@ RepoHarbor 将所有功能分为四个层级。新功能必须使用[功能准�
 
 港湾提供：停泊位（Dock）、货物装卸（Sync）、货物检查（Preview）、潮汐调度（Scheduler）、港湾日志（SyncTask）。港湾不提供：市政府（用户管理）、商业区（分析仪表盘——可选）、灯塔（浏览器扩展——独立产品）。
 
-功能可选化的详细决策详见[产品决策摘要](../analysis/product-decisions-summary.md)。
+功能可选化的详细决策详见[产品决策摘要](./product-decisions.md)。
 
 ## 端口号：8427
 

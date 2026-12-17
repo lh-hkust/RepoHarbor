@@ -72,7 +72,7 @@ RepoHarbor 在后端全面使用**基于 Trait 的依赖注入**。所有主要�
 
 ### 规划中：特性标志架构
 
-运行时特性标志系统已规划（详见 [产品决策摘要](../analysis/product-decisions-summary.md#74-architecture-adjustment-plan)）。方案结合：
+运行时特性标志系统已规划（详见 [产品决策摘要](./product-decisions.md#74-architecture-adjustment-plan)）。方案结合：
 
 1. **Trait 条件注册** — `AppState::new()` 检查特性标志，按条件注册 Trait 实现（如存储统计关闭时跳过 `SnapshotCollector`）
 2. **模块级标志** — `Settings` 结构体为每个 Level 2 功能新增 `Option<bool>` 字段

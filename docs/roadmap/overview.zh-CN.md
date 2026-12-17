@@ -34,7 +34,7 @@ AddSyncItemModal 分支下拉支持 Autocomplete freeSolo（通过 `GET /api/rep
 
 | 优先级 | ID | 项目 | 状态 | 说明 |
 |--------|----|----|------|------|
-| **P1** | FF-1 | 特性标志系统 — Settings 字段 + 后端条件启动 | 已规划 | Level 2 功能运行时开关；详见 [产品决策摘要](../analysis/product-decisions-summary.md) |
+| **P1** | FF-1 | 特性标志系统 — Settings 字段 + 后端条件启动 | 已规划 | Level 2 功能运行时开关；详见 [产品决策摘要](../explanation/product-decisions.md) |
 | **P1** | FF-2 | PlatformRegistry 一致性修复 | 已规划 | 将 `create_platform()` 调用替换为 registry；平台级开关的前置条件 |
 | **P1** | FF-3 | 前端懒加载 + 路由门控 | 已规划 | 重视图使用 `React.lazy()`；禁用功能用 `FeatureRoute` 包裹 |
 | **P2** | C2b | Release 资产命名模式匹配 — LLM 兜底 | 阻塞于 Phase 4 | 依赖 Phase 4（LLM Intelligence）完成 |

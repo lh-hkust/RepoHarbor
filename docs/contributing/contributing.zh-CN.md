@@ -166,15 +166,79 @@ RepoHarbor 采用**主干开发**（简化的 GitHub Flow）：
 ### 分支生命周期
 
 ```
-1. 创建：   git checkout -b feat/release-sync-engine
-2. 开发：   使用 conventional commit 消息增量提交
-3. 验证：   运行 pre-commit 检查（见第 4 节）
-4. 推送：   git push -u origin feat/release-sync-engine
-5. PR：     使用 conventional commit 标题创建 PR
-6. 审查：   通过新提交处理反馈（不要 amend）
-7. 合并：   squash-merge 到 main（PR 标题成为 squash 提交消息）
-8. 清理：   删除功能分支（本地和远程）
+1. 创建 worktree：  git worktree add .worktrees/<name> -b feat/<description> origin/main
+2. 开发：           使用 conventional commit 消息增量提交
+3. 验证：           运行 pre-commit 检查（见第 4 节）
+4. 推送：           git push -u origin feat/<description>
+5. PR：             使用 conventional commit 标题创建 PR
+6. 审查：           通过新提交处理反馈（不要 amend）
+7. 合并：           squash-merge 到 main（PR 标题成为 squash 提交消息）
+8. 清理：           git worktree remove .worktrees/<name> + 删除分支 + 清理 target/
 ```
+
+### Worktree 管理
+
+#### Worktree 规则
+
+| 规则 | 详情 |
+|------|------|
+| 目录 | `.worktrees/` — 禁止在其他路径创建 worktree |
+| 命名 | 与分支名相同，去掉 `<type>/` 前缀，kebab-case |
+| 无后缀 | 禁止日期、时间、序号或随机后缀 |
+| 创建 | `git worktree add .worktrees/<name> -b <type>/<name> origin/main` |
+| 并行隔离 | 多会话并行工作必须使用 worktree 隔离 |
+
+#### Worktree 命名示例
+
+| 分支 | Worktree 路径 | 正确？ |
+|------|---------------|--------|
+| `feature/sync-engine` | `.worktrees/sync-engine` | ✅ |
+| `fix/windows-path` | `.worktrees/windows-path` | ✅ |
+| `feature/sync-engine` | `.worktrees/2024-12-10-sync` | ❌ 日期后缀 |
+| `fix/windows-path` | `.worktrees/tmp-debug` | ❌ 随机名称 |
+| `feature/sync-engine` | `.worktrees/sync-engine-v2` | ❌ 版本后缀 |
+
+#### Worktree 生命周期
+
+| 阶段 | 操作 | 检查点 |
+|------|------|--------|
+| **创建** | `git worktree add .worktrees/<name> -b <type>/<name> origin/main` | 目录位于 `.worktrees/` 下；名称与分支匹配（kebab-case） |
+| **开发** | 在 worktree 中提交；开始前 `git fetch origin` | 不要跨 worktree 切换分支 |
+| **合并** | PR squash-merge 到 `main` | Squash 提交遵循 conventional commit 格式 |
+| **清理** | 移除 worktree + 删除分支 + 清理构建缓存 | 见下方 DoD 检查清单 |
+
+#### Worktree 清理 DoD（完成定义）
+
+Squash merge 后，关闭 worktree 前验证所有项：
+
+- [ ] PR squash-merged 到 `main`
+- [ ] `git worktree remove .worktrees/<name>`
+- [ ] 远程分支已删除：`git push origin --delete <type>/<name>`
+- [ ] 本地分支已删除：`git branch -d <type>/<name>`
+- [ ] Rust 构建缓存已清理：`target/` 目录已移除（debug 构建可能达数 GB）
+
+```bash
+# ── 创建 ──
+git worktree add .worktrees/sync-engine -b feature/sync-engine origin/main
+cd .worktrees/sync-engine
+
+# ── 开发 ──
+git fetch origin
+# ... 开发、提交 ...
+git push -u origin feature/sync-engine
+
+# ── squash merge 后清理 ──
+cd /path/to/main-repo
+git worktree remove .worktrees/sync-engine
+git push origin --delete feature/sync-engine
+git branch -d feature/sync-engine
+# target/ 会被 git worktree remove 自动移除，
+# 但需验证无大目录残留
+```
+
+#### Rust 构建缓存说明
+
+每个 worktree 有自己的 `target/` 目录。debug 构建可能消耗**数 GB** 空间。累积废弃的 worktree 会迅速耗尽磁盘空间。合并后务必立即清理。
 
 ### 合并策略
 
@@ -433,7 +497,7 @@ RepoHarbor 已有 15 个 Trait 用于 DI（详见[架构](../explanation/archite
 - 提供预设（极简 / 标准 / 完整 / 静默）降低认知负担
 - 每个开关必须有一句话影响说明和可展开详情
 
-功能开关的完整设计决策详见[产品决策摘要](../analysis/product-decisions-summary.md)。
+功能开关的完整设计决策详见[产品决策摘要](../explanation/product-decisions.md)（英文）。
 
 ---
 
