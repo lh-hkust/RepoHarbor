@@ -21,7 +21,10 @@ pub async fn serve_static(uri: Uri) -> Response {
             let mime = mime_guess::from_path(path).first_or_octet_stream();
             (
                 StatusCode::OK,
-                [(header::CONTENT_TYPE, mime.as_ref())],
+                [
+                    (header::CONTENT_TYPE, mime.as_ref()),
+                    (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+                ],
                 Body::from(asset.data.into_owned()),
             )
                 .into_response()
@@ -34,7 +37,10 @@ async fn serve_index() -> Response {
     match FrontendAssets::get("index.html") {
         Some(asset) => (
             StatusCode::OK,
-            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            [
+                (header::CONTENT_TYPE, "text/html; charset=utf-8"),
+                (header::CACHE_CONTROL, "no-store"),
+            ],
             Body::from(asset.data.into_owned()),
         )
             .into_response(),
