@@ -31,7 +31,7 @@ export interface DockDropState {
 }
 
 /** How long the dock bar stays after a drop that did not move anything (ER-29). */
-export const DOCK_BAR_GRACE_MS = 5000;
+export const DOCK_BAR_GRACE_MS = 2000;
 
 /**
  * Duration of the landing confirmation the dock bar plays on the drop target.

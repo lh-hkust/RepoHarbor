@@ -369,6 +369,12 @@ describe('useDockDrop: missed and cancelled drops', () => {
     expect(result.current.dockDrop.status).toBe('grace');
     expect(barVisible(result.current.dockDrop)).toBe(true);
   });
+
+  it('keeps the grace window at two seconds', () => {
+    // The lingering after a drop that moved nothing must not outlast two
+    // seconds; every grace timing in this file advances by this value.
+    expect(DOCK_BAR_GRACE_MS).toBe(2000);
+  });
 });
 
 describe('useDockDrop: failed moves', () => {
