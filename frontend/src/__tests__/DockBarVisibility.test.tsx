@@ -215,9 +215,9 @@ describe('isDockBarVisible', () => {
 });
 
 describe('useDockBar default value migration', () => {
-  it('defaults to true when localStorage has no value (fresh install)', () => {
+  it('defaults to false when localStorage has no value (fresh install)', () => {
     const { result } = renderHook(() => useConfig(), { wrapper: createConfigWrapper() });
-    expect(result.current.useDockBar).toBe(true);
+    expect(result.current.useDockBar).toBe(false);
   });
 
   it('honors an explicitly persisted false (legacy opt-out)', () => {

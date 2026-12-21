@@ -177,12 +177,13 @@ export function ConfigProvider({ children }: { children: ReactNode }) {
   selectedRepoRef.current = selectedRepo;
   const hasInitiallySelectedRepo = useRef(false);
   const [selectedSyncItem, setSelectedSyncItem] = useState<string | null>(null);
-  // The dock bar is on by default for fresh installs: safeLocalStorageGet
-  // returns null only when the key was never written, so null opts in;
-  // an explicit legacy 'true'/'false' is honored as the user's saved choice.
+  // The dock bar is not persistent by default: safeLocalStorageGet
+  // returns null only when the key was never written, so null keeps the
+  // bar drag-only; an explicit legacy 'true'/'false' is honored as the
+  // user's saved choice.
   const [useDockBar, setUseDockBarState] = useState(() => {
     const saved = safeLocalStorageGet('useDockBar');
-    return saved === null ? true : saved === 'true';
+    return saved === null ? false : saved === 'true';
   });
   const [dockBarPromptShown, setDockBarPromptShownState] = useState(() => safeLocalStorageGet('dockBarPromptShown') === 'true');
 
