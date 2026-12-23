@@ -754,3 +754,19 @@ describe('the repository page and the filter', () => {
     expect(viewSource).not.toMatch(/accountFilter[^\n]*owner|accountFilter[^\n]*full_name/);
   });
 });
+
+describe('LF-T2: pagination and the account filter coexist', () => {
+  it('T2-A8: shows the pagination footer alongside the account filter row', async () => {
+    const user = userEvent.setup();
+    renderPage();
+    await screen.findByText(HELLO);
+
+    // The pagination footer is present on the unfiltered table.
+    expect(screen.getByText(en.paginationRowsPerPage)).toBeInTheDocument();
+
+    // Choosing an account narrows the table; the footer stays.
+    await chooseAccount(user, 'The Octocat (octocat)');
+    await expectRows([HELLO, SECOND]);
+    expect(screen.getByText(en.paginationRowsPerPage)).toBeInTheDocument();
+  });
+});

@@ -4,6 +4,7 @@ import { useConfig } from '../context/ConfigContext';
 import type { AccountRepoFilterSelection } from '../hooks/useAccountRepoFilter';
 import { getAccountErrorMessageKey, getAccountErrorRetrySeconds } from '../utils/accountErrors';
 import type { TranslateFn } from '../utils/errorMapping';
+import { pageSlice, pageCount, ACCOUNT_REPO_VIEW_PAGE_SIZE } from '../utils/accountRepoImport';
 import { RepoRow } from './RepoRow';
 import { EmptyState } from './shared';
 import FolderOffOutlined from '@mui/icons-material/FolderOffOutlined';
@@ -23,7 +24,9 @@ import {
   TableBody,
   TableCell,
   TableContainer,
+  TableFooter,
   TableHead,
+  TablePagination,
   TableRow,
   TableSortLabel,
   ToggleButton,
@@ -33,6 +36,12 @@ import {
 
 type SortColumn = 'name' | 'dock' | 'status' | 'size';
 type SizeRangeFilter = 'all' | 'lt1gb' | '1to10gb' | 'gt10gb';
+
+/**
+ * The page size the repository table uses by default, matching the import
+ * dialog (`ACCOUNT_REPO_VIEW_PAGE_SIZE`). The URL may override it.
+ */
+export const DEFAULT_REPO_PAGE_SIZE = ACCOUNT_REPO_VIEW_PAGE_SIZE;
 
 /**
  * The account filter above the table (T5): the account, the list of it, and
@@ -84,7 +93,13 @@ interface RepoTableProps {
   getIsPaused: (repoId: string) => boolean;
   selectedRepoIds: string[];
   onSelectRepo: (repoId: string) => void;
-  onSelectAllRepos: () => void;
+  /**
+   * Toggled by the header checkbox. Receives the ids of the rows on the
+   * current page and whether they should be added to the selection (true)
+   * or removed from it (false). When the table is not paginated the caller
+   * passes every visible id.
+   */
+  onSelectAllRepos: (pageRepoIds: string[], select: boolean) => void;
   sizeRangeFilter: SizeRangeFilter;
   onSizeRangeChange: (filter: SizeRangeFilter) => void;
   draggable?: boolean;
@@ -103,6 +118,14 @@ interface RepoTableProps {
   emptyReason?: 'filtered';
   /** Clears every filter of the page; the `'filtered'` empty state offers it as its action. */
   onClearFilters?: () => void;
+  /** Zero-based index of the page the table shows. When omitted the table shows every row. */
+  page?: number;
+  /** Rows shown on one page. Defaults to {@link DEFAULT_REPO_PAGE_SIZE} when `page` is given. */
+  pageSize?: number;
+  /** Called when the user moves to another page. */
+  onPageChange?: (page: number) => void;
+  /** Called when the user changes the page size. */
+  onPageSizeChange?: (pageSize: number) => void;
 }
 
 const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size'; width: string; maxWidth: number }[] = [
@@ -331,10 +354,42 @@ export function RepoTable({
   accountFilter,
   emptyReason,
   onClearFilters,
+  page,
+  pageSize,
+  onPageChange,
+  onPageSizeChange,
 }: RepoTableProps) {
   const { t } = useConfig();
-  const allSelected = repos.length > 0 && selectedRepoIds.length === repos.length;
-  const someSelected = selectedRepoIds.length > 0 && selectedRepoIds.length < repos.length;
+
+  // LF-T2: when the page gives the table a page index the rows are cut into
+  // pages of `pageSize`; without it every row is shown, the way the dock page
+  // test and the account filter tests mount the table directly.
+  const paginated = page !== undefined;
+  const effectivePageSize = pageSize ?? DEFAULT_REPO_PAGE_SIZE;
+  const currentPage = page ?? 0;
+  const displayRepos = paginated
+    ? pageSlice(repos, currentPage, effectivePageSize)
+    : repos;
+
+  // The header checkbox reflects only the rows the table shows: the current
+  // page. Rows selected on another page stay selected; the checkbox toggles
+  // every row on this page at once.
+  const pageRepoIds = displayRepos.map(r => r.id);
+  const selectedSet = new Set(selectedRepoIds);
+  const allSelected = pageRepoIds.length > 0 && pageRepoIds.every(id => selectedSet.has(id));
+  const someSelected = pageRepoIds.some(id => selectedSet.has(id)) && !allSelected;
+
+  const handleSelectAll = () => {
+    onSelectAllRepos(pageRepoIds, !allSelected);
+  };
+
+  const handlePageChange = (_event: unknown, newPage: number) => {
+    onPageChange?.(newPage);
+  };
+
+  const handlePageSizeChange = (event: { target: { value: unknown } }) => {
+    onPageSizeChange?.(Number(event.target.value));
+  };
 
   return (
     <Box>
@@ -364,7 +419,7 @@ export function RepoTable({
                 <Checkbox
                   indeterminate={someSelected}
                   checked={allSelected}
-                  onChange={onSelectAllRepos}
+                  onChange={handleSelectAll}
                 />
               </TableCell>
               {columns.map((col) => (
@@ -382,7 +437,7 @@ export function RepoTable({
             </TableRow>
           </TableHead>
           <TableBody>
-            {repos.length === 0 ? (
+            {displayRepos.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={draggable ? 7 : 6}>
                   {emptyReason === 'filtered' ? (
@@ -409,7 +464,7 @@ export function RepoTable({
                 </TableCell>
               </TableRow>
             ) : (
-              repos.map((repo) => (
+              displayRepos.map((repo) => (
                 <RepoRow
                   key={repo.id}
                   repo={repo}
@@ -424,6 +479,28 @@ export function RepoTable({
               ))
             )}
           </TableBody>
+          {paginated && repos.length > 0 && (
+            <TableFooter>
+              <TableRow>
+                <TablePagination
+                  colSpan={draggable ? 7 : 6}
+                  count={repos.length}
+                  page={Math.min(currentPage, pageCount(repos.length, effectivePageSize) - 1)}
+                  rowsPerPage={effectivePageSize}
+                  onPageChange={handlePageChange}
+                  onRowsPerPageChange={handlePageSizeChange}
+                  rowsPerPageOptions={[10, 25, 50, 100]}
+                  labelRowsPerPage={t('paginationRowsPerPage')}
+                  labelDisplayedRows={({ from, to, count }) =>
+                    t('paginationDisplayedRows')
+                      .replace('{from}', String(from))
+                      .replace('{to}', String(to))
+                      .replace('{count}', String(count))
+                  }
+                />
+              </TableRow>
+            </TableFooter>
+          )}
         </Table>
       </TableContainer>
     </Box>

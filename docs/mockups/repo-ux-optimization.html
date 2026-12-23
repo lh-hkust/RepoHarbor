@@ -141,10 +141,10 @@
   <h3>1.4 分页 vs 滚动</h3>
   <div class="analysis">
     <strong>现状：</strong>无分页，全量加载，客户端排序筛选。<br>
-    <strong>方案：</strong>保持滚动方案，增加 sticky 表头。镜像工具仓库数通常 &lt;100，无需分页。<br>
-    <strong>实现：</strong>CSS <code>position: sticky; top: 0</code> 固定表头。
+    <strong>方案：</strong>分页显示，每页 50 行，与导入弹窗一致。表格底部出现分页控件（上一页 / 下一页 / 页码 / 每页 N 行），默认每页 50 行。「全选」只勾选当前页的行；翻页后选中集合保持。排序与筛选在全量数据上进行，再分页显示。分页参数写入 URL（<code>page</code>、<code>pageSize</code>），刷新后保持。<br>
+    <strong>实现：</strong>复用 <code>pageSlice</code> / <code>pageCount</code>（已在 <code>utils/accountRepoImport.ts</code> 中），MUI <code>TablePagination</code> 控件。行拖拽限制为页内（跨页不可拖）。
   </div>
-  <div class="cross">分页会打断浏览体验，且增加状态管理复杂度。若未来仓库数激增，可改为虚拟滚动（如 <code>react-window</code>）。</div>
+  <div class="cross">仓库数通常 &lt;100 时全在一页，分页不影响浏览体验；超过 50 行时按页查看避免一次性渲染过多行。不引入虚拟滚动（<code>react-window</code>）或懒加载，数据量在合理范围内用客户端分页即可。</div>
 </div>
 
 <!-- ========== Section 2: 列表展示信息 ========== -->
@@ -537,7 +537,7 @@
       <tr><td>按渡口筛选</td><td><span class="label label-high">高</span></td><td>做。下拉筛选器</td><td>渡口多时用下拉不用 Tab</td></tr>
       <tr><td>搜索范围扩展</td><td><span class="label label-medium">中</span></td><td>做。增加 platform + dock name 匹配</td><td>仓库数 &lt;200 时客户端足够</td></tr>
       <tr><td>表头排序</td><td><span class="label label-high">高</span></td><td>做。表头可点击排序</td><td>状态列排序语义需定义</td></tr>
-      <tr><td>分页 vs 滚动</td><td><span class="label label-low">低</span></td><td>保持滚动 + sticky 表头</td><td>仓库数通常 &lt;100，无需分页</td></tr>
+      <tr><td>分页 vs 滚动</td><td><span class="label label-low">低</span></td><td>分页显示，每页 50 行</td><td>与导入弹窗一致；全选只选当前页；分页参数写入 URL</td></tr>
       <tr><td>每行更多信息</td><td><span class="label label-high">高</span></td><td>做。增加同步项数/平台/协议</td><td>用紧凑 badge，窄屏隐藏低优先列</td></tr>
       <tr><td>点击热区划分</td><td><span class="label label-high">高</span></td><td>做。状态/大小用 Popover</td><td>行空白区仍可点击打开抽屉</td></tr>
       <tr><td>快捷操作按钮</td><td><span class="label label-high">高</span></td><td>做。hover 显示编辑/删除/同步</td><td>停止按钮仅在有同步任务时显示</td></tr>

@@ -21,7 +21,7 @@ import { createSyncItemLookup, formatSyncItemName, sortSyncItems } from '../util
 import { PageHeader, EmptyState } from './shared';
 import { Breadcrumbs } from './Breadcrumbs';
 import { PageContainer } from './shared/PageContainer';
-import { RepoTable } from './RepoTable';
+import { RepoTable, DEFAULT_REPO_PAGE_SIZE } from './RepoTable';
 import { SyncItemRow } from './SyncItemRow';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
@@ -64,6 +64,10 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [expandedSyncItemId, setExpandedSyncItemId] = useState<string | null>(null);
   const [movingItemId, setMovingItemId] = useState<string | null>(null);
   const [sizeRangeFilter, setSizeRangeFilter] = useState<'all' | 'lt1gb' | '1to10gb' | 'gt10gb'>('all');
+  // LF-T2: the dock page keeps its pagination in local state (the URL stays
+  // the dock's own route, the way it was before).
+  const [repoPage, setRepoPage] = useState(0);
+  const [repoPageSize, setRepoPageSize] = useState(DEFAULT_REPO_PAGE_SIZE);
   const [showBatchAddRepos, setShowBatchAddRepos] = useState(false);
   const [showAccountImport, setShowAccountImport] = useState(false);
   const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
@@ -258,6 +262,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
       setSortBy(column);
       setSortOrder('desc');
     }
+    setRepoPage(0);
   };
 
   const handleAction = useCallback(async (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
@@ -376,13 +381,16 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     setSelectedRepoIds(prev => prev.includes(repoId) ? prev.filter(id => id !== repoId) : [...prev, repoId]);
   }, []);
 
-  const handleSelectAllRepos = useCallback(() => {
-    setSelectedRepoIds(prev =>
-      prev.length === sizeRangeFilteredRepos.length
-        ? []
-        : sizeRangeFilteredRepos.map(r => r.id)
-    );
-  }, [sizeRangeFilteredRepos]);
+  const handleSelectAllRepos = useCallback((pageRepoIds: string[], select: boolean) => {
+    setSelectedRepoIds(prev => {
+      if (select) {
+        const next = new Set(prev);
+        pageRepoIds.forEach(id => next.add(id));
+        return Array.from(next);
+      }
+      return prev.filter(id => !pageRepoIds.includes(id));
+    });
+  }, []);
 
   const getHasActiveTasks = (repoId: string) => {
     const repo = repositories.find(r => r.id === repoId);
@@ -659,7 +667,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
           size="small"
           placeholder={t('searchRepos')}
           value={searchQuery}
-          onChange={(e) => setSearchQuery(e.target.value)}
+          onChange={(e) => { setSearchQuery(e.target.value); setRepoPage(0); }}
           sx={{ flex: 1, minWidth: 200 }}
           slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchOutlined /></InputAdornment> } }}
           aria-label={t('searchRepos')}
@@ -713,8 +721,12 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               onSelectRepo={handleSelectRepo}
               onSelectAllRepos={handleSelectAllRepos}
               sizeRangeFilter={sizeRangeFilter}
-              onSizeRangeChange={setSizeRangeFilter}
+              onSizeRangeChange={(filter) => { setSizeRangeFilter(filter); setRepoPage(0); }}
               onAddRepo={() => setShowRepoModal(true)}
+              page={repoPage}
+              pageSize={repoPageSize}
+              onPageChange={setRepoPage}
+              onPageSizeChange={(size) => { setRepoPageSize(size); setRepoPage(0); }}
             />
           </>
         )}

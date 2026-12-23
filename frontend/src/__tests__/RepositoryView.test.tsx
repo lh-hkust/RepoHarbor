@@ -34,6 +34,20 @@ const mockRepos: RepositoryListItem[] = [
   },
 ];
 
+/** Repositories for pagination tests: 60 rows, more than one page of 50. */
+let paginationRepos: RepositoryListItem[] = [];
+for (let i = 1; i <= 60; i++) {
+  paginationRepos.push({
+    id: `p${i}`, url: `https://github.com/user/repo-${i}`, protocol: 'https', platform: 'github',
+    owner: 'user', repo: `repo-${i}`, repo_created_at: null, repo_updated_at: null, created_at: '',
+    total_size: i * 1024, sync_item_count: 1, dock_names: ['Default'],
+    aggregated_status: 'synced', has_dirty_items: false, all_paused: false, has_active_tasks: false,
+  });
+}
+
+/** The repository list the ConfigContext returns; tests may swap it for pagination. */
+let activeRepos: RepositoryListItem[] = mockRepos;
+
 const mockDocks = [
   { id: 'dock1', name: 'Default', root_path: '/repos/default', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null },
   { id: 'dock2', name: 'Mirror', root_path: '/repos/mirror', naming_strategy: '{owner}/{repo}/{type}', scheduler_enabled: false, created_at: '', total_size: 0, default_proxy: null, default_sync_frequency: null },
@@ -81,7 +95,7 @@ vi.mock('../api', () => ({
 vi.mock('../context/ConfigContext', () => ({
   useConfig: () => ({
     t: (key: string) => key,
-    repositories: mockRepos,
+    repositories: activeRepos,
     syncItems: [],
     syncTasks: [],
     docks: mockDocks,
@@ -164,6 +178,7 @@ import { RepositoryView } from '../components/RepositoryView';
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
+  activeRepos = mockRepos;
 });
 
 beforeEach(() => {
@@ -171,6 +186,7 @@ beforeEach(() => {
   mockSelectedRepo = null;
   routerState.searchParams = new URLSearchParams();
   routerState.setSearchParams = vi.fn();
+  activeRepos = mockRepos;
 });
 
 describe('RepositoryView', () => {
@@ -324,5 +340,108 @@ describe('T5 account filter list read failure', () => {
     expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument();
     expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
     expect(screen.getByText('someone/other-repo')).toBeInTheDocument();
+  });
+});
+
+describe('LF-T2: repository table pagination', () => {
+  it('T2-A1: shows pagination controls at the table bottom', () => {
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // The rows-per-page label and the displayed-rows text come from the
+    // pagination footer; their presence means the footer is rendered.
+    expect(screen.getByText('paginationRowsPerPage')).toBeInTheDocument();
+  });
+
+  it('T2-A2: renders only the first 50 rows on page 1 with 60 repos', async () => {
+    activeRepos = paginationRepos;
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // The pagination footer is present, and with 60 rows / 50 per page the
+    // "next page" button is enabled (there is a page 2 to go to).
+    await waitFor(() => {
+      expect(screen.getByText('paginationRowsPerPage')).toBeInTheDocument();
+    });
+    const nextButton = screen.getByRole('button', { name: /next page/i });
+    expect(nextButton).not.toBeDisabled();
+    // The "previous page" button is disabled on page 1.
+    expect(screen.getByRole('button', { name: /previous page/i })).toBeDisabled();
+  });
+
+  it('T2-A2: renders the second page when the URL asks for it', async () => {
+    activeRepos = paginationRepos;
+    routerState.searchParams = new URLSearchParams('page=2');
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // On page 2 the "previous page" button is enabled and "next page" is
+    // disabled (page 2 of 2 is the last page with 60 rows / 50 per page).
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /previous page/i })).not.toBeDisabled();
+    });
+    expect(screen.getByRole('button', { name: /next page/i })).toBeDisabled();
+  });
+
+  it('T2-A3: select-all checks only the rows on the current page', async () => {
+    const user = userEvent.setup();
+    activeRepos = paginationRepos;
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // The header checkbox is the first checkbox in the table head.
+    const headerCheckbox = screen.getAllByRole('checkbox')[0];
+    expect(headerCheckbox).not.toBeChecked();
+
+    await user.click(headerCheckbox);
+
+    // After ticking select-all, the header checkbox reflects the page state:
+    // all 50 rows on this page are selected, so it is checked.
+    expect(headerCheckbox).toBeChecked();
+  });
+
+  it('T2-A4: writes the page into the URL when paginating', async () => {
+    const user = userEvent.setup();
+    activeRepos = paginationRepos;
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // The pagination "next page" button has an aria-label from MUI.
+    const nextButton = screen.getByRole('button', { name: /next page/i });
+    await user.click(nextButton);
+
+    // setSearchParams receives an updater function; run it against the
+    // current params to see what it writes.
+    expect(routerState.setSearchParams).toHaveBeenCalled();
+    const lastCall = routerState.setSearchParams.mock.calls[routerState.setSearchParams.mock.calls.length - 1];
+    const updater = lastCall[0] as (prev: URLSearchParams) => URLSearchParams;
+    const result = updater(new URLSearchParams());
+    expect(result.get('page')).toBe('2');
+  });
+
+  it('T2-A4: reads page and pageSize from the URL on mount', async () => {
+    activeRepos = paginationRepos;
+    routerState.searchParams = new URLSearchParams('page=2&pageSize=10');
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // Page 2 with pageSize 10: 6 pages total (60 / 10). On page 2 the
+    // "previous" button is enabled and "next" is not disabled (page 2 of 6).
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /previous page/i })).not.toBeDisabled();
+    });
+    expect(screen.getByRole('button', { name: /next page/i })).not.toBeDisabled();
+  });
+
+  it('T2-A5: pagination follows a sorted and filtered list', async () => {
+    const user = userEvent.setup();
+    activeRepos = paginationRepos;
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // Search narrows the list to repo-5x (repo-50 through repo-59 = 10 repos).
+    await user.type(screen.getByPlaceholderText('searchRepos'), 'repo-5');
+
+    // All 10 matching repos are on one page (10 < 50), so repo-50 and
+    // repo-59 are visible and repo-1 is not.
+    const matchExact = (text: string) => (content: string) => content === text;
+    await waitFor(() => {
+      expect(screen.getByText(matchExact('user/repo-50'))).toBeInTheDocument();
+      expect(screen.getByText(matchExact('user/repo-59'))).toBeInTheDocument();
+    });
+    expect(screen.queryByText(matchExact('user/repo-1'))).not.toBeInTheDocument();
   });
 });

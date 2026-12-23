@@ -22,7 +22,7 @@ import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { ReleaseSyncPreviewModal } from './ReleaseSyncPreviewModal';
 import { SourceSyncConfirmModal } from './SourceSyncConfirmModal';
 import { RepoToolbar } from './RepoToolbar';
-import { RepoTable } from './RepoTable';
+import { RepoTable, DEFAULT_REPO_PAGE_SIZE } from './RepoTable';
 import { RepoDeleteModal } from './RepoDeleteModal';
 import { SyncItemListView } from './SyncItemListView';
 import { EmptyState } from './shared';
@@ -97,6 +97,12 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [selectedRepoIds, setSelectedRepoIds] = useState<string[]>([]);
   const [sizeRangeFilter, setSizeRangeFilter] = useState<'all' | 'lt1gb' | '1to10gb' | 'gt10gb'>('all');
+  // LF-T2: the page and its size live in the URL the way the account filter
+  // does, so a refresh or a shared link keeps the page the user chose.
+  const pageParam = Number(searchParams.get('page')) || 1;
+  const pageSizeParam = Number(searchParams.get('pageSize')) || DEFAULT_REPO_PAGE_SIZE;
+  const currentPage = Math.max(0, pageParam - 1);
+  const currentPageSize = pageSizeParam > 0 ? pageSizeParam : DEFAULT_REPO_PAGE_SIZE;
   const [deleteRepo, setDeleteRepo] = useState<RepositoryListItem | null>(null);
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showBatchAddRepos, setShowBatchAddRepos] = useState(false);
@@ -376,11 +382,52 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       next.delete('search');
       next.delete(ACCOUNT_FILTER_PARAMS.account);
       next.delete(ACCOUNT_FILTER_PARAMS.list);
+      next.delete('page');
       return next;
     }, { replace: true });
     setSearchQuery('');
     setSelectedDock(null);
     setSizeRangeFilter('all');
+  }, [setSearchParams]);
+
+  // LF-T2: write the page and its size back into the URL (replace, so the
+  // history does not grow by one entry per click).
+  const handlePageChange = useCallback((newPage: number) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (newPage <= 0) {
+        next.delete('page');
+      } else {
+        next.set('page', String(newPage + 1));
+      }
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  const handlePageSizeChange = useCallback((newSize: number) => {
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      if (newSize === DEFAULT_REPO_PAGE_SIZE) {
+        next.delete('pageSize');
+      } else {
+        next.set('pageSize', String(newSize));
+      }
+      // Changing the page size can land the user past the last page: go home.
+      next.delete('page');
+      return next;
+    }, { replace: true });
+  }, [setSearchParams]);
+
+  // LF-T2: resetting the page to the first one when a filter or sort changes.
+  // Kept as a callback (not an effect) so it fires only when the user acts,
+  // not on every render — and not when the deep-link effect sets searchParams.
+  const resetPage = useCallback(() => {
+    setSearchParams((prev) => {
+      if (!prev.get('page')) return prev;
+      const next = new URLSearchParams(prev);
+      next.delete('page');
+      return next;
+    }, { replace: true });
   }, [setSearchParams]);
 
   const handleSort = (column: 'name' | 'dock' | 'status' | 'size') => {
@@ -390,7 +437,23 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       setSortBy(column);
       setSortOrder('desc');
     }
+    resetPage();
   };
+
+  const handleSearchChange = useCallback((value: string) => {
+    setSearchQuery(value);
+    resetPage();
+  }, [resetPage]);
+
+  const handleDockChange = useCallback((value: string | null) => {
+    setSelectedDock(value);
+    resetPage();
+  }, [resetPage]);
+
+  const handleSizeRangeChange = useCallback((value: 'all' | 'lt1gb' | '1to10gb' | 'gt10gb') => {
+    setSizeRangeFilter(value);
+    resetPage();
+  }, [resetPage]);
 
   const handleSelectRepo = useCallback((repoId: string) => {
     setSelectedRepoIds(prev =>
@@ -398,11 +461,17 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     );
   }, []);
 
-  const handleSelectAllRepos = useCallback(() => {
-    setSelectedRepoIds(prev =>
-      prev.length === sortedRepos.length ? [] : sortedRepos.map(r => r.id)
-    );
-  }, [sortedRepos]);
+  const handleSelectAllRepos = useCallback((pageRepoIds: string[], select: boolean) => {
+    setSelectedRepoIds(prev => {
+      if (select) {
+        // T2-A3: add every row on the current page; rows on other pages stay.
+        const next = new Set(prev);
+        pageRepoIds.forEach(id => next.add(id));
+        return Array.from(next);
+      }
+      return prev.filter(id => !pageRepoIds.includes(id));
+    });
+  }, []);
 
   const handleAction = async (action: 'sync' | 'stop' | 'pause' | 'resume' | 'delete', repo: RepositoryListItem) => {
     switch (action) {
@@ -686,8 +755,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
         docks={docks}
         selectedDock={selectedDock}
         searchQuery={searchQuery}
-        onDockChange={setSelectedDock}
-        onSearchChange={setSearchQuery}
+        onDockChange={handleDockChange}
+        onSearchChange={handleSearchChange}
         onAddRepo={() => setShowRepoModal(true)}
         onBatchAddRepo={() => {
           if (!selectedDock) {
@@ -727,7 +796,7 @@ selectedRepoIds={selectedRepoIds}
           onSelectRepo={handleSelectRepo}
           onSelectAllRepos={handleSelectAllRepos}
           sizeRangeFilter={sizeRangeFilter}
-          onSizeRangeChange={setSizeRangeFilter}
+          onSizeRangeChange={handleSizeRangeChange}
           draggable
           accountFilter={{
             accounts: accountFilter.accounts,
@@ -749,6 +818,10 @@ selectedRepoIds={selectedRepoIds}
           }}
           emptyReason={emptyReason}
           onClearFilters={handleClearFilters}
+          page={currentPage}
+          pageSize={currentPageSize}
+          onPageChange={handlePageChange}
+          onPageSizeChange={handlePageSizeChange}
         />
 
         <Drawer

@@ -134,6 +134,7 @@ vi.mock('../components/SyncItemRow', () => ({
 
 vi.mock('../components/RepoTable', () => ({
   RepoTable: () => <div data-testid="repo-table-stub" />,
+  DEFAULT_REPO_PAGE_SIZE: 50,
 }));
 
 const dock: DockListItem = {

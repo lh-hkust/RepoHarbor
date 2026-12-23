@@ -253,6 +253,15 @@ describe('RepositoryView mount refetch (T17/FB-21)', () => {
       expect(configState.refreshRepositories).toHaveBeenCalledTimes(1);
     });
   });
+
+  it('LF-T2: shows the pagination footer without interfering with the mount refetch', async () => {
+    renderView();
+    await waitFor(() => {
+      expect(configState.refreshRepositories).toHaveBeenCalledTimes(1);
+    });
+    // The pagination footer is present (the rows-per-page label proves it).
+    expect(screen.getByText('paginationRowsPerPage')).toBeInTheDocument();
+  });
 });
 
 describe('RepositoryView drawer terminal refresh (T17/FB-22/US-34)', () => {

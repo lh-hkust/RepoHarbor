@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Repository table: the repositories page and every dock page paginate their tables — 50 rows per page by default, matching the import dialog — with a pager at the bottom (previous / next / page number / rows per page). "Select all" checks only the rows on the current page; rows selected on another page stay selected. The page and its size live in the URL (`page`, `pageSize`) on the repositories page, so a refresh or a shared link keeps the page the user chose; the dock page keeps them in memory. Sorting and filtering still run on the whole list and the pager follows the result. Row dragging stays within the current page — a row on another page cannot be dragged
+
 ## [1.6.0] - 2026-12-23
 
 ### Added
