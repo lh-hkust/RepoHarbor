@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithTheme } from '../test-utils';
+import { declaredValue } from '../test-style';
 import type { TaskEvent } from '../domain';
 
 function mockMatchMedia() {
@@ -89,5 +90,52 @@ describe('SyncProgressBar', () => {
     };
     renderWithTheme(<SyncProgressBar event={event} />);
     expect(screen.getByText('processing...')).toBeInTheDocument();
+  });
+
+  describe('progress-column stability', () => {
+    // jsdom has no layout engine, so the fix is asserted through the style
+    // declarations MUI/emotion actually attached: the readout must carry the
+    // three properties that keep its box (and therefore the flex:1 bar's
+    // right edge) geometrically stable while the text changes.
+    const expectStableReadout = (readout: HTMLElement) => {
+      // Same digit count (3% -> 4%): tabular digits keep each glyph's
+      // advance fixed.
+      expect(window.getComputedStyle(readout).fontVariantNumeric).toBe('tabular-nums');
+      // Digit-count changes (9/400 -> 10/400) and label swaps
+      // (Cloning -> Previewing): the reserved block width absorbs them.
+      expect(declaredValue(readout, 'min-width')).toBe('28ch');
+      // The right edge stays anchored; growth extends left, away from the
+      // LinearProgress.
+      expect(declaredValue(readout, 'text-align')).toBe('right');
+    };
+
+    it('pins the determinate readout to tabular digits, a reserved width and right alignment', () => {
+      const event: TaskEvent = {
+        type: 'clone_progress',
+        task_id: 't1',
+        dock_id: 'd1',
+        item_id: 'i1',
+        phase: 'clone',
+        // 9/400 is one tick away from the 9 -> 10 digit-count growth.
+        current: 9,
+        total: 400,
+      };
+      renderWithTheme(<SyncProgressBar event={event} />);
+      expectStableReadout(screen.getByText(/cloning 2% \(9\/400\)/));
+    });
+
+    it('keeps the same reserved style for the indeterminate processing readout', () => {
+      // The indeterminate -> determinate switch must not reflow the block:
+      // both states share the same reservation and alignment.
+      const event: TaskEvent = {
+        type: 'task_started',
+        task_id: 't1',
+        dock_id: 'd1',
+        item_id: 'i1',
+        phase: 'clone',
+      };
+      renderWithTheme(<SyncProgressBar event={event} />);
+      expectStableReadout(screen.getByText('processing...'));
+    });
   });
 });

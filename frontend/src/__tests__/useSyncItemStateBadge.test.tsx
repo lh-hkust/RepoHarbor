@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import { renderWithProviders } from '../test-utils';
+import { declaredValue } from '../test-style';
 import type { SyncItem, TaskEvent } from '../domain';
 import { useSyncItemStateBadgeRender } from '../hooks/useSyncItemStateBadge';
 
@@ -43,8 +44,8 @@ function makeItem(partial: Partial<SyncItem> & Pick<SyncItem, 'id' | 'repo_id' |
 }
 
 /** Host component: the badge hook is consumed inside rows, so render it. */
-function BadgeHost({ item, taskProgress, syncPhase }: { item: SyncItem; taskProgress?: TaskEvent; syncPhase?: 'preview' | 'execute' }) {
-  const badge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff: false, backoffRemaining: 0, syncPhase });
+function BadgeHost({ item, taskProgress, syncPhase, isBackoff = false, backoffRemaining = 0 }: { item: SyncItem; taskProgress?: TaskEvent; syncPhase?: 'preview' | 'execute'; isBackoff?: boolean; backoffRemaining?: number }) {
+  const badge = useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, backoffRemaining, syncPhase });
   return <div data-testid="badge-host">{badge}</div>;
 }
 
@@ -130,5 +131,60 @@ describe('useSyncItemStateBadge paused visibility (IN-11)', () => {
       />,
     );
     expect(screen.getByText(/syncPhaseSyncing/)).toBeInTheDocument();
+  });
+});
+
+describe('useSyncItemStateBadge progress-column stability', () => {
+  beforeEach(() => mockMatchMedia());
+  afterEach(() => vi.unstubAllGlobals());
+
+  const syncingItem = (id: string) =>
+    makeItem({ id, repo_id: 'r1', dock_id: 'd1', item_type: 'source', branch: 'main', storage_size: 0, current_state: 'syncing' });
+
+  it('pins the backoff countdown to tabular digits, a reserved width and right alignment', () => {
+    // The countdown ticks every second and crosses digit-count boundaries
+    // (100 -> 99, 10 -> 9); the badge sits inline next to sibling chips, so
+    // any width change used to shift them and re-size the status column.
+    // The mock translator returns the key, so the text renders as 'retryIn'.
+    renderWithProviders(
+      <BadgeHost
+        item={syncingItem('b1')}
+        taskProgress={{ type: 'phase_change', task_id: 't1', dock_id: 'd1', item_id: 'b1', phase: 'backoff', current: 0, total: 30 }}
+        isBackoff
+        backoffRemaining={9}
+      />,
+    );
+    const countdown = screen.getByText('retryIn');
+    expect(window.getComputedStyle(countdown).fontVariantNumeric).toBe('tabular-nums');
+    expect(declaredValue(countdown, 'min-width')).toBe('14ch');
+    expect(declaredValue(countdown, 'text-align')).toBe('right');
+  });
+
+  it('keeps the retrying label inside the same reserved block as the countdown', () => {
+    // The 0-remaining edge swaps the countdown for 'retrying' — the block
+    // must keep the same reservation so the swap does not reflow siblings.
+    renderWithProviders(
+      <BadgeHost
+        item={syncingItem('b2')}
+        taskProgress={{ type: 'phase_change', task_id: 't1', dock_id: 'd1', item_id: 'b2', phase: 'backoff', current: 0, total: 30 }}
+        isBackoff
+        backoffRemaining={0}
+      />,
+    );
+    const countdown = screen.getByText('retrying');
+    expect(declaredValue(countdown, 'min-width')).toBe('14ch');
+    expect(declaredValue(countdown, 'text-align')).toBe('right');
+  });
+
+  it('reserves a stable width for the phase label so phase swaps do not reflow siblings', () => {
+    // Labels differ in width (Previewing vs Syncing); the badge is an inline
+    // flex item next to the status text and chips, so the min-width keeps
+    // the badge — and the status column's preferred table width — constant
+    // across phase changes.
+    renderWithProviders(
+      <BadgeHost item={syncingItem('b3')} syncPhase="preview" />,
+    );
+    const label = screen.getByText('syncPhasePreviewing');
+    expect(declaredValue(label, 'min-width')).toBe('10ch');
   });
 });

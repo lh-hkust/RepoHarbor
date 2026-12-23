@@ -65,7 +65,23 @@ export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, bac
               value={percent}
               thickness={4}
             />
-            <Typography variant="caption" sx={{ color: 'info.main', whiteSpace: 'nowrap' }}>
+            <Typography
+              variant="caption"
+              sx={{
+                color: 'info.main',
+                whiteSpace: 'nowrap',
+                // Progress-column stability: the countdown ticks every second
+                // and its digit count changes at 100 -> 99 and 10 -> 9, which
+                // used to shift the trailing sibling badges and the status
+                // column's table width. tabular-nums pins same-count ticks,
+                // the reserved min-width (fits `Retry in 9999s` /
+                // `9999 秒后重试`) absorbs count changes, and right alignment
+                // anchors the seconds so the block grows left, not right.
+                fontVariantNumeric: 'tabular-nums',
+                minWidth: '14ch',
+                textAlign: 'right',
+              }}
+            >
               {backoffRemaining > 0
                 ? t('retryIn').replace('{seconds}', String(backoffRemaining))
                 : t('retrying')}
@@ -84,7 +100,21 @@ export function useSyncItemStateBadgeRender({ item, taskProgress, isBackoff, bac
       return (
         <Box sx={{ display: 'flex', alignItems: 'center', gap: theme.spacing(0.5) }}>
           <CircularProgress size={theme.spacing(2.5)} thickness={4} />
-          <Typography variant="caption" sx={{ color: 'info.main', whiteSpace: 'nowrap' }}>
+          <Typography
+            variant="caption"
+            sx={{
+              color: 'info.main',
+              whiteSpace: 'nowrap',
+              // Progress-column stability: phase labels differ in width
+              // (Previewing vs Syncing / 预览中 vs 同步中), which used to
+              // reflow the trailing badges on every phase change. The
+              // reserved min-width fits the longest label (Previewing /
+              // syncPhasePreviewing) so the badge keeps a constant width;
+              // left alignment keeps the word starting at a fixed x right
+              // after the spinner.
+              minWidth: '10ch',
+            }}
+          >
             {phaseLabel}
           </Typography>
         </Box>
