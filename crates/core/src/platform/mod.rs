@@ -3,8 +3,10 @@ use crate::quota::QuotaTracker;
 use reqwest::header::HeaderMap;
 use serde::{Deserialize, Serialize};
 
+pub mod account;
 pub mod detection;
 pub mod github;
+pub mod github_account;
 pub mod gitlab;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

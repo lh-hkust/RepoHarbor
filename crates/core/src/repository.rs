@@ -4,6 +4,11 @@ use crate::models::*;
 use async_trait::async_trait;
 use std::collections::HashMap;
 
+use crate::platform::account::{
+    AccountListKind, AccountRepoCounts, AccountRepoEntry, AccountRepoQuery, PlatformAccount,
+    PlatformAccountRepo, PlatformAccountUpsert,
+};
+
 #[async_trait]
 pub trait DockRepository: Send + Sync {
     async fn create(
@@ -272,4 +277,77 @@ pub trait StorageStatsCacheRepository: Send + Sync {
     async fn upsert(&self, cache: StorageStatsCache) -> Result<(), DbError>;
     async fn get_latest(&self) -> Result<Option<StorageStatsCache>, DbError>;
     async fn delete_before(&self, cutoff: &str) -> Result<u64, DbError>;
+}
+
+/// One page of a list snapshot, as returned by
+/// [`PlatformAccountRepository::list_repos`]: the rows of the page, the
+/// number of rows left after the filters were applied, and — when the query
+/// named a dock — the per-state counts of the whole list.
+pub type AccountRepoListing = (Vec<PlatformAccountRepo>, usize, Option<AccountRepoCounts>);
+
+/// Platform accounts and the snapshots of their repository lists. None of
+/// the returned models carries a token; only
+/// [`PlatformAccountRepository::get_token`] hands it out.
+#[async_trait]
+pub trait PlatformAccountRepository: Send + Sync {
+    /// Every account with the sync state of each list that was synced at
+    /// least once, oldest first.
+    async fn list_accounts(&self) -> Result<Vec<PlatformAccount>, DbError>;
+
+    /// The account `id`, when it exists.
+    async fn get_account(&self, id: &str) -> Result<Option<PlatformAccount>, DbError>;
+
+    /// The stored token of the account `id`, for server-side use only.
+    async fn get_token(&self, id: &str) -> Result<Option<String>, DbError>;
+
+    /// Creates the account described by `input` or, when an account with the
+    /// same `(platform, remote_id)` exists, updates its token and profile —
+    /// with a single `INSERT … ON CONFLICT` statement. Either way the
+    /// account counts as verified now; its `id` and `created_at` never change.
+    async fn upsert_account(
+        &self,
+        input: &PlatformAccountUpsert,
+    ) -> Result<PlatformAccount, DbError>;
+
+    /// Deletes the account `id` together with the states and snapshots of
+    /// its lists. Returns `false` when there is no such account.
+    async fn delete_account(&self, id: &str) -> Result<bool, DbError>;
+
+    /// Replaces the snapshot of the account's list `kind` with `entries`:
+    /// the previous rows go, the new ones are stored and the list state
+    /// becomes `synced_at`, the number of rows written and `truncated`.
+    /// Nothing is written when the account no longer exists; the call then
+    /// fails with [`DbError::NotFound`].
+    async fn replace_list(
+        &self,
+        account_id: &str,
+        kind: AccountListKind,
+        synced_at: &str,
+        entries: &[AccountRepoEntry],
+        truncated: bool,
+    ) -> Result<(), DbError>;
+
+    /// One page of the snapshot of the account's list `kind`, ordered by the
+    /// contract: rows without `listed_at` last, then newest `listed_at`
+    /// first, then `full_name`. `query.q` keeps the rows whose `full_name`
+    /// contains it, ignoring case; with a `query.dock_id`,
+    /// `query.only_actionable` additionally keeps only the rows in state
+    /// `new` or `not_in_dock`. Filters run before paging. Fails with
+    /// [`DbError::NotFound`] when the account does not exist.
+    async fn list_repos(
+        &self,
+        account_id: &str,
+        kind: AccountListKind,
+        query: &AccountRepoQuery,
+    ) -> Result<AccountRepoListing, DbError>;
+
+    /// The repositories of `platform` whose owner and name equal one of
+    /// `keys` — lowercase `(owner, repo)` pairs — ignoring case. The map is
+    /// keyed by the lowercase `"owner/repo"` and holds every match, oldest
+    /// first; a key without a match is absent.
+    async fn find_identities(
+        &self,
+        platform: &str,
+        keys: &[(String, String)],
+    ) -> Result<HashMap<String, Vec<GitRepository>>, DbError>;
 }

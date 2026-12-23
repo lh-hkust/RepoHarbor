@@ -22,6 +22,7 @@ pub mod m20260924_sync_item_timeout;
 pub mod m20261209_sync_item_type_source;
 pub mod m20261214_backfill_sync_item_repo_id;
 pub mod m20261216_repo_storage_snapshots;
+pub mod m20261223_platform_accounts;
 
 pub use m20250902_initial::M20250902Initial;
 pub use m20250904_dirty::M20250904Dirty;
@@ -45,6 +46,7 @@ pub use m20260924_sync_item_timeout::M20260924SyncItemTimeout;
 pub use m20261209_sync_item_type_source::M20261209SyncItemTypeSource;
 pub use m20261214_backfill_sync_item_repo_id::M20261214BackfillSyncItemRepoId;
 pub use m20261216_repo_storage_snapshots::M20261216RepoStorageSnapshots;
+pub use m20261223_platform_accounts::M20261223PlatformAccounts;
 
 use sea_orm_migration::prelude::*;
 
@@ -75,6 +77,7 @@ impl MigratorTrait for Migrator {
             Box::new(M20261209SyncItemTypeSource),
             Box::new(M20261214BackfillSyncItemRepoId),
             Box::new(M20261216RepoStorageSnapshots),
+            Box::new(M20261223PlatformAccounts),
         ]
     }
 }

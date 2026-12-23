@@ -31,6 +31,9 @@ async fn test_migration_creates_all_tables() {
         "folder_groups",
         "git_repositories",
         "notifications",
+        "platform_account_lists",
+        "platform_account_repos",
+        "platform_accounts",
         "platform_tokens",
         "repo_storage_snapshots",
         "root_directories",
@@ -46,7 +49,7 @@ async fn test_migration_creates_all_tables() {
 
     assert_eq!(
         tables, expected,
-        "all 16 tables should exist after migration"
+        "all 19 tables should exist after migration"
     );
 }
 
@@ -514,4 +517,291 @@ async fn test_repo_storage_snapshots_migration_keeps_existing_storage_snapshots(
         before,
         "existing storage_snapshots rows must be left untouched"
     );
+}
+
+// Platform accounts: three tables added by m20261223_platform_accounts.
+
+/// One column as `PRAGMA table_info` reports it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct ColumnInfo {
+    name: String,
+    sql_type: String,
+    not_null: i64,
+    default: Option<String>,
+    /// Position in the primary key, counted from 1; 0 outside the key.
+    primary_key: i64,
+}
+
+async fn table_columns(db: &DatabaseConnection, table: &str) -> Vec<ColumnInfo> {
+    db.query_all_raw(sea_orm::Statement::from_string(
+        sea_orm::DatabaseBackend::Sqlite,
+        format!("PRAGMA table_info({table})"),
+    ))
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| ColumnInfo {
+        name: row.try_get::<String>("", "name").unwrap(),
+        sql_type: row.try_get::<String>("", "type").unwrap(),
+        not_null: row.try_get::<i64>("", "notnull").unwrap(),
+        default: row.try_get::<Option<String>>("", "dflt_value").unwrap(),
+        primary_key: row.try_get::<i64>("", "pk").unwrap(),
+    })
+    .collect()
+}
+
+fn column(
+    name: &str,
+    sql_type: &str,
+    not_null: bool,
+    default: Option<&str>,
+    primary_key: i64,
+) -> ColumnInfo {
+    ColumnInfo {
+        name: name.to_string(),
+        sql_type: sql_type.to_string(),
+        not_null: i64::from(not_null),
+        default: default.map(str::to_string),
+        primary_key,
+    }
+}
+
+fn text(name: &str, primary_key: i64) -> ColumnInfo {
+    column(name, "TEXT", true, None, primary_key)
+}
+
+fn nullable_text(name: &str) -> ColumnInfo {
+    column(name, "TEXT", false, None, 0)
+}
+
+/// A boolean stored as 0 or 1.
+fn flag(name: &str) -> ColumnInfo {
+    column(name, "INTEGER", true, Some("0"), 0)
+}
+
+/// Names of the columns of index `index`, in the index's order.
+async fn index_columns(db: &DatabaseConnection, index: &str) -> Vec<String> {
+    db.query_all_raw(sea_orm::Statement::from_string(
+        sea_orm::DatabaseBackend::Sqlite,
+        format!("PRAGMA index_info({index})"),
+    ))
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| row.try_get::<String>("", "name").unwrap())
+    .collect()
+}
+
+const ACCOUNT_IDENTITY_INDEX: &str = "idx_platform_accounts_platform_remote_id";
+const ACCOUNT_TABLES: [&str; 3] = [
+    "platform_accounts",
+    "platform_account_lists",
+    "platform_account_repos",
+];
+
+#[tokio::test]
+async fn test_platform_account_tables_follow_the_contract() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    // SQLite reports sea-query's `big_integer` as INTEGER, its 64-bit type.
+    assert_eq!(
+        table_columns(&db, "platform_accounts").await,
+        vec![
+            text("id", 1),
+            text("platform", 0),
+            column("remote_id", "INTEGER", true, None, 0),
+            text("login", 0),
+            nullable_text("display_name"),
+            nullable_text("avatar_url"),
+            nullable_text("profile_url"),
+            text("token", 0),
+            text("created_at", 0),
+            text("updated_at", 0),
+            nullable_text("last_verified_at"),
+        ]
+    );
+
+    assert_eq!(
+        table_columns(&db, "platform_account_lists").await,
+        vec![
+            text("account_id", 1),
+            text("list_kind", 2),
+            text("synced_at", 0),
+            column("item_count", "INTEGER", true, None, 0),
+            flag("truncated"),
+        ],
+        "the composite key is (account_id, list_kind) in this order"
+    );
+
+    assert_eq!(
+        table_columns(&db, "platform_account_repos").await,
+        vec![
+            text("account_id", 1),
+            text("list_kind", 2),
+            column("remote_id", "INTEGER", true, None, 3),
+            text("owner", 0),
+            text("repo", 0),
+            text("full_name", 0),
+            text("html_url", 0),
+            nullable_text("description"),
+            flag("is_private"),
+            flag("is_archived"),
+            flag("is_fork"),
+            nullable_text("default_branch"),
+            nullable_text("listed_at"),
+        ],
+        "the composite key is (account_id, list_kind, remote_id) in this order"
+    );
+    // A composite primary key is backed by SQLite's own automatic index;
+    // the contract adds no index beyond it.
+    for table in ["platform_account_repos", "platform_account_lists"] {
+        let indexes = index_list(&db, table).await;
+        assert!(
+            indexes
+                .iter()
+                .all(|(name, _)| name.starts_with("sqlite_autoindex_")),
+            "{table} carries no index but its primary key, got {indexes:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn test_platform_accounts_have_one_unique_identity_index() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    let indexes = index_list(&db, "platform_accounts").await;
+    assert!(
+        indexes.contains(&(ACCOUNT_IDENTITY_INDEX.to_string(), 1)),
+        "the unique index must exist, got {indexes:?}"
+    );
+    assert_eq!(
+        index_columns(&db, ACCOUNT_IDENTITY_INDEX).await,
+        vec!["platform", "remote_id"],
+        "the index columns must follow the contract order"
+    );
+
+    // Re-applying must be a no-op: once through the migrator (which skips
+    // the recorded migration) and once by running the migration itself
+    // (which relies on `if_not_exists`).
+    Migrator::up(&db, None).await.unwrap();
+    let manager = sea_orm_migration::SchemaManager::new(&db);
+    repoharbor_core::db::migration::M20261223PlatformAccounts
+        .up(&manager)
+        .await
+        .unwrap();
+    assert_eq!(
+        index_list(&db, "platform_accounts").await,
+        indexes,
+        "re-running the migration must not create a second index"
+    );
+
+    // The index is what makes the same identity one account.
+    db.execute_unprepared(
+        "INSERT INTO platform_accounts (id, platform, remote_id, login, token, created_at, updated_at) VALUES ('a', 'github', 1, 'octocat', 't', '2026-12-23 00:00:00', '2026-12-23 00:00:00')",
+    )
+    .await
+    .unwrap();
+    let duplicate = db
+        .execute_unprepared(
+            "INSERT INTO platform_accounts (id, platform, remote_id, login, token, created_at, updated_at) VALUES ('b', 'github', 1, 'renamed', 't', '2026-12-23 00:00:00', '2026-12-23 00:00:00')",
+        )
+        .await;
+    assert!(duplicate.is_err(), "(platform, remote_id) is unique");
+    db.execute_unprepared(
+        "INSERT INTO platform_accounts (id, platform, remote_id, login, token, created_at, updated_at) VALUES ('c', 'gitlab', 1, 'octocat', 't', '2026-12-23 00:00:00', '2026-12-23 00:00:00')",
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn test_platform_accounts_migration_down_drops_tables_and_up_restores_them() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    db.execute_unprepared(
+        "INSERT INTO platform_accounts (id, platform, remote_id, login, token, created_at, updated_at) VALUES ('account-1', 'github', 1, 'octocat', 't', '2026-12-23 00:00:00', '2026-12-23 00:00:00')",
+    )
+    .await
+    .unwrap();
+    db.execute_unprepared(
+        "INSERT INTO platform_account_lists (account_id, list_kind, synced_at, item_count) VALUES ('account-1', 'starred', '2026-12-23 00:00:00', 1)",
+    )
+    .await
+    .unwrap();
+    db.execute_unprepared(
+        "INSERT INTO platform_account_repos (account_id, list_kind, remote_id, owner, repo, full_name, html_url) VALUES ('account-1', 'starred', 10, 'octocat', 'hello', 'octocat/hello', 'https://github.com/octocat/hello')",
+    )
+    .await
+    .unwrap();
+    // Rows of tables the migration does not own must survive both directions.
+    db.execute_unprepared(
+        "INSERT INTO platform_tokens (platform, token, updated_at) VALUES ('github', 'platform-token', '2026-12-23 00:00:00')",
+    )
+    .await
+    .unwrap();
+
+    let manager = sea_orm_migration::SchemaManager::new(&db);
+    repoharbor_core::db::migration::M20261223PlatformAccounts
+        .down(&manager)
+        .await
+        .unwrap();
+    for table in ACCOUNT_TABLES {
+        assert!(!table_exists(&db, table).await, "down must drop {table}");
+    }
+    assert_eq!(
+        count_rows(&db, "platform_tokens").await,
+        1,
+        "rows of other tables must survive down"
+    );
+    assert_eq!(count_rows(&db, "settings").await, 6);
+
+    repoharbor_core::db::migration::M20261223PlatformAccounts
+        .up(&manager)
+        .await
+        .unwrap();
+    for table in ACCOUNT_TABLES {
+        assert!(table_exists(&db, table).await, "up must restore {table}");
+        assert_eq!(
+            count_rows(&db, table).await,
+            0,
+            "{table} starts empty again"
+        );
+    }
+    assert_eq!(count_rows(&db, "platform_tokens").await, 1);
+    assert!(!index_list(&db, "platform_accounts").await.is_empty());
+}
+
+#[tokio::test]
+async fn test_platform_accounts_migration_leaves_existing_rows_untouched() {
+    let db = setup_memory_db().await;
+    // Apply everything except the new tables: the first 22 migrations end
+    // at m20261216_repo_storage_snapshots.
+    Migrator::up(&db, Some(22)).await.unwrap();
+    for table in ACCOUNT_TABLES {
+        assert!(!table_exists(&db, table).await);
+    }
+    db.execute_unprepared(
+        "INSERT INTO platform_tokens (platform, token, updated_at) VALUES ('github', 'platform-token', '2026-12-23 00:00:00')",
+    )
+    .await
+    .unwrap();
+    db.execute_unprepared(
+        "INSERT INTO git_repositories (id, url, owner, repo) VALUES ('repo-1', 'https://github.com/owner/repo', 'owner', 'repo')",
+    )
+    .await
+    .unwrap();
+    let settings_before = count_rows(&db, "settings").await;
+
+    Migrator::up(&db, None).await.unwrap();
+
+    for table in ACCOUNT_TABLES {
+        assert!(table_exists(&db, table).await);
+        assert_eq!(count_rows(&db, table).await, 0, "{table} starts empty");
+    }
+    assert_eq!(count_rows(&db, "platform_tokens").await, 1);
+    assert_eq!(count_rows(&db, "git_repositories").await, 1);
+    assert_eq!(count_rows(&db, "settings").await, settings_before);
 }

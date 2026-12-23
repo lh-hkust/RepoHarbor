@@ -65,7 +65,7 @@ impl SettingsRepository for SettingsRepo {
 
         let txn = self.db.begin().await?;
 
-        let tables: [&str; 14] = [
+        let tables: [&str; 17] = [
             "sync_tasks",
             "run_logs",
             "schedules",
@@ -80,6 +80,9 @@ impl SettingsRepository for SettingsRepo {
             "repo_storage_snapshots",
             "storage_stats_cache",
             "platform_tokens",
+            "platform_account_repos",
+            "platform_account_lists",
+            "platform_accounts",
         ];
 
         for table in &tables {
@@ -98,6 +101,9 @@ impl SettingsRepository for SettingsRepo {
                 "repo_storage_snapshots" => "DELETE FROM repo_storage_snapshots",
                 "storage_stats_cache" => "DELETE FROM storage_stats_cache",
                 "platform_tokens" => "DELETE FROM platform_tokens",
+                "platform_account_repos" => "DELETE FROM platform_account_repos",
+                "platform_account_lists" => "DELETE FROM platform_account_lists",
+                "platform_accounts" => "DELETE FROM platform_accounts",
                 _ => unreachable!(),
             };
             txn.execute_unprepared(sql).await?;
