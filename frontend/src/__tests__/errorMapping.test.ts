@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { translations } from '../i18n';
 import type { TranslationKey } from '../i18n';
-import { mapApiError, toastError, dispatchErrorToast, parseRetrySeconds } from '../utils/errorMapping';
+import { mapApiError, toastError, toastErrorItem, dispatchErrorToast, parseRetrySeconds } from '../utils/errorMapping';
 import { ApiRequestError } from '../api';
 
 const en = (key: TranslationKey) => translations.en[key] ?? key;
@@ -340,6 +340,30 @@ describe('toastError', () => {
     ), 'syncFailed');
     expect(payload.type).toBe('warning');
     expect(payload.message).toBe('同步失败: 同步进行中，请稍后再试。（sync_in_progress: task 42 still running）');
+  });
+});
+
+describe('toastErrorItem (F4)', () => {
+  // F4: the failure-side twin of the success attribution key — the context
+  // key carries a {name} placeholder (syncFailedItem) whose shape mirrors
+  // syncCompletedItem, and the name lands in the prefix exactly like
+  // 'octo/repo (main): Sync completed' does on the success side.
+  it('prefixes the failure toast with the item name and keeps the two-tier presentation (F4-V1)', () => {
+    const payload = toastErrorItem(zh, { message: 'network error', errorCategory: 'network' }, 'repo-a (main)');
+    expect(payload.type).toBe('error');
+    expect(payload.message).toBe('repo-a (main)：同步失败: 网络错误，请检查连接或代理设置。（network error）');
+  });
+
+  it('keeps the half-width punctuation form in English', () => {
+    const payload = toastErrorItem(en, { message: 'network error', errorCategory: 'network' }, 'repo-a (main)');
+    expect(payload.type).toBe('error');
+    expect(payload.message).toBe('repo-a (main): Sync failed: Network error. Check the connection or proxy settings. (network error)');
+  });
+
+  it('passes the warning level through with the attributed prefix', () => {
+    const payload = toastErrorItem(zh, new ApiRequestError('invalid value for field item_type', 'validation', 400), 'repo-b (dev)');
+    expect(payload.type).toBe('warning');
+    expect(payload.message).toBe('repo-b (dev)：同步失败: 请求无效，请检查输入内容。（invalid value for field item_type）');
   });
 });
 

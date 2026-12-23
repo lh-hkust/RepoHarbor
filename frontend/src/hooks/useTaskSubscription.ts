@@ -5,6 +5,7 @@ import { TASK_TERMINAL_STATES, TASK_PARKED_STATUSES } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { SYNC_COMPLETED_TOAST_GROUP } from '../utils/toastAggregation';
 import { logger } from '../utils/logger';
+import { toastError, toastErrorItem } from '../utils/errorMapping';
 
 /** Interval of the REST status poll that replaces a dead task event stream. */
 const POLL_INTERVAL_MS = 3000;
@@ -190,13 +191,23 @@ export function useTaskSubscription({
           });
         } else if (status.state === 'awaiting_confirmation') {
           onTerminal?.(false, status.state);
-          onToast({ message: status.error_message || t('statusAwaitingToast'), type: 'warning' });
+          // F4 (P2): the category-aware payload lets the parked statuses
+          // localize through the F3 park vocabulary (license_type_change
+          // toasts as warning) while the awaiting/partial fallback keys
+          // stay the empty-message degradation.
+          onToast(toastError(t, { message: status.error_message || t('statusAwaitingToast'), errorCategory: status.error_category }));
         } else if (status.state === 'partial') {
           onTerminal?.(true);
-          onToast({ message: status.error_message || t('statusPartialToast'), type: 'info' });
+          onToast(toastError(t, { message: status.error_message || t('statusPartialToast'), errorCategory: status.error_category }));
         } else {
           onTerminal?.(false, status.error_message || status.state);
-          onToast({ message: `${t('syncFailed')}: ${status.error_message || status.state}`, type: 'error' });
+          // F4: the polling failure toast carries the item attribution
+          // (T3 :185 precedent) with the localized category copy and the
+          // raw text as the parenthesized detail — the raw
+          // "中文前缀 + 英文正文" concatenation is gone.
+          const name = getItemName?.(itemId);
+          const failure = { message: status.error_message || status.state, errorCategory: status.error_category };
+          onToast(name !== undefined ? toastErrorItem(t, failure, name) : toastError(t, failure));
         }
       }, POLL_INTERVAL_MS);
       setPollInterval(itemId, interval);
@@ -264,13 +275,14 @@ export function useTaskSubscription({
         removeTaskProgress(itemId);
         unregisterActiveTask(itemId);
         updateSyncItemState(itemId, 'idle');
-        onToast({ message: t('syncFailed'), type: 'error' });
+        const name = getItemName?.(itemId);
+        onToast({ message: name !== undefined ? t('syncFailedItem').replace('{name}', name) : t('syncFailed'), type: 'error' });
         onTerminal?.(false, t('syncFailed'));
         if (refreshAll) void refreshAll().catch(e => logger.error('refreshAll failed:', e));
       }
     });
     setEventSource(itemId, es);
-  }, [updateTaskProgress, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, hasEventSource, setEventSource, acquirePollSlot, releasePollSlot, startRestPolling, updateSyncItemState, unregisterActiveTask, onToast, t]);
+  }, [updateTaskProgress, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, hasEventSource, setEventSource, acquirePollSlot, releasePollSlot, startRestPolling, updateSyncItemState, unregisterActiveTask, onToast, t, getItemName]);
 
   const subscribeToTaskEventsTwoPhase = useCallback((
     itemId: string,
@@ -305,7 +317,8 @@ export function useTaskSubscription({
               removeTaskProgress(itemId);
               unregisterActiveTask(itemId);
               updateSyncItemState(itemId, 'idle');
-              onToast({ message: t('syncFailed'), type: 'error' });
+              const name = getItemName?.(itemId);
+              onToast({ message: name !== undefined ? t('syncFailedItem').replace('{name}', name) : t('syncFailed'), type: 'error' });
               onTerminal?.(false, t('syncFailed'));
               if (refreshAll) void refreshAll().catch(e => logger.error('refreshAll failed:', e));
             });
@@ -324,7 +337,8 @@ export function useTaskSubscription({
           removeTaskProgress(itemId);
           unregisterActiveTask(itemId);
           updateSyncItemState(itemId, 'idle');
-          onToast({ message: t('syncFailed'), type: 'error' });
+          const name = getItemName?.(itemId);
+          onToast({ message: name !== undefined ? t('syncFailedItem').replace('{name}', name) : t('syncFailed'), type: 'error' });
           onTerminal?.(false, t('syncFailed'));
           if (refreshAll) void refreshAll().catch(e => logger.error('refreshAll failed:', e));
         }
@@ -333,7 +347,7 @@ export function useTaskSubscription({
     };
 
     subscribePhase(previewTaskId, true);
-  }, [updateTaskProgress, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, hasEventSource, setEventSource, setActiveTask, registerActiveTask, acquirePollSlot, releasePollSlot, startRestPolling, updateSyncItemState, unregisterActiveTask, onToast, t]);
+  }, [updateTaskProgress, getEventSource, removeEventSource, removeActiveTask, removeTaskProgress, hasEventSource, setEventSource, setActiveTask, registerActiveTask, acquirePollSlot, releasePollSlot, startRestPolling, updateSyncItemState, unregisterActiveTask, onToast, t, getItemName]);
 
   return { startRestPolling, subscribeToTaskEvents, subscribeToTaskEventsTwoPhase };
 }

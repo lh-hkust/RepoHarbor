@@ -369,3 +369,15 @@ export function dispatchErrorToast(t: TranslateFn, error: unknown, context?: Tra
     detail: toastError(t, error, context),
   }));
 }
+
+/**
+ * F4: attributed failure toast — the T3 success-path parity for failures.
+ * The context key must carry a {name} placeholder (syncFailedItem); the
+ * name is interpolated into the prefix exactly like syncCompletedItem.
+ */
+export function toastErrorItem(
+  t: TranslateFn, error: unknown, name: string, context: TranslationKey = 'syncFailedItem',
+): ErrorToastPayload {
+  const payload = toastError(t, error, context);
+  return { ...payload, message: payload.message.replace('{name}', name) };
+}

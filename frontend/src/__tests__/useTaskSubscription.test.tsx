@@ -11,6 +11,7 @@ import { cancelPollSlotWait, useTaskSubscription } from '../hooks/useTaskSubscri
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import type { TaskTerminalSink } from '../hooks/useTaskSubscription';
 import { SYNC_COMPLETED_TOAST_GROUP } from '../utils/toastAggregation';
+import { mapApiError } from '../utils/errorMapping';
 
 // Keep the real ApiRequestError / isNotFoundError: the "task not found" branch
 // must key on the HTTP status code, not on the error text.
@@ -568,6 +569,81 @@ describe('useTaskSubscription REST polling fallback (T19b / ER-21, ER-22)', () =
         type: 'success',
         group: SYNC_COMPLETED_TOAST_GROUP,
       });
+    });
+  });
+
+  describe('polling failure attribution (F4)', () => {
+    const failed: TaskStatusResponse = {
+      state: 'failed', phase: null, current: null, total: null,
+      error_message: 'git error: fatal: bad object', error_category: 'git_error',
+    };
+    const zh = (key: TranslationKey) => translations.zh[key] ?? key;
+
+    it('attributes the polling failure toast with the name, localized category and two-tier detail (F4-V3)', async () => {
+      const getItemName = vi.fn<(itemId: string) => string | undefined>().mockReturnValue('repo-b');
+      const params = makeParams({
+        acquirePollSlot: vi.fn().mockReturnValue(true),
+        releasePollSlot: vi.fn(),
+        getItemName,
+        t: zh,
+      });
+      statusApi().mockResolvedValue(failed);
+      const { result } = renderHook(() => useTaskSubscription(params));
+      act(() => result.current.startRestPolling('item-1', 'task-1'));
+
+      await advance(POLL_MS);
+      expect(params.onToast).toHaveBeenCalledTimes(1);
+      expect(params.onToast).toHaveBeenCalledWith({
+        message: 'repo-b：同步失败: 服务器或 Git 错误。（git error: fatal: bad object）',
+        type: 'error',
+      });
+    });
+
+    it('degrades to the anonymous two-tier failure toast when the name resolves to nothing (F4-V3)', async () => {
+      const getItemName = vi.fn<(itemId: string) => string | undefined>().mockReturnValue(undefined);
+      const params = makeParams({
+        acquirePollSlot: vi.fn().mockReturnValue(true),
+        releasePollSlot: vi.fn(),
+        getItemName,
+        t: zh,
+      });
+      statusApi().mockResolvedValue(failed);
+      const { result } = renderHook(() => useTaskSubscription(params));
+      act(() => result.current.startRestPolling('item-1', 'task-1'));
+
+      await advance(POLL_MS);
+      expect(params.onToast).toHaveBeenCalledTimes(1);
+      expect(params.onToast).toHaveBeenCalledWith({
+        message: '服务器或 Git 错误。（git error: fatal: bad object）',
+        type: 'error',
+      });
+    });
+
+    // F4-V4 asserts the F3 synergy: the awaiting/partial polling branches
+    // hand their toast to toastError, which gains the park category
+    // vocabulary (license_type_change) from the parallel F3 branch. F3 and
+    // F4 merge as siblings of this wave, so this case activates only on a
+    // tree that carries F3; on a pre-F3 tree it skips, matching the brief's
+    // batch plan ("acceptance after F3 merges").
+    const parkMappingPresent = (mapApiError(zh, { message: '', errorCategory: 'license_type_change' }).category as string) !== 'unknown';
+    (parkMappingPresent ? it : it.skip)('toasts awaiting_confirmation through the localized park category (F4-V4)', async () => {
+      const params = makeParams({
+        acquirePollSlot: vi.fn().mockReturnValue(true),
+        releasePollSlot: vi.fn(),
+        t: zh,
+      });
+      statusApi().mockResolvedValue({
+        state: 'awaiting_confirmation', phase: null, current: null, total: null,
+        error_message: null, error_category: 'license_type_change',
+      });
+      const { result } = renderHook(() => useTaskSubscription(params));
+      act(() => result.current.startRestPolling('item-1', 'task-1'));
+
+      await advance(POLL_MS);
+      expect(params.onToast).toHaveBeenCalledTimes(1);
+      const toast = vi.mocked(params.onToast).mock.calls[0]?.[0];
+      expect(toast?.type).toBe('warning');
+      expect(toast?.message).toContain('许可证类型变更');
     });
   });
 

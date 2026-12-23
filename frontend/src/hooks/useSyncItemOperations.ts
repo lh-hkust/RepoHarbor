@@ -10,7 +10,7 @@ import { triageDragMove409 } from './useDockDrop';
 import { formatSyncException, getSyncItemFallbackName } from '../utils/syncExceptions';
 import { SYNC_COMPLETED_TOAST_GROUP } from '../utils/toastAggregation';
 import { logger } from '../utils/logger';
-import { toastError } from '../utils/errorMapping';
+import { toastError, toastErrorItem } from '../utils/errorMapping';
 
 /**
  * Terminal outcome of one handleSync invocation. Reported exactly once, when
@@ -219,6 +219,17 @@ export function useSyncItemOperations({
     };
   };
 
+  /**
+   * F4: the failure-side twin of syncCompletedToast — the same
+   * view-lookup-first name resolution, then the flow's fallback, wrapped in
+   * the attributed toastErrorItem payload; a name that resolves to nothing
+   * degrades to the anonymous toastError form (the T3 :213 precedent).
+   */
+  const syncFailedToast = (itemId: string, error: unknown, fallbackName?: string): { message: string; type: 'error' | 'warning' } => {
+    const name = resolveItemName?.(itemId) ?? fallbackName;
+    return name !== undefined ? toastErrorItem(t, error, name) : toastError(t, error, 'syncFailed');
+  };
+
   const handleSync = useCallback(async (item: SyncItem, onTerminal?: SyncTerminalSink, options?: HandleSyncOptions) => {
     const refreshAll = async () => {
       await refreshFn();
@@ -254,7 +265,7 @@ export function useSyncItemOperations({
         clearSyncPhase(item.id);
         await refreshAll();
         if (isTaskFailureEvent(execEvent)) {
-          onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
+          onToast(toastErrorItem(t, { message: execEvent.error, errorCategory: execEvent.category }, getSyncItemFallbackName(item)));
           settle({ ok: false, error: execEvent.error });
         } else {
           onToast(syncCompletedToast(item.id, getSyncItemFallbackName(item)));
@@ -291,7 +302,7 @@ export function useSyncItemOperations({
           clearSyncPhase(item.id);
           await refreshAll();
           if (isTaskFailureEvent(execEvent)) {
-            onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
+            onToast(toastErrorItem(t, { message: execEvent.error, errorCategory: execEvent.category }, getSyncItemFallbackName(item)));
             settle({ ok: false, error: execEvent.error });
           } else {
             onToast(syncCompletedToast(item.id, getSyncItemFallbackName(item)));
@@ -300,7 +311,7 @@ export function useSyncItemOperations({
         }, settlePolling);
       } catch (e) {
         clearSyncPhase(item.id);
-        onToast(toastError(t, e, 'syncFailed'));
+        onToast(toastErrorItem(t, e, getSyncItemFallbackName(item)));
         settle({ ok: false, error: e instanceof Error ? e.message : String(e) });
         await refreshAll();
       }
@@ -331,7 +342,7 @@ export function useSyncItemOperations({
         subscribeToTask(result.task_id, async (event) => {
           if (isTaskFailureEvent(event)) {
             clearSyncPhase(item.id);
-            onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
+            onToast(toastErrorItem(t, { message: event.error, errorCategory: event.category }, getSyncItemFallbackName(item)));
             settle({ ok: false, error: event.error });
             await refreshAll();
             return;
@@ -374,7 +385,7 @@ export function useSyncItemOperations({
         if (!taskId) {
           clearSyncPhase(item.id);
           updateSyncItemState(item.id, item.current_state);
-          onToast({ message: t('syncFailed'), type: 'error' });
+          onToast({ message: t('syncFailedItem').replace('{name}', getSyncItemFallbackName(item)), type: 'error' });
           settle({ ok: false, error: t('syncFailed') });
           return;
         }
@@ -383,7 +394,7 @@ export function useSyncItemOperations({
         subscribeToTask(taskId, async (event) => {
           if (isTaskFailureEvent(event)) {
             clearSyncPhase(item.id);
-            onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
+            onToast(toastErrorItem(t, { message: event.error, errorCategory: event.category }, getSyncItemFallbackName(item)));
             settle({ ok: false, error: event.error });
             await refreshAll();
             return;
@@ -460,7 +471,7 @@ export function useSyncItemOperations({
               }
             } catch (e) {
               clearSyncPhase(item.id);
-              onToast(toastError(t, e, 'syncFailed'));
+              onToast(toastErrorItem(t, e, getSyncItemFallbackName(item)));
               settle({ ok: false, error: e instanceof Error ? e.message : String(e) });
               await refreshAll();
             }
@@ -485,7 +496,7 @@ export function useSyncItemOperations({
       if (isConflict || msg.includes('already running') || msg.includes('sync in progress')) {
         onToast({ message: t('syncInProgress'), type: 'error' });
       } else {
-        onToast(toastError(t, e, 'syncFailed'));
+        onToast(toastErrorItem(t, e, getSyncItemFallbackName(item)));
       }
       await refreshAll();
     }
@@ -499,7 +510,7 @@ export function useSyncItemOperations({
       onToast({ message: next ? t('paused') : t('resumeSchedule'), type: 'success' });
       await refreshFn();
     } catch (e) {
-      onToast(toastError(t, e, 'syncFailed'));
+      onToast(toastErrorItem(t, e, getSyncItemFallbackName(item)));
     }
   }, [updateSyncItemState, onToast, t, refreshFn]);
 
@@ -699,13 +710,13 @@ export function useSyncItemOperations({
       subscribeToTaskEvents(itemId, result.task_id, (event) => {
         refreshAll();
         if (isTaskFailureEvent(event)) {
-          onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
+          onToast(syncFailedToast(itemId, { message: event.error, errorCategory: event.category }));
         } else {
           onToast(syncCompletedToast(itemId));
         }
       }, refreshAll);
     } catch (e) {
-      onToast(toastError(t, e, 'syncFailed'));
+      onToast(syncFailedToast(itemId, e));
     }
   }, [pendingMismatchItemId, refreshFn, updateSyncItemState, onToast, t, resolveItemName, registerActiveTask, setActiveTask, subscribeToTaskEvents]);
 
@@ -735,14 +746,14 @@ export function useSyncItemOperations({
           return;
         }
         if (isTaskFailureEvent(event)) {
-          onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
+          onToast(syncFailedToast(itemId, { message: event.error, errorCategory: event.category }));
         } else {
           onToast(syncCompletedToast(itemId));
         }
       }, refreshAll, () => clearSyncPhase(itemId));
     } catch (e) {
       clearSyncPhase(itemId);
-      onToast(toastError(t, e, 'syncFailed'));
+      onToast(syncFailedToast(itemId, e));
       await refreshFn();
     }
   }, [releasePreviewItemId, refreshFn, updateSyncItemState, onToast, t, resolveItemName, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase, setReleasePreviewSlot]);
@@ -774,14 +785,14 @@ export function useSyncItemOperations({
         clearSyncPhase(itemId);
         await refreshFn();
         if (isTaskFailureEvent(event)) {
-          onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
+          onToast(syncFailedToast(itemId, { message: event.error, errorCategory: event.category }, itemName));
         } else {
           onToast(syncCompletedToast(itemId, itemName));
         }
       }, undefined, () => clearSyncPhase(itemId));
     } catch (e) {
       clearSyncPhase(itemId);
-      onToast(toastError(t, e, 'syncFailed'));
+      onToast(syncFailedToast(itemId, e, itemName));
       await refreshFn();
     }
   }, [sourceConfirm, updateSyncItemState, onToast, t, resolveItemName, refreshFn, registerActiveTask, setActiveTask, subscribeToTaskEvents, setSyncPhase, clearSyncPhase, setSourceConfirmGuarded]);

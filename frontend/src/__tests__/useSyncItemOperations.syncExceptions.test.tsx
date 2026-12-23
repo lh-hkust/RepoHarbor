@@ -74,6 +74,12 @@ const templates: Record<string, string> = {
   sourceSyncExceptionToast: 'Detected {count} exception(s) — review them in the confirmation dialog',
   exceptionMassDeletion: 'Mass Deletion Warning',
   exceptionMassDeletionDetail: 'deleted {deleted}/{total} ({percent})',
+  // F4: the attributed failure prefix mirrors the success-side template.
+  syncFailedItem: '{name}: Sync failed',
+  // F4: the anonymous-degradation case renders the real unknown-category
+  // copy and detail suffix (the failure-side twin of T3's anonymous key).
+  errorCategoryUnknown: 'Request failed.',
+  errorDetailSuffix: ' ({detail})',
 };
 const t = (key: TranslationKey) => templates[key] ?? key;
 
@@ -132,7 +138,7 @@ function makeItem(id: string, item_type: 'source' | 'release', sourcePath = ''):
 
 type OpsParams = Parameters<typeof useSyncItemOperations>[0];
 
-function makeParams(): OpsParams {
+function makeParams(overrides: Partial<OpsParams> = {}): OpsParams {
   return {
     refreshFn: vi.fn().mockResolvedValue(undefined),
     onToast: vi.fn(),
@@ -145,11 +151,12 @@ function makeParams(): OpsParams {
     onOperationCompleted: () => () => {},
     acquirePollSlot: () => true,
     releasePollSlot: vi.fn(),
+    ...overrides,
   };
 }
 
-function mountHook() {
-  const params = makeParams();
+function mountHook(overrides: Partial<OpsParams> = {}) {
+  const params = makeParams(overrides);
   const rendered = renderHook(() => useSyncItemOperations(params), { wrapper: ProgressProvider });
   return { params, ...rendered };
 }
@@ -415,6 +422,11 @@ describe('useSyncItemOperations task failure gate (F1)', () => {
     expect(onTerminal).toHaveBeenCalledTimes(1);
     expect(onTerminal).toHaveBeenCalledWith({ ok: false, error: 'boom' });
     expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    // F4-V2: the failure toast carries the item attribution prefix.
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      message: expect.stringContaining('harbor-core (main): Sync failed'),
+    }));
     expect(vi.mocked(api.execute)).not.toHaveBeenCalled();
   });
 
@@ -525,5 +537,215 @@ describe('useSyncItemOperations task failure gate (F1)', () => {
     // record stays the checksum park, never a second failure settle.
     expect(onTerminal).toHaveBeenCalledTimes(1);
     expect(onTerminal).toHaveBeenCalledWith({ ok: false, error: 'statusAwaitingConfirmation' });
+  });
+});
+
+describe('useSyncItemOperations failure toast attribution (F4)', () => {
+  /** U4a-1b shape: park a source preview with exceptions, then confirm it. */
+  async function parkSourcePreviewAndConfirm(result: { current: ReturnType<typeof useSyncItemOperations> }) {
+    const item = makeItem('item-s1', 'source', 'repos/harbor-core');
+    await act(async () => { await result.current.handleSync(item); });
+    await driveTaskEvent('preview-task-item-s1', {
+      type: 'task_completed',
+      task_id: 'preview-task-item-s1',
+      dock_id: 'dock-1',
+      item_id: 'item-s1',
+      ...parkedReason,
+      preview_id: 'pv-exc',
+      preview: massDeletion,
+    });
+    expect(result.current.sourceConfirm).toMatchObject({ itemId: 'item-s1', itemName: 'harbor-core (main)' });
+    return item;
+  }
+
+  /** F1-V9 shape: park a release checksum conflict, ready for a decision. */
+  async function parkReleaseChecksumConflict(result: { current: ReturnType<typeof useSyncItemOperations> }) {
+    const item = makeItem('item-r1', 'release');
+    await act(async () => { await result.current.handleSync(item, undefined, { autoExecute: true }); });
+    await driveTaskEvent('preview-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'preview-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      preview_id: 'pv-r1',
+      preview: releasePreview,
+    });
+    await waitFor(() => expect(vi.mocked(api.syncReleases)).toHaveBeenCalledTimes(1));
+    await driveTaskEvent('exec-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'exec-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      status: 'awaiting_confirmation',
+      error: null,
+      checksum_mismatches: [{ path: 'v1.0.0/app.zip', old_checksum: 'aaa', new_checksum: 'bbb' }],
+    });
+    await waitFor(() => expect(result.current.checksumMismatches).not.toBeNull());
+    return item;
+  }
+
+  it('F4-V6: the source-confirm execution failure toast carries the confirm dialog item name', async () => {
+    const { result, params } = mountHook();
+    await parkSourcePreviewAndConfirm(result);
+    await act(async () => { await result.current.handleSourceConfirmExecute(); });
+
+    await driveTaskEvent('exec-task-pv-exc', {
+      type: 'task_completed',
+      task_id: 'exec-task-pv-exc',
+      dock_id: 'dock-1',
+      item_id: 'item-s1',
+      status: 'failed',
+      error: 'boom',
+    });
+
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      message: expect.stringContaining('harbor-core (main): Sync failed'),
+    }));
+  });
+
+  it('F4-V6: the source-confirm execution catch toast carries the confirm dialog item name', async () => {
+    const { result, params } = mountHook();
+    await parkSourcePreviewAndConfirm(result);
+    vi.mocked(api.execute).mockRejectedValueOnce(new Error('boom'));
+
+    await act(async () => { await result.current.handleSourceConfirmExecute(); });
+
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      message: expect.stringContaining('harbor-core (main): Sync failed'),
+    }));
+  });
+
+  it('F4-V6: the checksum action failure toast carries the resolved item name', async () => {
+    const resolveItemName = vi.fn<(itemId: string) => string | undefined>().mockReturnValue('harbor-core (main)');
+    const { result, params } = mountHook({ resolveItemName });
+    await parkReleaseChecksumConflict(result);
+
+    await act(async () => { await result.current.handleChecksumAction('keep_existing'); });
+    expect(vi.mocked(api.syncReleases)).toHaveBeenCalledTimes(2);
+
+    await driveTaskEvent('exec-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'exec-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      status: 'failed',
+      error: 'boom',
+    });
+
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      message: expect.stringContaining('harbor-core (main): Sync failed'),
+    }));
+  });
+
+  it('F4-V6: the checksum action catch toast carries the resolved item name', async () => {
+    const resolveItemName = vi.fn<(itemId: string) => string | undefined>().mockReturnValue('harbor-core (main)');
+    const { result, params } = mountHook({ resolveItemName });
+    await parkReleaseChecksumConflict(result);
+    vi.mocked(api.syncReleases).mockRejectedValueOnce(new Error('boom'));
+
+    await act(async () => { await result.current.handleChecksumAction('keep_existing'); });
+
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      message: expect.stringContaining('harbor-core (main): Sync failed'),
+    }));
+  });
+
+  it('F4-V6: the release preview confirm failure toast carries the resolved item name', async () => {
+    const resolveItemName = vi.fn<(itemId: string) => string | undefined>().mockReturnValue('harbor-core (main)');
+    const { result, params } = mountHook({ resolveItemName });
+    const item = makeItem('item-r1', 'release');
+    await act(async () => { await result.current.handleSync(item); });
+    await driveTaskEvent('preview-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'preview-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      preview_id: 'pv-r1',
+      preview: releasePreview,
+    });
+    await act(async () => { await result.current.handleReleasePreviewConfirm('pv-r1'); });
+    expect(vi.mocked(api.syncReleases)).toHaveBeenCalledTimes(1);
+
+    await driveTaskEvent('exec-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'exec-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      status: 'failed',
+      error: 'boom',
+    });
+
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      message: expect.stringContaining('harbor-core (main): Sync failed'),
+    }));
+  });
+
+  it('F4-V6: the release preview confirm catch toast carries the resolved item name', async () => {
+    const resolveItemName = vi.fn<(itemId: string) => string | undefined>().mockReturnValue('harbor-core (main)');
+    const { result, params } = mountHook({ resolveItemName });
+    const item = makeItem('item-r1', 'release');
+    await act(async () => { await result.current.handleSync(item); });
+    await driveTaskEvent('preview-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'preview-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      preview_id: 'pv-r1',
+      preview: releasePreview,
+    });
+    vi.mocked(api.syncReleases).mockRejectedValueOnce(new Error('boom'));
+
+    await act(async () => { await result.current.handleReleasePreviewConfirm('pv-r1'); });
+
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error',
+      message: expect.stringContaining('harbor-core (main): Sync failed'),
+    }));
+  });
+
+  it('F4: an unresolvable name degrades to the anonymous toastError form (pre-F4 behavior verbatim)', async () => {
+    const resolveItemName = vi.fn<(itemId: string) => string | undefined>().mockReturnValue(undefined);
+    const { result, params } = mountHook({ resolveItemName });
+    await parkReleaseChecksumConflict(result);
+
+    await act(async () => { await result.current.handleChecksumAction('keep_existing'); });
+    expect(vi.mocked(api.syncReleases)).toHaveBeenCalledTimes(2);
+
+    await driveTaskEvent('exec-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'exec-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      status: 'failed',
+      error: 'boom',
+    });
+
+    // The checksum callback has no fallback name, so a resolver miss leaves
+    // the name entirely unresolvable: the toast degrades to the anonymous
+    // toastError('syncFailed') form — the exact shape the pre-F4 call site
+    // produced, with no '{name}' attribution prefix.
+    expect(resolveItemName).toHaveBeenCalledWith('item-r1');
+    expect(params.onToast).toHaveBeenCalledWith({
+      message: 'syncFailed: Request failed. (boom)',
+      type: 'error',
+    });
+  });
+
+  it('F4: the no-task-id preview submission failure toast carries the item fallback name', async () => {
+    const { result, params } = mountHook();
+    const item = makeItem('item-s1', 'source', 'repos/harbor-core');
+    vi.mocked(api.preview).mockResolvedValueOnce([]);
+
+    await act(async () => { await result.current.handleSync(item); });
+
+    expect(params.onToast).toHaveBeenCalledWith({
+      message: 'harbor-core (main): Sync failed',
+      type: 'error',
+    });
   });
 });
