@@ -288,7 +288,13 @@ fn exception_summary(exception: &crate::error::SyncException) -> String {
             new_type,
             file,
             ..
-        } => format!("license type changed from {old_type} to {new_type} ({file})"),
+        } => {
+            if new_type.as_str() == crate::license::LICENSE_TYPE_REMOVED_MARK {
+                format!("license file removed (previously {old_type}) ({file})")
+            } else {
+                format!("license type changed from {old_type} to {new_type} ({file})")
+            }
+        }
         crate::error::SyncException::SourceUnavailable { category, message } => {
             format!("source unavailable ({category}): {message}")
         }
@@ -3851,5 +3857,33 @@ mod tests {
         let last_activity = now - 10;
         let result = compute_effective_max_concurrency(4, true, last_activity, now);
         assert_eq!(result, 2, "both conditions should use min(), not product");
+    }
+
+    #[test]
+    fn test_exception_summary_license_removed_uses_removed_wording() {
+        let exception = crate::error::SyncException::LicenseTypeChange {
+            old_type: "MIT".to_string(),
+            new_type: crate::license::LICENSE_TYPE_REMOVED_MARK.to_string(),
+            file: "LICENSE".to_string(),
+            severity: crate::error::ExceptionSeverity::Critical,
+        };
+        assert_eq!(
+            exception_summary(&exception),
+            "license file removed (previously MIT) (LICENSE)"
+        );
+    }
+
+    #[test]
+    fn test_exception_summary_license_type_change_wording_unchanged() {
+        let exception = crate::error::SyncException::LicenseTypeChange {
+            old_type: "MIT".to_string(),
+            new_type: "Apache-2.0".to_string(),
+            file: "LICENSE".to_string(),
+            severity: crate::error::ExceptionSeverity::Critical,
+        };
+        assert_eq!(
+            exception_summary(&exception),
+            "license type changed from MIT to Apache-2.0 (LICENSE)"
+        );
     }
 }

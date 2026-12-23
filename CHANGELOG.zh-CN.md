@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 修复
+
+- 许可证变更检测：license 文件被删除时现在报告原许可证类型与移除标记（`license file removed (previously MIT)`），不再把无意义的 `Unknown to Unknown` 送进失败提示；`identify_license` 优先读取 SPDX `License-Identifier` 声明头（未映射标识保持 Unknown 而非落入正文启发式——`BSL-1.0` 不再因 "usage" 一词被误判为 MIT），删除了会把任何含 "example" 文本误判为 MPL 的裸子串匹配，新增识别 6 个许可证文件名变体，且修改检查中不可读的 license 文件降级为 Unknown 而非静默跳过整个检测
+
 ### 新增
 
 - 存储统计：程序数据（数据目录）位于既没有渡口、也不是同步缓存所在盘的磁盘上时，概览标签页的「磁盘使用」卡片在图例下方显示一行「程序数据位于其他磁盘：{size}」——磁盘用量接口不提供该盘的容量，因此没有它的环形图，此前卡片对「程序数据」指标卡上的数字来自哪块磁盘没有任何说明

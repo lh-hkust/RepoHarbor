@@ -38,7 +38,24 @@ impl std::fmt::Display for LicenseType {
     }
 }
 
+/// F2: marker for the new_type of a deleted license file — "new" means the
+/// file is removed, not unknown. The exact string is a cross-language
+/// contract: the frontend maps it to its localized "removed" copy
+/// (frontend/src/utils/syncExceptions.ts, LICENSE_REMOVED_MARK in F3).
+pub const LICENSE_TYPE_REMOVED_MARK: &str = "Removed";
+
 pub fn identify_license(content: &str) -> LicenseType {
+    // F2: an SPDX declaration is the highest-confidence signal — check it
+    // before any body-text keyword heuristic.
+    for line in content.lines() {
+        let lower = line.trim_start().to_lowercase();
+        if let Some(rest) = lower.strip_prefix("spdx-license-identifier:") {
+            // F2: a present but unmapped id (e.g. BSL-1.0) resolves to
+            // Unknown and deliberately does NOT fall through to the body
+            // heuristic: the explicit declaration outranks keyword matches.
+            return spdx_id_to_type(rest.trim());
+        }
+    }
     let lower = content.to_lowercase();
     if lower.contains("gnu affero general public license") {
         return LicenseType::Agpl;
@@ -72,7 +89,7 @@ pub fn identify_license(content: &str) -> LicenseType {
     {
         return LicenseType::Bsd3Clause;
     }
-    if lower.contains("mozilla public license") || lower.contains("mpl") {
+    if lower.contains("mozilla public license") {
         return LicenseType::Mpl;
     }
     if lower.contains("public domain") || lower.contains("unlicense") {
@@ -87,6 +104,25 @@ pub fn identify_license(content: &str) -> LicenseType {
     LicenseType::Unknown
 }
 
+/// F2: map the first token of an SPDX-License-Identifier value to a
+/// `LicenseType`. Unmapped ids resolve to Unknown.
+fn spdx_id_to_type(id: &str) -> LicenseType {
+    let token = id.split_whitespace().next().unwrap_or("");
+    match token {
+        "mit" => LicenseType::Mit,
+        "apache-2.0" => LicenseType::Apache2,
+        "gpl-2.0" | "gpl-2.0-only" | "gpl-2.0-or-later" => LicenseType::GplV2,
+        "gpl-3.0" | "gpl-3.0-only" | "gpl-3.0-or-later" => LicenseType::GplV3,
+        "lgpl-2.1" | "lgpl-3.0" | "lgpl-2.1-only" | "lgpl-3.0-only" => LicenseType::Lgpl,
+        "agpl-3.0" | "agpl-3.0-only" => LicenseType::Agpl,
+        "mpl-2.0" => LicenseType::Mpl,
+        "bsd-2-clause" => LicenseType::Bsd2Clause,
+        "bsd-3-clause" => LicenseType::Bsd3Clause,
+        "unlicense" => LicenseType::Unlicense,
+        _ => LicenseType::Unknown,
+    }
+}
+
 const LICENSE_FILES: &[&str] = &[
     "LICENSE",
     "LICENSE.md",
@@ -98,6 +134,12 @@ const LICENSE_FILES: &[&str] = &[
     "NOTICE",
     "NOTICE.md",
     "UNLICENSE",
+    "LICENCE",
+    "LICENCE.md",
+    "LICENCE.txt",
+    "LICENSE.APACHE",
+    "LICENSE.APACHE-2.0",
+    "COPYING.LESSER",
 ];
 
 pub fn is_license_file(path: &Path) -> bool {
@@ -123,10 +165,16 @@ pub fn detect_license_change(
                 continue;
             }
             ChangeKind::Modify => {
-                let source_content = std::fs::read_to_string(source_dir.join(&change.path)).ok()?;
-                let dest_content = std::fs::read_to_string(dest_dir.join(&change.path)).ok()?;
-                let new_type = identify_license(&source_content);
-                let old_type = identify_license(&dest_content);
+                // F2: an unreadable side degrades to Unknown instead of
+                // silently skipping the whole license check (the old
+                // `.ok()?` amplified any read failure into complete
+                // non-detection).
+                let new_type = std::fs::read_to_string(source_dir.join(&change.path))
+                    .map(|c| identify_license(&c))
+                    .unwrap_or(LicenseType::Unknown);
+                let old_type = std::fs::read_to_string(dest_dir.join(&change.path))
+                    .map(|c| identify_license(&c))
+                    .unwrap_or(LicenseType::Unknown);
                 let severity = if new_type != old_type {
                     ExceptionSeverity::Critical
                 } else {
@@ -140,9 +188,17 @@ pub fn detect_license_change(
                 });
             }
             ChangeKind::Delete => {
+                // F2: the preview runs before anything is applied, so the
+                // target side still holds the old content — read and
+                // identify it instead of hardcoding two Unknowns. An
+                // unreadable dest file honestly degrades to Unknown instead
+                // of silently skipping the check.
+                let old_type = std::fs::read_to_string(dest_dir.join(&change.path))
+                    .map(|content| identify_license(&content).to_string())
+                    .unwrap_or_else(|_| LicenseType::Unknown.to_string());
                 return Some(SyncException::LicenseTypeChange {
-                    old_type: LicenseType::Unknown.to_string(),
-                    new_type: LicenseType::Unknown.to_string(),
+                    old_type,
+                    new_type: LICENSE_TYPE_REMOVED_MARK.to_string(),
                     file: file_str,
                     severity: ExceptionSeverity::Critical,
                 });

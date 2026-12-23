@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- License change detection: a deleted license file now reports the previous license type and a removal marker (`license file removed (previously MIT)`) instead of the meaningless `Unknown to Unknown` that used to reach failure toasts; `identify_license` reads SPDX `License-Identifier` headers first (unmapped identifiers stay Unknown instead of falling into body heuristics — `BSL-1.0` no longer reads as MIT from the word "usage"), the bare `mpl` substring match that flagged any text containing "example" is gone, six more license file-name variants are recognised, and an unreadable license file during a modify check degrades to Unknown instead of silently skipping the whole detection
+
 ### Added
 
 - Storage statistics: the "Disk usage" card of the Overview tab shows a line under its legend — "Program data is on another disk: {size}" — when the program data (the data directory) lies on a disk that holds neither a dock nor the sync cache; the disk-usage interface reports no capacity for such a disk, so no donut exists for it, and the card used to say nothing about where the program data shown on its KPI card lives
