@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- 同步失败提示：被挂起的预览事件（许可证与大量删除检查）不再伪装成同步失败——U4b 为待确认事件加的 error 字段曾整体旁路 U4a 确认对话框，使每个预览检出的异常都以原始的「同步失败」提示加英文明细浮出，而非带归属的确认流；新增任务失败门（存在 error 且状态既非 success 也非挂起）把挂起事件送回确认框与批量归属路径，两阶段自动执行不再无视挂起状态（改为把事件交给完成回调），RepositoryView 回调区分失败/挂起/成功三态；取消与部分释放事件保持成功路径行为（由 null 语义回归用例钉死），无 status 的遗留 error 事件行为不变
+
 ### 修复
 
 - 许可证变更检测：license 文件被删除时现在报告原许可证类型与移除标记（`license file removed (previously MIT)`），不再把无意义的 `Unknown to Unknown` 送进失败提示；`identify_license` 优先读取 SPDX `License-Identifier` 声明头（未映射标识保持 Unknown 而非落入正文启发式——`BSL-1.0` 不再因 "usage" 一词被误判为 MIT），删除了会把任何含 "example" 文本误判为 MPL 的裸子串匹配，新增识别 6 个许可证文件名变体，且修改检查中不可读的 license 文件降级为 Unknown 而非静默跳过整个检测

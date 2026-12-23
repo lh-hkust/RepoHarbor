@@ -34,7 +34,7 @@ import { ErrorCell } from './ErrorCell';
 import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations } from '../hooks/useBatchOperations';
-import { SYNC_TERMINAL_EVENT_TYPES } from '../domain';
+import { SYNC_TERMINAL_EVENT_TYPES, TASK_PARKED_STATUSES, isTaskFailureEvent } from '../domain';
 import { RepositoryStatusChip } from './RepositoryStatusChip';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
@@ -387,8 +387,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             ops.subscribeToTaskEventsTwoPhase(item.id, result.task_id, async (event) => {
               await refreshRepositories();
               if (selectedRepo) await refreshSyncItems(selectedRepo);
-              if (event.error) {
+              if (isTaskFailureEvent(event)) {
                 onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
+              } else if (TASK_PARKED_STATUSES.includes(event.status ?? '')) {
+                // F1: parked previews reach this callback only because the
+                // two-phase gate stopped auto-executing them — surface the
+                // parked state as a warning, never as a fake success (same
+                // shape as the polling fallback's awaiting branch).
+                onToast({ message: event.error || t('statusAwaitingToast'), type: 'warning' });
               } else {
                 onToast({ message: t('syncCompleted'), type: 'success' });
               }

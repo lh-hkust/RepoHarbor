@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useEffect } from 'react';
 import { api, ApiRequestError } from '../api';
 import type { SyncItem, SyncItemState, TaskEvent, ChecksumMismatch, ChecksumAction, ReleaseSyncPreview, DockListItem, OperationProgressData, OperationCompletedData, SyncException, PreviewChange } from '../domain';
+import { isTaskFailureEvent } from '../domain';
 import type { TranslationKey } from '../i18n';
 import type { TaskTerminalSink } from './useTaskSubscription';
 import { useProgress } from '../context/ProgressContext';
@@ -252,7 +253,7 @@ export function useSyncItemOperations({
       subscribeToTask(execResult.task_id, async (execEvent) => {
         clearSyncPhase(item.id);
         await refreshAll();
-        if (execEvent.error) {
+        if (isTaskFailureEvent(execEvent)) {
           onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
           settle({ ok: false, error: execEvent.error });
         } else {
@@ -289,7 +290,7 @@ export function useSyncItemOperations({
           }
           clearSyncPhase(item.id);
           await refreshAll();
-          if (execEvent.error) {
+          if (isTaskFailureEvent(execEvent)) {
             onToast(toastError(t, { message: execEvent.error, errorCategory: execEvent.category }, 'syncFailed'));
             settle({ ok: false, error: execEvent.error });
           } else {
@@ -328,7 +329,7 @@ export function useSyncItemOperations({
         setActiveTask(item.id, result.task_id);
         registerActiveTask(item.id, result.task_id);
         subscribeToTask(result.task_id, async (event) => {
-          if (event.error) {
+          if (isTaskFailureEvent(event)) {
             clearSyncPhase(item.id);
             onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
             settle({ ok: false, error: event.error });
@@ -380,7 +381,7 @@ export function useSyncItemOperations({
         setActiveTask(item.id, taskId);
         registerActiveTask(item.id, taskId);
         subscribeToTask(taskId, async (event) => {
-          if (event.error) {
+          if (isTaskFailureEvent(event)) {
             clearSyncPhase(item.id);
             onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
             settle({ ok: false, error: event.error });
@@ -697,7 +698,7 @@ export function useSyncItemOperations({
       };
       subscribeToTaskEvents(itemId, result.task_id, (event) => {
         refreshAll();
-        if (event.error) {
+        if (isTaskFailureEvent(event)) {
           onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
         } else {
           onToast(syncCompletedToast(itemId));
@@ -733,7 +734,7 @@ export function useSyncItemOperations({
           setPendingMismatchTaskId(result.task_id);
           return;
         }
-        if (event.error) {
+        if (isTaskFailureEvent(event)) {
           onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
         } else {
           onToast(syncCompletedToast(itemId));
@@ -772,7 +773,7 @@ export function useSyncItemOperations({
       subscribeToTaskEvents(itemId, execResult.task_id, async (event) => {
         clearSyncPhase(itemId);
         await refreshFn();
-        if (event.error) {
+        if (isTaskFailureEvent(event)) {
           onToast(toastError(t, { message: event.error, errorCategory: event.category }, 'syncFailed'));
         } else {
           onToast(syncCompletedToast(itemId, itemName));

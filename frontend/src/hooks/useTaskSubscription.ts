@@ -1,7 +1,7 @@
 import { useCallback } from 'react';
 import { api, isNotFoundError } from '../api';
 import type { TaskEvent, SyncItemState, TaskStatusResponse } from '../domain';
-import { TASK_TERMINAL_STATES } from '../domain';
+import { TASK_TERMINAL_STATES, TASK_PARKED_STATUSES } from '../domain';
 import type { TranslationKey } from '../i18n';
 import { SYNC_COMPLETED_TOAST_GROUP } from '../utils/toastAggregation';
 import { logger } from '../utils/logger';
@@ -291,7 +291,11 @@ export function useTaskSubscription({
           removeTaskProgress(itemId);
           unregisterActiveTask(itemId);
 
-          if (isPreview && event.preview_id) {
+          // F1: a parked preview (awaiting_confirmation) is a decision point,
+          // not a completed preview — the two-phase auto-execute must not
+          // run it behind the user's back. The caller decides (confirm or
+          // cancel) through the completed event we forward below.
+          if (isPreview && event.preview_id && !TASK_PARKED_STATUSES.includes(event.status ?? '')) {
             api.execute(event.preview_id).then(execResult => {
               setActiveTask(itemId, execResult.task_id);
               registerActiveTask(itemId, execResult.task_id);

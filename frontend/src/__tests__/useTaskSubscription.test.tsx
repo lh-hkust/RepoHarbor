@@ -4,7 +4,7 @@ import { ProgressProvider } from '../context/ProgressContext';
 import { api, ApiRequestError } from '../api';
 import { translations } from '../i18n';
 import type { TranslationKey } from '../i18n';
-import type { TaskStatusResponse } from '../domain';
+import type { TaskStatusResponse, TaskEvent } from '../domain';
 import { logger } from '../utils/logger';
 import * as taskSubscription from '../hooks/useTaskSubscription';
 import { cancelPollSlotWait, useTaskSubscription } from '../hooks/useTaskSubscription';
@@ -21,6 +21,7 @@ vi.mock('../api', async (importOriginal) => ({
     subscribeTaskEvents: vi.fn(),
     cancelTask: vi.fn(),
     listTasksFiltered: vi.fn().mockResolvedValue({ tasks: [], total: 0 }),
+    execute: vi.fn(),
   },
 }));
 
@@ -570,13 +571,84 @@ describe('useTaskSubscription REST polling fallback (T19b / ER-21, ER-22)', () =
     });
   });
 
-  describe('copy', () => {
-    it('states the stopped tracking honestly in both languages', () => {
-      expect(translations.zh.pollTrackingStopped).toBe('已停止跟踪此任务，请到任务历史查看进度');
-      expect(translations.zh.pollTrackingStoppedAction).toBe('查看任务历史');
-      // The "using fallback polling" claim is gone: it was never true.
-      expect(translations.en).not.toHaveProperty('pollSlotExhausted');
-      expect(translations.zh).not.toHaveProperty('pollSlotExhausted');
-    });
+describe('copy', () => {
+  it('states the stopped tracking honestly in both languages', () => {
+    expect(translations.zh.pollTrackingStopped).toBe('已停止跟踪此任务，请到任务历史查看进度');
+    expect(translations.zh.pollTrackingStoppedAction).toBe('查看任务历史');
+    // The "using fallback polling" claim is gone: it was never true.
+    expect(translations.en).not.toHaveProperty('pollSlotExhausted');
+    expect(translations.zh).not.toHaveProperty('pollSlotExhausted');
   });
+});
+
+describe('two-phase subscription parked gate (F1)', () => {
+  beforeEach(() => {
+    vi.mocked(api.execute).mockReset();
+    vi.mocked(api.execute).mockResolvedValue({ task_id: 'exec-task-1', status: 'submitted' });
+  });
+
+  it('hands a parked preview to the caller instead of auto-executing it (F1-V7)', async () => {
+    let emit: ((event: TaskEvent) => void) | undefined;
+    vi.mocked(api.subscribeTaskEvents).mockImplementation((_taskId, onEvent, _onError) => {
+      emit = onEvent;
+      return () => {};
+    });
+    const params = makeParams();
+    const onCompleted = vi.fn<(event: TaskEvent) => void>();
+    const { result } = renderHook(() => useTaskSubscription(params));
+
+    act(() => result.current.subscribeToTaskEventsTwoPhase('item-1', 'task-1', onCompleted));
+
+    await act(async () => {
+      emit?.({
+        type: 'task_completed',
+        task_id: 'task-1',
+        dock_id: 'dock-1',
+        item_id: 'item-1',
+        status: 'awaiting_confirmation',
+        error: 'mass deletion warning: 3 of 4 pending changes (75%) are deletions, sync paused awaiting confirmation',
+        category: 'mass_deletion',
+        preview_id: 'pv-1',
+      });
+    });
+
+    // The parked preview waits for the caller's decision — the two-phase
+    // subscription must not auto-execute it behind the user's back.
+    expect(vi.mocked(api.execute)).not.toHaveBeenCalled();
+    expect(onCompleted).toHaveBeenCalledTimes(1);
+    expect(onCompleted).toHaveBeenCalledWith(expect.objectContaining({
+      status: 'awaiting_confirmation',
+      preview_id: 'pv-1',
+    }));
+  });
+
+  it('still auto-executes a successful preview carrying a preview id (F1-V7 contrast)', async () => {
+    let emit: ((event: TaskEvent) => void) | undefined;
+    vi.mocked(api.subscribeTaskEvents).mockImplementation((_taskId, onEvent, _onError) => {
+      emit = onEvent;
+      return () => {};
+    });
+    const params = makeParams();
+    const onCompleted = vi.fn<(event: TaskEvent) => void>();
+    const { result } = renderHook(() => useTaskSubscription(params));
+
+    act(() => result.current.subscribeToTaskEventsTwoPhase('item-1', 'task-1', onCompleted));
+
+    await act(async () => {
+      emit?.({
+        type: 'task_completed',
+        task_id: 'task-1',
+        dock_id: 'dock-1',
+        item_id: 'item-1',
+        status: 'success',
+        preview_id: 'pv-1',
+      });
+    });
+
+    // Un-parked previews keep the two-phase contract: execute and follow the
+    // execution phase instead of notifying the caller.
+    expect(vi.mocked(api.execute)).toHaveBeenCalledWith('pv-1');
+    expect(onCompleted).not.toHaveBeenCalled();
+  });
+});
 });

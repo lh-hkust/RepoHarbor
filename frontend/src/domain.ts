@@ -745,6 +745,26 @@ export const TASK_TERMINAL_STATES: readonly string[] = [
   'partial',
 ];
 
+/** F1: statuses whose TaskCompleted is a parked decision point, not a failure. */
+export const TASK_PARKED_STATUSES: readonly string[] = ['awaiting_confirmation'];
+
+/**
+ * F1 (U4a/U4b contract fix): true only when event.error is a real terminal
+ * failure. Parked previews (awaiting_confirmation) carry their reason on
+ * `error` (U4b) but must flow into the confirm path, not a failure toast.
+ * Real backend events serialize error=None as JSON null (task_manager.rs
+ * has no skip_serializing_if), so null/undefined/'' all mean "no failure"
+ * here — cancelled and partial-release events (error:null) keep their
+ * current success-path behavior (pinned by F1-V9). Events without `status`
+ * keep the legacy error-first-check semantics so old mocks/backends
+ * behave unchanged.
+ */
+export function isTaskFailureEvent(event: TaskEvent): boolean {
+  if (!event.error) return false; // null/undefined/'' = no failure (None serializes as JSON null, not omitted)
+  if (event.status === undefined) return true;
+  return event.status !== 'success' && !TASK_PARKED_STATUSES.includes(event.status);
+}
+
 /**
  * Sync event types that mark a task as settled for UI-cache purposes. The
  * backend currently emits the first three; `sync_awaiting`/`sync_cancelled`

@@ -6,7 +6,7 @@ import { MockEventSource } from '../__mocks__/MockEventSource';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { createSyncBatchEntry } from '../hooks/useBatchOperations';
 import type { SyncTerminalOutcome } from '../hooks/useSyncItemOperations';
-import type { SyncItem, TaskPreview } from '../domain';
+import type { SyncItem, TaskPreview, ReleaseSyncPreview } from '../domain';
 import type { TranslationKey } from '../i18n';
 
 /**
@@ -90,6 +90,33 @@ const massDeletion: TaskPreview = {
   ],
 };
 
+/**
+ * U4b backend reality: preview-detected exceptions park the task as
+ * `awaiting_confirmation` and the parked reason rides the terminal event on
+ * `error`/`category` (task_manager.rs mass_deletion_message output for
+ * deleted=3/total=4). The U4a mocks below spread these fields so they mirror
+ * a real parked TaskCompleted instead of a bare preview payload.
+ */
+const parkedReason = {
+  status: 'awaiting_confirmation',
+  error: 'mass deletion warning: 3 of 4 pending changes (75%) are deletions, sync paused awaiting confirmation',
+  category: 'mass_deletion',
+};
+
+/** Release preview payload for the checksum/partial release-flow cases. */
+const releasePreview: ReleaseSyncPreview = {
+  to_download: [{ path: 'v1.0.0/app.zip', size: 10, status: 'ToDownload' }],
+  to_delete: [],
+  unchanged: [],
+  total_download_count: 1,
+  total_delete_count: 0,
+  total_unchanged_count: 0,
+  total_download_size: 10,
+  total_delete_size: 0,
+  requires_secondary_confirmation: false,
+  checksum_protection_enabled: false,
+};
+
 function makeItem(id: string, item_type: 'source' | 'release', sourcePath = ''): SyncItem {
   return {
     id, repo_id: `repo-${id}`, dock_id: 'dock-1', item_type,
@@ -161,6 +188,7 @@ describe('useSyncItemOperations sync exceptions (U4a)', () => {
       task_id: 'preview-task-item-s1',
       dock_id: 'dock-1',
       item_id: 'item-s1',
+      ...parkedReason,
       preview_id: 'pv-exc',
       preview: massDeletion,
     });
@@ -204,6 +232,7 @@ describe('useSyncItemOperations sync exceptions (U4a)', () => {
       task_id: 'preview-task-item-s1',
       dock_id: 'dock-1',
       item_id: 'item-s1',
+      ...parkedReason,
       preview_id: 'pv-exc',
       preview: massDeletion,
     });
@@ -239,6 +268,7 @@ describe('useSyncItemOperations sync exceptions (U4a)', () => {
       task_id: 'preview-task-item-s1',
       dock_id: 'dock-1',
       item_id: 'item-s1',
+      ...parkedReason,
       preview: massDeletion,
     });
 
@@ -265,6 +295,7 @@ describe('useSyncItemOperations sync exceptions (U4a)', () => {
       task_id: 'preview-task-item-s1',
       dock_id: 'dock-1',
       item_id: 'item-s1',
+      ...parkedReason,
       preview_id: 'pv-exc',
       preview: massDeletion,
     });
@@ -356,5 +387,143 @@ describe('useSyncItemOperations sync exceptions (U4a)', () => {
     // U4: the normal confirm flow must not ride the force channel.
     expect(vi.mocked(api.execute)).toHaveBeenCalledWith('pv-ok', undefined);
     expect(vi.mocked(api.execute).mock.calls[0]?.[1]).not.toBe(true);
+  });
+});
+
+describe('useSyncItemOperations task failure gate (F1)', () => {
+  it('F1-V5: a failed event with a real error string still lands in the failure branch', async () => {
+    const { result, params } = mountHook();
+    const item = makeItem('item-s1', 'source', 'repos/harbor-core');
+    const onTerminal = vi.fn<(outcome: SyncTerminalOutcome) => void>();
+
+    await act(async () => {
+      await result.current.handleSync(item, onTerminal);
+    });
+
+    await driveTaskEvent('preview-task-item-s1', {
+      type: 'task_completed',
+      task_id: 'preview-task-item-s1',
+      dock_id: 'dock-1',
+      item_id: 'item-s1',
+      status: 'failed',
+      error: 'boom',
+    });
+
+    // The gate is not too wide: an explicit failed status with a real error
+    // string keeps the failure toast and the failed settle.
+    expect(result.current.sourceConfirm).toBeNull();
+    expect(onTerminal).toHaveBeenCalledTimes(1);
+    expect(onTerminal).toHaveBeenCalledWith({ ok: false, error: 'boom' });
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    expect(vi.mocked(api.execute)).not.toHaveBeenCalled();
+  });
+
+  it('F1-V6: a legacy event with an error and no status keeps the error-first failure semantics', async () => {
+    const { result, params } = mountHook();
+    const item = makeItem('item-s1', 'source', 'repos/harbor-core');
+    const onTerminal = vi.fn<(outcome: SyncTerminalOutcome) => void>();
+
+    await act(async () => {
+      await result.current.handleSync(item, onTerminal);
+    });
+
+    await driveTaskEvent('preview-task-item-s1', {
+      type: 'task_completed',
+      task_id: 'preview-task-item-s1',
+      dock_id: 'dock-1',
+      item_id: 'item-s1',
+      error: 'boom',
+    });
+
+    // Old mocks and old backends emit no `status`: the legacy error-first
+    // check must keep treating a bare error string as a failure.
+    expect(result.current.sourceConfirm).toBeNull();
+    expect(onTerminal).toHaveBeenCalledTimes(1);
+    expect(onTerminal).toHaveBeenCalledWith({ ok: false, error: 'boom' });
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+  });
+
+  it('F1-V9: a cancelled event (error serialized as null) keeps the success path, not a failure', async () => {
+    const { result, params } = mountHook();
+    const item = makeItem('item-s1', 'source', 'repos/harbor-core');
+    const onTerminal = vi.fn<(outcome: SyncTerminalOutcome) => void>();
+
+    await act(async () => {
+      await result.current.handleSync(item, onTerminal);
+    });
+
+    // task_manager.rs has no skip_serializing_if on TaskCompleted.error, so
+    // the cancelled path arrives as `error: null`, not an omitted field. A
+    // null must read as "no failure" — the flow keeps its current success
+    // path instead of flipping into the failure toast.
+    await driveTaskEvent('preview-task-item-s1', {
+      type: 'task_completed',
+      task_id: 'preview-task-item-s1',
+      dock_id: 'dock-1',
+      item_id: 'item-s1',
+      status: 'cancelled',
+      error: null,
+    });
+
+    expect(params.onToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    expect(onTerminal).toHaveBeenCalledTimes(1);
+    expect(onTerminal).toHaveBeenCalledWith({ ok: true });
+  });
+
+  it('F1-V9: a partial release execution (error null) keeps the success path', async () => {
+    const { result, params } = mountHook();
+    const item = makeItem('item-r1', 'release');
+    const onTerminal = vi.fn<(outcome: SyncTerminalOutcome) => void>();
+
+    await act(async () => {
+      await result.current.handleSync(item, onTerminal, { autoExecute: true });
+    });
+
+    await driveTaskEvent('preview-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'preview-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      preview_id: 'pv-r1',
+      preview: releasePreview,
+    });
+    await waitFor(() => expect(vi.mocked(api.syncReleases)).toHaveBeenCalledTimes(1));
+
+    // Park a checksum conflict so the re-execution below runs through
+    // handleChecksumAction — the subscription without a checksum first-check.
+    await driveTaskEvent('exec-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'exec-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      status: 'awaiting_confirmation',
+      error: null,
+      checksum_mismatches: [{ path: 'v1.0.0/app.zip', old_checksum: 'aaa', new_checksum: 'bbb' }],
+    });
+    await waitFor(() => expect(result.current.checksumMismatches).not.toBeNull());
+
+    await act(async () => {
+      await result.current.handleChecksumAction('keep_existing');
+    });
+    expect(vi.mocked(api.syncReleases)).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(api.syncReleases).mock.calls[1]).toEqual(['item-r1', 'keep_existing']);
+
+    // Backend reality: a checksum-decided release execution settles as
+    // `partial` with error null — that is not a failure either.
+    await driveTaskEvent('exec-task-item-r1', {
+      type: 'task_completed',
+      task_id: 'exec-task-item-r1',
+      dock_id: 'dock-1',
+      item_id: 'item-r1',
+      status: 'partial',
+      error: null,
+    });
+
+    expect(params.onToast).not.toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
+    expect(params.onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'success' }));
+    // The partial event emits no new terminal outcome: the single settle on
+    // record stays the checksum park, never a second failure settle.
+    expect(onTerminal).toHaveBeenCalledTimes(1);
+    expect(onTerminal).toHaveBeenCalledWith({ ok: false, error: 'statusAwaitingConfirmation' });
   });
 });
