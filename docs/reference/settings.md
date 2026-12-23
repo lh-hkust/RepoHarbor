@@ -55,3 +55,12 @@ The following feature flag fields are planned for the runtime feature toggle sys
 | `GET` | `/api/settings` | Get all settings |
 | `PUT` | `/api/settings` | Update settings |
 | `POST` | `/api/settings/restart` | Restart the server (applies new settings) |
+
+## Platform Accounts
+
+The **Sync** tab of the settings page has an **Accounts** section below the platform tokens. An account is a login of a platform whose starred and watched lists RepoHarbor can read, so that repositories on those lists can be added to a dock. Adding, verifying or removing an account takes effect at once; accounts are not part of the settings that are saved together.
+
+- **Required permissions:** the personal access token of an account needs at least the read permissions *Starring* and *Watching* of the platform.
+- **Difference from the platform token:** the platform token is the credential RepoHarbor itself uses to call the platform API, for example to mirror repositories, to check releases or to classify them. The token of an account belongs to that login alone and serves only to read its starred and watched lists. Neither token is used in place of the other.
+- **Not exported with the configuration:** accounts, their tokens and their saved lists are not part of the configuration export, so importing a configuration on another installation brings no account along.
+- **Deleted by a factory reset:** a factory reset deletes every account together with its token and its lists, and the backup taken before the reset does not contain them either. To keep using an account afterwards, add it again.

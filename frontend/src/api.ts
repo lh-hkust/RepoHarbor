@@ -256,13 +256,18 @@ export const api = {
   // Platform accounts (starred / watched list import)
   listAccountProviders: () => req<{ platforms: string[] }>('/platform-accounts/providers'),
   listPlatformAccounts: (signal?: AbortSignal) => req<PlatformAccount[]>('/platform-accounts', { signal }),
+  // Add, verify, delete and sync all wait for the platform to answer and may
+  // wait in the server's queue for account requests first, so none of them
+  // fits the default request timeout. Add, verify and delete get 90 seconds,
+  // more than the server needs at worst for them, so the browser does not
+  // abort a request the server is still working on. A sync reads whole lists
+  // and gets 120 seconds.
   addPlatformAccount: (platform: string, token: string) =>
-    req<PlatformAccount>('/platform-accounts', { method: 'POST', body: JSON.stringify({ platform, token }) }),
-  // Verify and sync call the platform, so they get a longer budget than the default request timeout.
+    req<PlatformAccount>('/platform-accounts', { method: 'POST', body: JSON.stringify({ platform, token }), timeoutMs: 90_000 }),
   verifyPlatformAccount: (id: string) =>
-    req<PlatformAccount>(`/platform-accounts/${id}/verify`, { method: 'POST', timeoutMs: 60_000 }),
+    req<PlatformAccount>(`/platform-accounts/${id}/verify`, { method: 'POST', timeoutMs: 90_000 }),
   deletePlatformAccount: (id: string) =>
-    req<{ status: string }>(`/platform-accounts/${id}`, { method: 'DELETE' }),
+    req<{ status: string }>(`/platform-accounts/${id}`, { method: 'DELETE', timeoutMs: 90_000 }),
   syncPlatformAccountList: (id: string, kind: AccountListKind) =>
     req<PlatformAccountListStatus>(`/platform-accounts/${id}/lists/${kind}/sync`, { method: 'POST', timeoutMs: 120_000 }),
   listPlatformAccountRepos: (id: string, kind: AccountListKind, params?: PlatformAccountRepoQuery, signal?: AbortSignal) => {

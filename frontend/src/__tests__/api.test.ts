@@ -423,9 +423,10 @@ describe('platform account request budgets (contract §4.2)', () => {
   }
 
   it.each([
-    { name: 'verifyPlatformAccount', budgetMs: 60_000, call: (api: Api) => api.verifyPlatformAccount('acc-1') },
+    { name: 'addPlatformAccount', budgetMs: 90_000, call: (api: Api) => api.addPlatformAccount('github', 'token') },
+    { name: 'verifyPlatformAccount', budgetMs: 90_000, call: (api: Api) => api.verifyPlatformAccount('acc-1') },
+    { name: 'deletePlatformAccount', budgetMs: 90_000, call: (api: Api) => api.deletePlatformAccount('acc-1') },
     { name: 'syncPlatformAccountList', budgetMs: 120_000, call: (api: Api) => api.syncPlatformAccountList('acc-1', 'starred') },
-    { name: 'addPlatformAccount (no budget of its own)', budgetMs: 30_000, call: (api: Api) => api.addPlatformAccount('github', 'token') },
   ])('$name gives up after $budgetMs ms and not before', async ({ budgetMs, call }) => {
     stubHangingResponse();
     const { api } = await import('../api');

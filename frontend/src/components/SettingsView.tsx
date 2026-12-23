@@ -15,6 +15,7 @@ import type { FontSize } from '../theme/index';
 import { api } from '../api';
 import type { Settings, LogCleanupFilter, PlatformQuota, Platform } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
+import { PlatformAccountsSection } from './PlatformAccountsSection';
 import { ErrorBoundary } from './ErrorBoundary';
 import { PageHeader } from './shared/PageHeader';
 import { FormField } from './shared/FormField';
@@ -1629,6 +1630,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 />
               )}
             </Box>
+
+            <Divider sx={{ my: 2 }} />
+            <PlatformAccountsSection onToast={onToast} />
 
             <Divider sx={{ my: 2 }} />
             <Box>

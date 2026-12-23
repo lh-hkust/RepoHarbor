@@ -69,6 +69,12 @@ vi.mock('../api', () => ({
     setPlatformToken: vi.fn().mockResolvedValue({}),
     deletePlatformToken: vi.fn().mockResolvedValue({}),
     setPlatformEnabled: vi.fn().mockResolvedValue({}),
+    // Platform accounts (the accounts section of the sync tab)
+    listAccountProviders: vi.fn().mockResolvedValue({ platforms: [] }),
+    listPlatformAccounts: vi.fn().mockResolvedValue([]),
+    addPlatformAccount: vi.fn().mockResolvedValue({}),
+    verifyPlatformAccount: vi.fn().mockResolvedValue({}),
+    deletePlatformAccount: vi.fn().mockResolvedValue({ status: 'ok' }),
     systemValidate: vi.fn().mockResolvedValue({ valid: true, exists: false, is_dir: false }),
     systemBrowse: vi.fn().mockResolvedValue([]),
     restartServer: vi.fn().mockResolvedValue({ status: 'ok' }),
@@ -140,6 +146,8 @@ async function setupDefaultMocks() {
   vi.mocked(api.setPlatformToken).mockResolvedValue({});
   vi.mocked(api.deletePlatformToken).mockResolvedValue({});
   vi.mocked(api.setPlatformEnabled).mockResolvedValue({});
+  vi.mocked(api.listAccountProviders).mockResolvedValue({ platforms: [] });
+  vi.mocked(api.listPlatformAccounts).mockResolvedValue([]);
   vi.mocked(api.systemValidate).mockResolvedValue({ exists: false, is_dir: false, is_readable: false });
   vi.mocked(api.systemBrowse).mockResolvedValue([]);
   vi.mocked(api.restartServer).mockResolvedValue({ status: 'ok' });
