@@ -36,7 +36,7 @@ The same sync item cannot be synced concurrently. Wait for the current task to c
 
 ### Private repositories won't sync
 
-Ensure your local Git is already authenticated (SSH keys or credential helper). RepoHarbor does not store tokens.
+Ensure your local Git is already authenticated (SSH keys or credential helper). RepoHarbor stores both token kinds in its local database: the platform access token for repository syncs, and an account's access token for reading its starred and watched lists. Use tokens with only the permissions each needs.
 
 ### Scheduler not working
 

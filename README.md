@@ -92,6 +92,7 @@ Rust (Axum) + React + TypeScript — [Architecture](docs/explanation/architectur
 - [Config Import/Export](docs/how-to/config-import-export.md) — configuration management
 - [Edit Dock](docs/how-to/edit-dock.md) — dock editing with file migration
 - [Move Sync Item](docs/how-to/move-sync-item.md) — move items between docks
+- [Import Repositories from an Account](docs/how-to/import-repos-from-account.md) — import starred and watched lists into a dock
 - [Advanced Sync Options](docs/how-to/advanced-sync-options.md) — exclude patterns, path override, proxy
 - [Troubleshooting](docs/how-to/troubleshooting.md) — common issues and error reference
 

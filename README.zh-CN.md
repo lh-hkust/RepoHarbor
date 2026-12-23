@@ -92,6 +92,7 @@ Rust (Axum) + React + TypeScript — [技术架构](docs/explanation/architectur
 - [配置导入导出](docs/how-to/config-import-export.zh-CN.md) — 配置管理
 - [编辑渡口](docs/how-to/edit-dock.zh-CN.md) — 渡口编辑与文件迁移
 - [移动同步项](docs/how-to/move-sync-item.zh-CN.md) — 在渡口间移动同步项
+- [从账号导入仓库](docs/how-to/import-repos-from-account.zh-CN.md) — 按账号的星标 / 关注列表导入仓库
 - [高级同步选项](docs/how-to/advanced-sync-options.zh-CN.md) — 排除规则、路径覆盖、代理
 - [故障排查](docs/how-to/troubleshooting.zh-CN.md) — 常见问题和错误参考
 
