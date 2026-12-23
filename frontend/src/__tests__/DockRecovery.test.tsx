@@ -38,6 +38,12 @@ vi.mock('../api', () => ({
     listTasksFiltered: vi.fn().mockResolvedValue({ total: 0 }),
     updateDock: vi.fn().mockResolvedValue({}),
     deleteDock: vi.fn().mockResolvedValue({}),
+    // Account import dialog (mounted by DockCenterView, opened by none of these tests)
+    listPlatformAccounts: vi.fn().mockResolvedValue([]),
+    listPlatformAccountRepos: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 100, counts: null, synced_at: null, truncated: false }),
+    syncPlatformAccountList: vi.fn(),
+    createRepository: vi.fn(),
+    addRepoToDock: vi.fn(),
   },
 }));
 

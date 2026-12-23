@@ -12,9 +12,10 @@ interface RepoToolbarProps {
   onSearchChange: (query: string) => void;
   onAddRepo: () => void;
   onBatchAddRepo: () => void;
+  onImportFromAccount: () => void;
 }
 
-export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, onSearchChange, onAddRepo, onBatchAddRepo }: RepoToolbarProps) {
+export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, onSearchChange, onAddRepo, onBatchAddRepo, onImportFromAccount }: RepoToolbarProps) {
   const { t } = useConfig();
   const [searchParams, setSearchParams] = useSearchParams();
   const statusFilter = searchParams.get('filter') ?? 'all';
@@ -68,6 +69,15 @@ export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, on
       </Button>
       <Button size="small" variant="outlined" onClick={onBatchAddRepo} sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}>
         {t('batchAddRepos')}
+      </Button>
+      <Button
+        size="small"
+        variant="outlined"
+        onClick={onImportFromAccount}
+        data-tour="import-from-account"
+        sx={{ flexShrink: 0, whiteSpace: 'nowrap' }}
+      >
+        {t('accountImportButton')}
       </Button>
     </Box>
   );

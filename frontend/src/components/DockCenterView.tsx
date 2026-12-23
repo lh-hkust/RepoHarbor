@@ -27,6 +27,7 @@ import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { AddSyncItemModal } from './AddSyncItemModal';
 import { BatchToolbar } from './BatchToolbar';
 import { BatchAddReposModal } from './BatchAddReposModal';
+import { AccountRepoImportModal } from './AccountRepoImportModal';
 import { BatchDeleteConfirmModal, type BatchDeleteResult } from './BatchDeleteConfirmModal';
 import { BatchEditPropertiesModal } from './BatchEditPropertiesModal';
 import { BatchProgressDialog } from './BatchProgressDialog';
@@ -64,6 +65,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const [movingItemId, setMovingItemId] = useState<string | null>(null);
   const [sizeRangeFilter, setSizeRangeFilter] = useState<'all' | 'lt1gb' | '1to10gb' | 'gt10gb'>('all');
   const [showBatchAddRepos, setShowBatchAddRepos] = useState(false);
+  const [showAccountImport, setShowAccountImport] = useState(false);
   const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
   const [showBatchEdit, setShowBatchEdit] = useState(false);
   const [editDockOpen, setEditDockOpen] = useState(false);
@@ -603,6 +605,9 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
               <Button size="small" variant="outlined" onClick={() => setShowBatchAddRepos(true)}>
                 {t('batchAddRepos')}
               </Button>
+              <Button size="small" variant="outlined" data-tour="import-from-account" onClick={() => setShowAccountImport(true)}>
+                {t('accountImportButton')}
+              </Button>
               <Button size="small" variant="contained" startIcon={<AddOutlined />} onClick={() => setShowRepoSelector(true)}>
                 {t('addSyncItem')}
               </Button>
@@ -925,6 +930,19 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
             await refreshRepositories();
             await refreshDockSyncItems();
           }}
+        />
+      )}
+      {showAccountImport && (
+        <AccountRepoImportModal
+          open
+          docks={docks}
+          defaultDockId={dockId}
+          onClose={() => setShowAccountImport(false)}
+          onAdded={async () => {
+            await refreshRepositories();
+            await refreshDockSyncItems();
+          }}
+          onToast={onToast}
         />
       )}
       {batchDeleteRepos.length > 0 && (

@@ -156,6 +156,23 @@ export const tourList: TourDefinition[] = [
       },
     ],
   },
+  {
+    // Feature tour of the account import, offered on the repositories page.
+    // It has no precondition: the copy itself says that an account has to be
+    // added on the settings page first. The one stop highlights the import
+    // button of the repository toolbar, so the tour stays due — and
+    // unrecorded — until the toolbar is on screen.
+    id: 'tour-account-import',
+    version: 1,
+    route: '/repositories',
+    steps: [
+      {
+        target: '[data-tour="import-from-account"]',
+        titleKey: 'tourImportStep1Title',
+        descriptionKey: 'tourImportStep1Description',
+      },
+    ],
+  },
 ];
 
 /**

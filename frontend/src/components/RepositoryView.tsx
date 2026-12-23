@@ -12,6 +12,7 @@ import type { TranslationKey } from '../i18n';
 import { createSyncItemLookup, formatSyncItemName } from '../utils/syncItemFilter';
 import { RepositoryModal } from './RepositoryModal';
 import { BatchAddReposModal } from './BatchAddReposModal';
+import { AccountRepoImportModal } from './AccountRepoImportModal';
 import { BatchToolbar } from './BatchToolbar';
 import { BatchDeleteConfirmModal, type BatchDeleteResult } from './BatchDeleteConfirmModal';
 import { BatchProgressDialog } from './BatchProgressDialog';
@@ -98,6 +99,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [deleteRepo, setDeleteRepo] = useState<RepositoryListItem | null>(null);
   const [showRepoModal, setShowRepoModal] = useState(false);
   const [showBatchAddRepos, setShowBatchAddRepos] = useState(false);
+  const [showAccountImport, setShowAccountImport] = useState(false);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
   const [activeTab, setActiveTab] = useState(0);
   const [taskHistory, setTaskHistory] = useState<SyncTask[]>([]);
@@ -655,6 +657,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
           }
           setShowBatchAddRepos(true);
         }}
+        onImportFromAccount={() => setShowAccountImport(true)}
       />
       <Box sx={{ p: 0, display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative', flex: 1 }}>
         {/* T4.5/T14 (US-15): selection finally leads somewhere. Remove-from-dock
@@ -1085,6 +1088,18 @@ selectedRepoIds={selectedRepoIds}
           onAdded={async () => {
             await refreshRepositories();
           }}
+        />
+      )}
+      {showAccountImport && (
+        <AccountRepoImportModal
+          open
+          docks={docks}
+          defaultDockId={selectedDock}
+          onClose={() => setShowAccountImport(false)}
+          onAdded={async () => {
+            await refreshRepositories();
+          }}
+          onToast={onToast}
         />
       )}
       {showAddSyncItem && selectedRepo && (

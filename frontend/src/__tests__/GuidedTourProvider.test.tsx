@@ -24,12 +24,16 @@ vi.mock('driver.js', () => ({ driver: vi.fn() }));
 // The shipped baseline tour starts with two centered stops; its sidebar
 // targets are not on these pages. A second tour with highlighted elements
 // shows how missing ones are handled.
+// The shipped account import tour is due on /repositories as well, and its
+// anchor is not on these pages either. It is left out here so that the tour
+// of this suite is the one the provider starts on that route; the registry
+// and the provider are covered by their own suites.
 vi.mock('../tours/tourRegistry', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../tours/tourRegistry')>();
   return {
     ...actual,
     tourList: [
-      ...actual.tourList,
+      ...actual.tourList.filter((tour) => tour.route !== '/repositories'),
       {
         id: 'tour-targets',
         version: 2,
