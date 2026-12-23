@@ -4,6 +4,24 @@ import type { TranslationKey } from '../i18n';
 type Translate = (key: TranslationKey) => string;
 
 /**
+ * F2/F3 cross-language contract: matches crates/core/src/license.rs
+ * `LICENSE_TYPE_REMOVED_MARK` — the Rust side owns the value.
+ */
+export const LICENSE_REMOVED_MARK = 'Removed';
+
+/**
+ * F3: renders a license type value in the active language. The backend
+ * reports unknown detection results as the literal "Unknown" and removed
+ * licenses as the F2 contract mark "Removed"; SPDX ids (MIT, Apache-2.0, …)
+ * are proper nouns and stay as-is.
+ */
+function localizeLicenseType(value: string, t: Translate): string {
+  if (value === 'Unknown') return t('licenseTypeUnknown');
+  if (value === LICENSE_REMOVED_MARK) return t('licenseTypeRemoved');
+  return value;
+}
+
+/**
  * U4a: the single formatting point for preview-detected sync exceptions,
  * shared by the single-row confirm dialog, the batch failure reasons and
  * their toasts. The MassDeletion variant renders its counts so the warning
@@ -24,6 +42,9 @@ export function formatSyncException(exception: SyncException, t: Translate): str
       break;
     case 'SourceUnavailable':
       typeLabel = t('exceptionSourceUnavailable');
+      break;
+    case 'SettingsParse':
+      typeLabel = t('exceptionSettingsParse');
       break;
     default:
       typeLabel = exception.kind;
@@ -46,8 +67,9 @@ export function formatSyncException(exception: SyncException, t: Translate): str
     const newType = typeof exception.new_type === 'string' ? exception.new_type : null;
     const file = typeof exception.file === 'string' ? exception.file : null;
     if (oldType !== null && newType !== null) {
+      // F3: Unknown/Removed render localized; SPDX ids stay as-is.
       const filePart = file !== null ? ` (${file})` : '';
-      return `${typeLabel}: ${oldType} → ${newType}${filePart}`;
+      return `${typeLabel}: ${localizeLicenseType(oldType, t)} → ${localizeLicenseType(newType, t)}${filePart}`;
     }
   }
   return desc ? `${typeLabel}: ${desc}` : typeLabel;

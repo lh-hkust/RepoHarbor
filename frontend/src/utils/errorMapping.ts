@@ -4,11 +4,14 @@ import type { TranslationKey } from '../i18n';
 /**
  * Maps backend/transport errors to localized, category-driven toast payloads.
  *
- * Category vocabulary (two sources, both accepted here):
+ * Category vocabulary (three sources, all accepted here):
  * - HTTP `error_category` from `ErrorResponse` (crates/server/src/routes/error.rs):
  *   validation | conflict | not_found | auth | server | network | rate_limit | quota | timeout
  * - SSE task events / core classifier (crates/core/src/error.rs `SyncError::category()`):
  *   network | auth | not_found | git_error | api_rate_limit | disk_space | timeout | unknown
+ * - SSE task event park vocabulary (parked previews, crates/core/src/task_manager.rs
+ *   `preview_exception_category` + `ERROR_CATEGORY_CHECKSUM_MISMATCH`):
+ *   license_type_change | mass_deletion | checksum_mismatch | source_unavailable | settings_parse
  *
  * Conflict 409s additionally carry a machine-readable `error_code`
  * (docs/reference/errors.md); a code in the known vocabulary wins over the
@@ -30,6 +33,11 @@ export type ErrorCategory =
   | 'conflict'
   | 'server'
   | 'rate_limit'
+  | 'license_type_change'
+  | 'mass_deletion'
+  | 'checksum_mismatch'
+  | 'source_unavailable'
+  | 'settings_parse'
   | 'unknown';
 
 export interface ErrorMapping {
@@ -74,6 +82,15 @@ const CATEGORY_ALIASES: Record<string, ErrorCategory> = {
   api_rate_limit: 'rate_limit',
   disk_space: 'quota',
   git_error: 'server',
+  // SSE task event park vocabulary (parked previews decide, they do not
+  // fail): crates/core/src/task_manager.rs `preview_exception_category`
+  // plus `ERROR_CATEGORY_CHECKSUM_MISMATCH`. Identity mappings — the park
+  // categories keep their own dedicated message keys (F3).
+  license_type_change: 'license_type_change',
+  mass_deletion: 'mass_deletion',
+  checksum_mismatch: 'checksum_mismatch',
+  source_unavailable: 'source_unavailable',
+  settings_parse: 'settings_parse',
 };
 
 const CATEGORY_MESSAGE_KEYS: Record<ErrorCategory, TranslationKey> = {
@@ -86,6 +103,11 @@ const CATEGORY_MESSAGE_KEYS: Record<ErrorCategory, TranslationKey> = {
   conflict: 'errorCategoryConflict',
   server: 'errorCategoryServer',
   rate_limit: 'errorCategoryRateLimit',
+  license_type_change: 'errorCategoryLicenseTypeChange',
+  mass_deletion: 'errorCategoryMassDeletion',
+  checksum_mismatch: 'errorCategoryChecksumMismatch',
+  source_unavailable: 'errorCategorySourceUnavailable',
+  settings_parse: 'errorCategorySettingsParse',
   unknown: 'errorCategoryUnknown',
 };
 
@@ -100,6 +122,13 @@ const CATEGORY_TOAST_TYPE: Record<ErrorCategory, ToastType> = {
   validation: 'warning',
   conflict: 'warning',
   rate_limit: 'warning',
+  // Park categories are decision points (confirmation required), not
+  // failures — the user is asked to review and confirm (F3).
+  license_type_change: 'warning',
+  mass_deletion: 'warning',
+  checksum_mismatch: 'warning',
+  source_unavailable: 'warning',
+  settings_parse: 'warning',
 };
 
 /**

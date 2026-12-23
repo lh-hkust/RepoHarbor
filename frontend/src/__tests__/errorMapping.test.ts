@@ -94,6 +94,65 @@ describe('mapApiError', () => {
   });
 });
 
+describe('park category mapping (F3)', () => {
+  // Parked preview task events carry the core park vocabulary as
+  // `error_category` (crates/core/src/task_manager.rs
+  // `preview_exception_category` + `ERROR_CATEGORY_CHECKSUM_MISMATCH`).
+  // Each keeps the identity mapping, its dedicated localized copy and the
+  // raw English detail (two-tier presentation), and parks are decision
+  // points rather than failures — so every park category toasts as warning.
+  const parkCases: Array<{ category: string; raw: string; enMessage: string; zhMessage: string }> = [
+    {
+      category: 'license_type_change',
+      raw: 'license type changed: MIT → Apache-2.0 (LICENSE)',
+      enMessage: 'License type changed — confirmation required',
+      zhMessage: '许可证类型变更——需要确认',
+    },
+    {
+      category: 'mass_deletion',
+      raw: 'mass deletion detected: 82/100 files would be deleted',
+      enMessage: 'Mass deletion detected — confirmation required',
+      zhMessage: '检测到大量删除——需要确认',
+    },
+    {
+      category: 'checksum_mismatch',
+      raw: 'checksum mismatch on 3 files',
+      enMessage: 'Checksum conflict — confirmation required',
+      zhMessage: '校验和冲突——需要确认',
+    },
+    {
+      category: 'source_unavailable',
+      raw: 'source unavailable: git remote unreachable',
+      enMessage: 'Source unavailable',
+      zhMessage: '源不可用',
+    },
+    {
+      category: 'settings_parse',
+      raw: 'settings parse error on mass_deletion_threshold_percent',
+      enMessage: 'Settings parse error',
+      zhMessage: '设置解析错误',
+    },
+  ];
+
+  it.each(parkCases)('maps $category to its localized park message with the raw text as detail', ({ category, raw, enMessage, zhMessage }) => {
+    const mapping = mapApiError(zh, { message: raw, errorCategory: category });
+    expect(mapping.category).toBe(category);
+    expect(mapping.message).toBe(zhMessage);
+    expect(mapping.detail).toBe(raw);
+    expect(mapping.type).toBe('warning');
+    expect(mapApiError(en, { message: raw, errorCategory: category }).message).toBe(enMessage);
+  });
+
+  it('renders park warnings as warning-level toasts with the localized category copy', () => {
+    const payload = toastError(zh, {
+      message: 'license type changed: MIT → Unknown (LICENSE)',
+      errorCategory: 'license_type_change',
+    }, 'syncFailed');
+    expect(payload.type).toBe('warning');
+    expect(payload.message).toBe('同步失败: 许可证类型变更——需要确认（license type changed: MIT → Unknown (LICENSE)）');
+  });
+});
+
 describe('conflict error_code mapping (Wave O)', () => {
   // The ten transient guard codes keep the conflict baseline: warning-level
   // copy, no action. `migration_failed` (the terminal exception) has its own

@@ -231,7 +231,7 @@ export interface Settings {
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }
 export interface SyncException {
-  kind: 'MassDeletion' | 'LicenseTypeChange' | 'SourceUnavailable';
+  kind: 'MassDeletion' | 'LicenseTypeChange' | 'SourceUnavailable' | 'SettingsParse';
   [key: string]: unknown;
 }
 export interface TaskSubmitResponse {

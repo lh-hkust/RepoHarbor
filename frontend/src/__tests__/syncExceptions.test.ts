@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { formatSyncException, getSyncItemFallbackName } from '../utils/syncExceptions';
 import type { SyncException, SyncItem } from '../domain';
 import type { TranslationKey } from '../i18n';
+import { translations } from '../i18n';
 
 /**
  * U4a: the shared exception formatter is the single point where MassDeletion
@@ -14,6 +15,9 @@ const templates: Record<string, string> = {
   exceptionMassDeletionDetail: 'deleted {deleted}/{total} ({percent})',
   exceptionLicenseTypeChange: 'License Type Change',
   exceptionSourceUnavailable: 'Source Unavailable',
+  exceptionSettingsParse: 'Settings Parse Error',
+  licenseTypeUnknown: 'Unknown',
+  licenseTypeRemoved: 'Removed',
 };
 const t = (key: TranslationKey) => templates[key] ?? key;
 
@@ -89,6 +93,55 @@ describe('formatSyncException LicenseTypeChange (u4a backfill)', () => {
       file: 'LICENSE',
     };
     expect(formatSyncException(exception, t)).toBe('License Type Change: Unknown → Unknown (LICENSE)');
+  });
+});
+
+describe('formatSyncException park localization (F3)', () => {
+  // The real zh dictionary proves the licenseTypeUnknown / licenseTypeRemoved
+  // / exceptionSettingsParse keys exist and carry the expected copy, the way
+  // errorMapping tests consume translations directly.
+  const zh = (key: TranslationKey) => translations.zh[key] ?? key;
+
+  it('localizes Unknown license types on both sides of the transition', () => {
+    const exception: SyncException = {
+      kind: 'LicenseTypeChange',
+      old_type: 'Unknown',
+      new_type: 'Unknown',
+      file: 'LICENSE',
+    };
+    const rendered = formatSyncException(exception, zh);
+    expect(rendered).toBe('许可证类型变更: 未知 → 未知 (LICENSE)');
+    expect(rendered).not.toContain('Unknown');
+  });
+
+  it('renders the F2 Removed contract mark as 已移除', () => {
+    const exception: SyncException = {
+      kind: 'LicenseTypeChange',
+      old_type: 'MIT',
+      new_type: 'Removed',
+      file: 'LICENSE',
+    };
+    expect(formatSyncException(exception, zh)).toBe('许可证类型变更: MIT → 已移除 (LICENSE)');
+  });
+
+  it('keeps SPDX license ids as proper nouns', () => {
+    const exception: SyncException = {
+      kind: 'LicenseTypeChange',
+      old_type: 'MIT',
+      new_type: 'Apache-2.0',
+      file: 'LICENSE',
+    };
+    expect(formatSyncException(exception, zh)).toBe('许可证类型变更: MIT → Apache-2.0 (LICENSE)');
+  });
+
+  it('localizes the SettingsParse label instead of the raw kind', () => {
+    const exception: SyncException = {
+      kind: 'SettingsParse',
+      message: 'invalid digit found in mass_deletion_threshold_percent',
+    };
+    const rendered = formatSyncException(exception, zh);
+    expect(rendered).toBe('设置解析错误: invalid digit found in mass_deletion_threshold_percent');
+    expect(rendered).not.toContain('SettingsParse');
   });
 });
 
