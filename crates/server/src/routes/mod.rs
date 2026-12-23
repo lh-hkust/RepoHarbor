@@ -11,6 +11,7 @@ pub mod groups;
 pub mod health;
 pub mod items;
 pub mod notifications;
+pub mod platform_accounts;
 pub mod platforms;
 pub mod quota;
 pub mod releases;
@@ -254,6 +255,32 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             post(scheduler::toggle).layer(small),
         )
         .route("/api/platforms", get(platforms::list_platforms))
+        // The account routes take the router's default body limit: the
+        // token in the body of an add is short.
+        .route(
+            "/api/platform-accounts/providers",
+            get(platform_accounts::list_providers),
+        )
+        .route(
+            "/api/platform-accounts",
+            get(platform_accounts::list_accounts).post(platform_accounts::add_account),
+        )
+        .route(
+            "/api/platform-accounts/:id",
+            delete(platform_accounts::delete_account),
+        )
+        .route(
+            "/api/platform-accounts/:id/verify",
+            post(platform_accounts::verify_account),
+        )
+        .route(
+            "/api/platform-accounts/:id/lists/:kind/sync",
+            post(platform_accounts::sync_account_list),
+        )
+        .route(
+            "/api/platform-accounts/:id/repos",
+            get(platform_accounts::list_account_repos),
+        )
         .route(
             "/api/platforms/:platform/enabled",
             put(platforms::set_platform_enabled).layer(small),

@@ -10,6 +10,8 @@ Or click **Export Configuration** in the settings page.
 
 > 🔒 `llm_api_key` is always excluded from exports for security.
 
+> 🔒 Platform accounts are not part of a configuration either. The accounts with their tokens, and the star and watch lists synced for them, are neither exported nor imported. A factory reset deletes every account together with its token and its lists; the backup it writes first (`factory-reset-backup-<timestamp>.json` in the data directory) does not contain them, so the accounts have to be added again afterwards.
+
 ## Import Configuration
 
 ```bash

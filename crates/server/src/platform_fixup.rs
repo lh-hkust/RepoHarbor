@@ -36,9 +36,9 @@ mod tests {
     use repoharbor_core::db::entity::git_repository;
     use repoharbor_core::db::migration::Migrator;
     use repoharbor_core::db::repository::{
-        ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo,
-        RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo,
-        SyncItemRepo, SyncTaskRepo,
+        ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformAccountsRepo,
+        PlatformTokenRepo, RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo,
+        StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
     };
     use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
     use repoharbor_core::models::Settings;
@@ -46,9 +46,9 @@ mod tests {
     use repoharbor_core::quota::QuotaTracker;
     use repoharbor_core::repository::{
         ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-        PlatformTokenRepository, RepoStorageSnapshotRepository, SettingsRepository,
-        StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository,
-        SyncTaskRepository,
+        PlatformAccountRepository, PlatformTokenRepository, RepoStorageSnapshotRepository,
+        SettingsRepository, StorageSnapshotRepository, StorageStatsCacheRepository,
+        SyncItemRepository, SyncTaskRepository,
     };
     use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
     use sea_orm::{Database, DatabaseConnection, EntityTrait, Set};
@@ -79,6 +79,8 @@ mod tests {
             Arc::new(RepoStorageSnapshotRepo::new(db.clone()));
         let platform_token_repo: Arc<dyn PlatformTokenRepository> =
             Arc::new(PlatformTokenRepo::new(db.clone()));
+        let account_repo: Arc<dyn PlatformAccountRepository> =
+            Arc::new(PlatformAccountsRepo::new(db.clone()));
 
         let settings = Settings {
             default_proxy: None,
@@ -195,6 +197,11 @@ mod tests {
             platform_quota,
             platform_registry,
             platform_token_repo,
+            account_repo,
+            account_api_base_override: None,
+            account_sync_budget_ms:
+                crate::routes::platform_accounts::DEFAULT_ACCOUNT_SYNC_BUDGET_MS,
+            account_ops_lock: Arc::new(Mutex::new(())),
             gitlab_instances: Vec::new(),
             event_broadcaster: EventBroadcaster::new(100),
             log_filter_handle: None,

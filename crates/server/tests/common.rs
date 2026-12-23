@@ -2,8 +2,9 @@
 
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, RepoStorageSnapshotRepo,
-    SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformAccountsRepo, PlatformTokenRepo,
+    RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo,
+    SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
@@ -11,12 +12,14 @@ use repoharbor_core::models::NewSyncItem;
 use repoharbor_core::platform::{github::GitHubPlatform, gitlab::GitLabPlatform, PlatformRegistry};
 use repoharbor_core::repository::{
     ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-    PlatformTokenRepository, RepoStorageSnapshotRepository, SettingsRepository,
-    StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
+    PlatformAccountRepository, PlatformTokenRepository, RepoStorageSnapshotRepository,
+    SettingsRepository, StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository,
+    SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
 use repoharbor_server::autostart::{default_autostart_manager, AutostartManager};
 use repoharbor_server::event_broadcaster::EventBroadcaster;
+use repoharbor_server::routes::platform_accounts::DEFAULT_ACCOUNT_SYNC_BUDGET_MS;
 use repoharbor_server::state::AppState;
 use sea_orm::{ConnectionTrait, Database, DatabaseConnection, DbBackend, Statement};
 use sea_orm_migration::MigratorTrait;
@@ -114,6 +117,7 @@ fn build_state_from_conn(
     autostart_manager: Arc<dyn AutostartManager>,
     max_concurrent: usize,
     token_repo: Option<Arc<dyn PlatformTokenRepository>>,
+    accounts: AccountFixture,
 ) -> Arc<AppState> {
     let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db.clone()));
     let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db.clone()));
@@ -132,6 +136,8 @@ fn build_state_from_conn(
         Arc::new(StorageStatsCacheRepo::new(db.clone()));
     let repo_storage_snapshot_repo: Arc<dyn RepoStorageSnapshotRepository> =
         Arc::new(RepoStorageSnapshotRepo::new(db.clone()));
+    let account_repo: Arc<dyn PlatformAccountRepository> =
+        Arc::new(PlatformAccountsRepo::new(db.clone()));
 
     let cache_dir = keep_temp_dir(tempfile::tempdir().unwrap());
     let settings = Arc::new(RwLock::new(repoharbor_core::models::Settings::default()));
@@ -199,6 +205,10 @@ fn build_state_from_conn(
         platform_quota,
         platform_registry,
         platform_token_repo,
+        account_repo,
+        account_api_base_override: accounts.api_base,
+        account_sync_budget_ms: accounts.sync_budget_ms,
+        account_ops_lock: Arc::new(Mutex::new(())),
         gitlab_instances: vec![],
         event_broadcaster: EventBroadcaster::new(100),
         log_filter_handle: None,
@@ -212,6 +222,7 @@ async fn setup_with_params(
     settings_repo: Option<Arc<dyn SettingsRepository>>,
     autostart_manager: Arc<dyn AutostartManager>,
     max_concurrent: usize,
+    accounts: AccountFixture,
 ) -> Arc<AppState> {
     let db = create_db_connection().await;
     let db_conn = db.clone();
@@ -222,6 +233,7 @@ async fn setup_with_params(
         autostart_manager,
         max_concurrent,
         None,
+        accounts,
     )
 }
 
@@ -230,7 +242,49 @@ pub async fn setup_test_state() -> Arc<AppState> {
 }
 
 pub async fn setup_test_state_with_concurrency(max_concurrent: usize) -> Arc<AppState> {
-    setup_with_params(None, default_autostart_manager(), max_concurrent).await
+    setup_with_params(
+        None,
+        default_autostart_manager(),
+        max_concurrent,
+        AccountFixture::default(),
+    )
+    .await
+}
+
+/// What a test fixture decides about the account routes before the state
+/// is built.
+#[derive(Debug, Clone)]
+pub struct AccountFixture {
+    /// Replaces the API root of the platform clients. Production leaves it
+    /// unset; a test points it at its loopback stand-in of the platform.
+    pub api_base: Option<String>,
+    /// Total budget of one list sync, in milliseconds. A small value makes
+    /// a sync against a stand-in that never answers fail fast.
+    pub sync_budget_ms: u64,
+}
+
+impl Default for AccountFixture {
+    fn default() -> Self {
+        Self {
+            api_base: None,
+            sync_budget_ms: DEFAULT_ACCOUNT_SYNC_BUDGET_MS,
+        }
+    }
+}
+
+/// Test state whose account routes send their platform requests to
+/// `api_base`; a list sync gets the budget of production.
+pub async fn setup_test_state_with_account_api(api_base: Option<String>) -> Arc<AppState> {
+    setup_test_state_with_account_fixture(AccountFixture {
+        api_base,
+        ..AccountFixture::default()
+    })
+    .await
+}
+
+/// Test state built with every setting of [`AccountFixture`].
+pub async fn setup_test_state_with_account_fixture(accounts: AccountFixture) -> Arc<AppState> {
+    setup_with_params(None, default_autostart_manager(), 4, accounts).await
 }
 
 /// Test state whose task manager resolves platform tokens through
@@ -248,6 +302,7 @@ pub async fn setup_test_state_with_token_repo(
         default_autostart_manager(),
         4,
         Some(token_repo),
+        AccountFixture::default(),
     );
     create_standard_test_data(&state).await;
     state
@@ -308,11 +363,23 @@ pub async fn setup_test_state_with_autostart_and_repo(
     autostart_manager: Arc<dyn AutostartManager>,
     settings_repo: Option<Arc<dyn SettingsRepository>>,
 ) -> Arc<AppState> {
-    setup_with_params(settings_repo, autostart_manager, 4).await
+    setup_with_params(
+        settings_repo,
+        autostart_manager,
+        4,
+        AccountFixture::default(),
+    )
+    .await
 }
 
 pub async fn setup_test_state_with_settings_repo(
     settings_repo: Arc<dyn SettingsRepository>,
 ) -> Arc<AppState> {
-    setup_with_params(Some(settings_repo), default_autostart_manager(), 4).await
+    setup_with_params(
+        Some(settings_repo),
+        default_autostart_manager(),
+        4,
+        AccountFixture::default(),
+    )
+    .await
 }

@@ -52,3 +52,27 @@
 | `path_exists` | 搬文件模式的目标路径已存在且未显式同意 `overwrite` |
 | `snapshot_in_progress` | 已有一次存储快照采集在进行中 |
 | `server_shutting_down` | 服务器正在关机——生命周期操作（暂停/恢复）被拒绝 |
+
+### 账号错误码
+
+平台账号接口（见[平台账号](api.zh-CN.md#平台账号)）对来自平台的失败使用与冲突响应相同的 `error_code` 字段——此前只有 409 响应携带错误码。错误响应的其余字段（`error`、`error_category`、`status`）与其它接口相同。
+
+并非这些接口的每个失败都带错误码。账号不存在时返回 `404`，类别为 `not_found`。在请求到达平台之前就被服务端拒绝的请求不带 `error_code`：添加账号时 `token` 缺失或为空白（400，类别 `validation`，带 `field` 与 `reason`）、请求体不是 JSON 对象或无法解析（400）、请求未使用 JSON 内容类型（415）、请求体超过大小上限（413）、查询参数格式不正确（400，框架的纯文本响应）。
+
+| 错误码 | HTTP | `error_category` | 含义 | `error` |
+|-------|------|------------------|------|---------|
+| `account_platform_unsupported` | 400 | `validation` | 请求中的平台没有账号实现 | `Account support is not available for platform '{platform}'` |
+| `account_invalid_list_kind` | 400 | `validation` | 路径或 `list` 查询参数中的列表种类既不是 `starred` 也不是 `watched` | `Invalid list kind '{kind}'` |
+| `account_invalid_token` | 401 | `auth` | 平台拒绝了访问令牌 | `The platform rejected the access token` |
+| `account_insufficient_permissions` | 403 | `auth` | 令牌无权读取 star 列表或 watch 列表 | `The access token is missing required permissions` |
+| `account_rate_limited` | 429 | `rate_limit` | 平台对请求做了限流 | `API rate limit exceeded, resets at {rfc3339} (in {n} seconds)`；没有重置时间时为 `API rate limit exceeded, reset time unknown` |
+| `account_upstream_unavailable` | 502 | `network` | 无法连接平台，或平台返回了服务端错误 | `Could not reach the platform` |
+| `account_timeout` | 504 | `timeout` | 单次请求平台超时，或列表同步的 60 秒预算耗尽 | `The platform did not respond in time` |
+| `account_unexpected_response` | 502 | `server` | 平台返回了上表各行之外的状态码 | `Unexpected response from the platform (HTTP {status})` |
+| `account_busy` | 409 | `conflict` | 另一个账号操作（添加、校验、同步或删除）在本次请求等待 10 秒后仍在运行；本次请求未执行任何操作 | `Another account operation is still running, please retry shortly` |
+
+示例——平台拒绝了已保存账号的令牌：
+
+```json
+{ "error": "The platform rejected the access token", "error_category": "auth", "status": 401, "error_code": "account_invalid_token" }
+```

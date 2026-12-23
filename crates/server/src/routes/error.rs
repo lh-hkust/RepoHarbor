@@ -11,10 +11,25 @@ pub enum ApiError {
     Db(DbError),
     Sync(SyncError),
     BadRequest(String),
-    BadRequestField { field: String, reason: String },
+    BadRequestField {
+        field: String,
+        reason: String,
+    },
     NotFound(String),
     Conflict(String),
-    ConflictCode { code: &'static str, message: String },
+    ConflictCode {
+        code: &'static str,
+        message: String,
+    },
+    /// A failure that is named by a machine-readable `error_code` although
+    /// it is not a conflict: the account routes use it for the platform's
+    /// refusals. The code and the category are the contract of the route.
+    Coded {
+        status: StatusCode,
+        code: &'static str,
+        category: &'static str,
+        message: String,
+    },
     Forbidden(String),
     Internal(String),
 }
@@ -35,7 +50,9 @@ pub struct ErrorResponse {
 impl IntoResponse for ApiError {
     fn into_response(self) -> Response {
         let error_code = match &self {
-            ApiError::ConflictCode { code, .. } => Some(code.to_string()),
+            ApiError::ConflictCode { code, .. } | ApiError::Coded { code, .. } => {
+                Some(code.to_string())
+            }
             _ => None,
         };
         let (status, error, category, field, reason) = match self {
@@ -112,6 +129,12 @@ impl IntoResponse for ApiError {
             ApiError::ConflictCode { message, .. } => {
                 (StatusCode::CONFLICT, message, "conflict", None, None)
             }
+            ApiError::Coded {
+                status,
+                message,
+                category,
+                ..
+            } => (status, message, category, None, None),
             ApiError::Forbidden(m) => (StatusCode::FORBIDDEN, m, "auth", None, None),
             ApiError::Internal(m) => (StatusCode::INTERNAL_SERVER_ERROR, m, "server", None, None),
         };
@@ -228,5 +251,146 @@ mod tests {
         assert_eq!(json["field"].as_str().unwrap(), "test_field");
         assert_eq!(json["reason"].as_str().unwrap(), "test_reason");
         assert_eq!(json["error_category"].as_str().unwrap(), "validation");
+    }
+
+    async fn body_of(error: ApiError) -> (StatusCode, serde_json::Value) {
+        let response = error.into_response();
+        let status = response.status();
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        (status, serde_json::from_slice(&body).unwrap())
+    }
+
+    #[tokio::test]
+    async fn coded_carries_its_code_and_category() {
+        let (status, json) = body_of(ApiError::Coded {
+            status: StatusCode::UNAUTHORIZED,
+            code: "account_invalid_token",
+            category: "auth",
+            message: "The platform rejected the access token".to_string(),
+        })
+        .await;
+        assert_eq!(status, StatusCode::UNAUTHORIZED);
+        assert_eq!(
+            json["error_code"].as_str().unwrap(),
+            "account_invalid_token"
+        );
+        assert_eq!(json["error_category"].as_str().unwrap(), "auth");
+        assert_eq!(json["status"].as_u64().unwrap(), 401);
+        assert_eq!(
+            json["error"].as_str().unwrap(),
+            "The platform rejected the access token"
+        );
+        // A coded error names neither a field nor a reason.
+        assert!(json.get("field").is_none());
+        assert!(json.get("reason").is_none());
+    }
+
+    #[tokio::test]
+    async fn coded_keeps_the_status_it_was_given() {
+        let cases = [
+            (
+                StatusCode::BAD_REQUEST,
+                "validation",
+                "account_platform_unsupported",
+            ),
+            (
+                StatusCode::FORBIDDEN,
+                "auth",
+                "account_insufficient_permissions",
+            ),
+            (
+                StatusCode::TOO_MANY_REQUESTS,
+                "rate_limit",
+                "account_rate_limited",
+            ),
+            (
+                StatusCode::BAD_GATEWAY,
+                "network",
+                "account_upstream_unavailable",
+            ),
+            (StatusCode::BAD_GATEWAY, "timeout", "account_timeout"),
+            (
+                StatusCode::BAD_GATEWAY,
+                "server",
+                "account_unexpected_response",
+            ),
+        ];
+        for (status, category, code) in cases {
+            let (actual, json) = body_of(ApiError::Coded {
+                status,
+                code,
+                category,
+                message: "message".to_string(),
+            })
+            .await;
+            assert_eq!(actual, status);
+            assert_eq!(json["status"].as_u64().unwrap(), u64::from(status.as_u16()));
+            assert_eq!(json["error_category"].as_str().unwrap(), category);
+            assert_eq!(json["error_code"].as_str().unwrap(), code);
+        }
+    }
+
+    #[tokio::test]
+    async fn existing_errors_keep_their_bytes() {
+        // The fields in their declared order, without `field` and `reason`
+        // when there are none and without `error_code` for the variants that
+        // never carried one.
+        let cases = [
+            (
+                ApiError::NotFound("gone".to_string()),
+                r#"{"error":"gone","error_category":"not_found","status":404}"#,
+            ),
+            (
+                ApiError::BadRequest("invalid".to_string()),
+                r#"{"error":"invalid","error_category":"validation","status":400}"#,
+            ),
+            (
+                ApiError::Conflict("dup".to_string()),
+                r#"{"error":"dup","error_category":"conflict","status":409}"#,
+            ),
+            (
+                ApiError::Forbidden("no".to_string()),
+                r#"{"error":"no","error_category":"auth","status":403}"#,
+            ),
+            (
+                ApiError::Internal("boom".to_string()),
+                r#"{"error":"boom","error_category":"server","status":500}"#,
+            ),
+            (
+                ApiError::Db(DbError::Validation("bad".to_string())),
+                r#"{"error":"bad","error_category":"validation","status":400}"#,
+            ),
+            (
+                ApiError::Db(DbError::Conflict("dup".to_string())),
+                r#"{"error":"dup","error_category":"conflict","status":409}"#,
+            ),
+            (
+                ApiError::BadRequestField {
+                    field: "name".to_string(),
+                    reason: "required".to_string(),
+                },
+                r#"{"error":"Invalid value for field 'name': required","error_category":"validation","status":400,"field":"name","reason":"required"}"#,
+            ),
+            (
+                ApiError::ConflictCode {
+                    code: "path_conflict",
+                    message: "Path conflict detected".to_string(),
+                },
+                r#"{"error":"Path conflict detected","error_category":"conflict","status":409,"error_code":"path_conflict"}"#,
+            ),
+        ];
+        for (error, expected) in cases {
+            let response = error.into_response();
+            let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            assert_eq!(
+                std::str::from_utf8(&body).unwrap(),
+                expected,
+                "the body of {expected} changed"
+            );
+        }
     }
 }

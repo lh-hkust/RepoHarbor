@@ -1350,6 +1350,17 @@ pub async fn dock_deletion_preview(
 pub struct AddRepoToDockRequest {
     pub repo_id: String,
     pub create_default_sync_items: Option<bool>,
+    /// The branch of the default sync item, when one is created. Blank or
+    /// absent means `main`, as before the field existed.
+    pub default_branch: Option<String>,
+}
+
+/// The branch a default sync item of this request is created on.
+fn requested_default_branch(requested: Option<&str>) -> String {
+    match requested.map(str::trim) {
+        Some(branch) if !branch.is_empty() => branch.to_string(),
+        _ => "main".to_string(),
+    }
 }
 
 pub async fn add_repo_to_dock(
@@ -1392,12 +1403,15 @@ pub async fn add_repo_to_dock(
     all_repos.push(new_repo.clone());
     let mut all_items = existing_items.clone();
     if req.create_default_sync_items.unwrap_or(true) {
+        // The candidate the path check sees must be the item that is
+        // created below, branch included.
+        let default_branch = requested_default_branch(req.default_branch.as_deref());
         all_items.push(SyncItem {
             id: "__new__".to_string(),
             repo_id: req.repo_id.clone(),
             dock_id: dock_id.clone(),
             item_type: "source".to_string(),
-            branch: "main".to_string(),
+            branch: default_branch,
             source_path: String::new(),
             mirror: false,
             proxy: None,
@@ -1457,7 +1471,7 @@ pub async fn add_repo_to_dock(
                 repo_id: req.repo_id.clone(),
                 dock_id: dock_id.clone(),
                 item_type: "source".to_string(),
-                branch: "main".to_string(),
+                branch: requested_default_branch(req.default_branch.as_deref()),
                 source_path: String::new(),
                 mirror: false,
                 proxy: None,

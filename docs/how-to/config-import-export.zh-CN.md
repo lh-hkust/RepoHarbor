@@ -10,6 +10,8 @@ curl http://localhost:8427/api/config/export -o config.json
 
 > 🔒 `llm_api_key` 始终被排除在导出之外，确保安全。
 
+> 🔒 平台账号同样不随配置导出或导入：账号及其令牌、为它们同步的 star 列表与 watch 列表都不在配置之内。恢复出厂设置会删除全部账号、令牌及列表；恢复前写出的备份文件（数据目录下的 `factory-reset-backup-<时间戳>.json`）也不包含它们，之后需要重新添加账号。
+
 ## 导入配置
 
 ```bash

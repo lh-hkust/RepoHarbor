@@ -1,7 +1,8 @@
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformTokenRepo, RepoStorageSnapshotRepo,
-    SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
+    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformAccountsRepo, PlatformTokenRepo,
+    RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo,
+    SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::load_monitor::{LoadMonitor, SysinfoLoadMonitor};
@@ -11,8 +12,9 @@ use repoharbor_core::platform::PlatformRegistry;
 use repoharbor_core::quota::QuotaTracker;
 use repoharbor_core::repository::{
     ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-    PlatformTokenRepository, RepoStorageSnapshotRepository, SettingsRepository,
-    StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
+    PlatformAccountRepository, PlatformTokenRepository, RepoStorageSnapshotRepository,
+    SettingsRepository, StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository,
+    SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
 use sea_orm::ConnectionTrait;
@@ -27,6 +29,7 @@ use uuid::Uuid;
 
 use crate::autostart::{default_autostart_manager, AutostartManager};
 use crate::event_broadcaster::EventBroadcaster;
+use crate::routes::platform_accounts::DEFAULT_ACCOUNT_SYNC_BUDGET_MS;
 
 pub type LogFilterHandle =
     tracing_subscriber::reload::Handle<tracing_subscriber::EnvFilter, tracing_subscriber::Registry>;
@@ -80,6 +83,16 @@ pub struct AppState {
     pub platform_quota: repoharbor_core::quota::PlatformQuotaTracker,
     pub platform_registry: Arc<PlatformRegistry>,
     pub platform_token_repo: Arc<dyn PlatformTokenRepository>,
+    /// Platform accounts and the snapshots of their repository lists.
+    pub account_repo: Arc<dyn PlatformAccountRepository>,
+    /// Replaces the API root of the platform clients. Production leaves it
+    /// unset; a test fixture points it at a loopback stand-in.
+    pub account_api_base_override: Option<String>,
+    /// Total budget of one list sync, in milliseconds.
+    pub account_sync_budget_ms: u64,
+    /// Held while an account is added, verified, synced or deleted, so that
+    /// these operations run one at a time.
+    pub account_ops_lock: Arc<Mutex<()>>,
     pub gitlab_instances: Vec<String>,
     pub event_broadcaster: EventBroadcaster,
     pub log_filter_handle: Option<LogFilterHandle>,
@@ -123,6 +136,7 @@ fn create_repos(
     Arc<dyn StorageSnapshotRepository>,
     Arc<dyn StorageStatsCacheRepository>,
     Arc<dyn RepoStorageSnapshotRepository>,
+    Arc<dyn PlatformAccountRepository>,
 ) {
     let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db_conn.clone()));
     let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db_conn.clone()));
@@ -137,7 +151,9 @@ fn create_repos(
     let repo_storage_snapshot_repo: Arc<dyn RepoStorageSnapshotRepository> =
         Arc::new(RepoStorageSnapshotRepo::new(db_conn.clone()));
     let storage_stats_cache_repo: Arc<dyn StorageStatsCacheRepository> =
-        Arc::new(StorageStatsCacheRepo::new(db_conn));
+        Arc::new(StorageStatsCacheRepo::new(db_conn.clone()));
+    let account_repo: Arc<dyn PlatformAccountRepository> =
+        Arc::new(PlatformAccountsRepo::new(db_conn));
     (
         dock_repo,
         git_repo,
@@ -149,6 +165,7 @@ fn create_repos(
         storage_snapshot_repo,
         storage_stats_cache_repo,
         repo_storage_snapshot_repo,
+        account_repo,
     )
 }
 
@@ -192,6 +209,7 @@ fn build_app_state(
         storage_snapshot_repo,
         storage_stats_cache_repo,
         repo_storage_snapshot_repo,
+        account_repo,
     ) = create_repos(db_conn.clone());
 
     let settings = Settings::from_map(&settings_map).unwrap_or_else(|e| {
@@ -299,6 +317,10 @@ fn build_app_state(
         platform_quota,
         platform_registry,
         platform_token_repo,
+        account_repo,
+        account_api_base_override: None,
+        account_sync_budget_ms: DEFAULT_ACCOUNT_SYNC_BUDGET_MS,
+        account_ops_lock: Arc::new(Mutex::new(())),
         gitlab_instances,
         event_broadcaster: EventBroadcaster::new(100),
         log_filter_handle: Some(log_filter_handle),

@@ -21,7 +21,7 @@
 | `GET` | `/api/docks/:id/deletion-preview` | 预览删除 dock 的影响 |
 | `POST` | `/api/docks/:id/edit-preview` | 预览 dock 编辑变更（请求体：`{ "root_path": "...", "naming_strategy": "..." }`）。返回受影响项的旧/新路径、文件数、大小和截断标志。 |
 | `POST` | `/api/docks/:id/recover` | 清除 `migration_failed` 死状态，使该渡口可以重新编辑、调度和删除。仅当 `migration_state` 为 `migration_failed` 时有效：迁移中返回 `409`，其他状态的渡口返回 `409`（无可恢复内容），未知 id 返回 `404`。恢复保持已存储的路径/命名配置与当前文件布局不变，且**不会**重试失败的迁移；如需移动文件，请在恢复后重新执行路径变更。 |
-| `POST` | `/api/docks/:id/repositories` | 向 dock 添加仓库（请求体：`{ "repo_id": "...", "create_default_sync_items": true }`） |
+| `POST` | `/api/docks/:id/repositories` | 向 dock 添加仓库（请求体：`{ "repo_id": "...", "create_default_sync_items": true, "default_branch": "develop" }`）。当 `create_default_sync_items` 为 true（默认）且该仓库在此 dock 中还没有默认同步项时，会创建一个默认同步项；其分支为 `default_branch`（去除首尾空白后非空时），否则为 `main`（字段缺省、为 `null` 或空白）。路径冲突检测中的候选项使用同一分支。不带 `default_branch` 时行为与以往完全一致。 |
 | `DELETE` | `/api/docks/:id/repositories/:repo_id` | 从 dock 移除仓库 |
 
 ## 仓库
@@ -299,6 +299,38 @@
 | `DELETE` | `/api/platforms/:platform/token` | 删除平台令牌 |
 | `GET` | `/api/platforms/:platform/quota` | 获取平台 API 配额状态 |
 | `GET` | `/api/github/quota` | 获取 GitHub API 配额状态 |
+
+## 平台账号
+
+平台账号是 Git 托管平台上的一个身份，通过粘贴访问令牌添加。令牌保存在服务端，只会出现在 `POST /api/platform-accounts` 的请求体中：**这些接口的响应体都不含令牌**。
+
+| 方法 | 路径 | 说明 |
+|--------|------|------|
+| `GET` | `/api/platform-accounts/providers` | 提供账号实现的平台。返回 `{ "platforms": ["github"] }` |
+| `GET` | `/api/platform-accounts` | 全部账号及其各列表的同步状态。返回 `PlatformAccount[]`；从未同步过的列表没有对应条目 |
+| `POST` | `/api/platform-accounts` | 添加账号（请求体：`{ "platform": "github", "token": "..." }`）。服务端先向平台询问该令牌属于谁，再询问该令牌能否读取 star 列表与 watch 列表；三个请求全部通过后才保存账号。已存在的账号更新令牌与资料。返回 `PlatformAccount` |
+| `POST` | `/api/platform-accounts/:id/verify` | 重新执行添加时的三项检查，并刷新账号的资料与 `last_verified_at`。平台拒绝时，已保存的令牌与资料保持不变。返回 `PlatformAccount` |
+| `DELETE` | `/api/platform-accounts/:id` | 删除账号及其各列表的状态与快照。返回 `{ "status": "ok" }`；账号不存在时返回 `404` |
+| `POST` | `/api/platform-accounts/:id/lists/:kind/sync` | 读取列表 `kind`（`starred` 或 `watched`）的全部页面并整体替换其快照。返回 `PlatformAccountListStatus`。最多读取 100 页；读满第 100 页后平台仍声明有下一页时 `truncated` 为 `true`。整次同步的预算为 60 秒。任一页出错或预算耗尽都会使请求以错误结束，并保留原有快照 |
+| `GET` | `/api/platform-accounts/:id/repos?list=starred&dock_id=&q=&only_actionable=&offset=0&limit=100` | 列表 `kind` 快照的一页。`list` 必填；`dock_id`、`q`、`only_actionable`、`offset`（默认 0）、`limit`（默认 100，上限 500）可选。返回 `PlatformAccountRepoPage` |
+
+### 平台账号接口的响应
+
+- `PlatformAccount` — `{ id, platform, login, display_name, avatar_url, profile_url, created_at, updated_at, last_verified_at, lists }`。`lists` 中每个至少同步过一次的列表对应一个 `PlatformAccountListStatus`。
+- `PlatformAccountListStatus` — `{ list_kind, synced_at, item_count, truncated }`。`synced_at` 为 UTC 时间，格式 `YYYY-MM-DD HH:MM:SS`。
+- `PlatformAccountRepoPage` — `{ items, total, offset, limit, counts, synced_at, truncated }`。
+  - `items` — 本页的行：`{ remote_id, owner, repo, full_name, html_url, description, is_private, is_archived, is_fork, default_branch, listed_at, repo_id, in_dock, state }`。仓库字段来自平台；`repo_id`、`in_dock` 与 `state` 表示本地仓库库中该仓库的位置。
+  - `state` — `new`（本地没有匹配的仓库）、`in_dock`（在 `dock_id` 指定的渡口）、`in_other_dock`（在别的渡口）、`not_in_dock`（在库中但不在任何渡口）或 `in_library`（在库中；未指定 `dock_id` 时使用）。owner 与 repo 的比较不区分大小写。匹配到多个库中的仓库时，取在该渡口中的那一行，没有则取最早创建的一行。
+  - `in_dock` — 指定 `dock_id` 时为 `true` 或 `false`，否则为 `null`。
+  - `total` — 应用 `q` 与 `only_actionable` 之后剩余的行数。`q` 对 `full_name` 做不区分大小写的匹配。`only_actionable=true` 只保留状态为 `new` 或 `not_in_dock` 的行；未指定 `dock_id` 时忽略该参数。
+  - `counts` — 整个列表按状态的计数 `{ new, in_dock, in_other_dock, not_in_dock }`，不受 `q` 与 `only_actionable` 影响。未指定 `dock_id` 时，以及列表从未同步过时，为 `null`。
+  - `synced_at`、`truncated` — 列表的同步状态。从未同步过的列表返回 `200`：`items` 为空、`total` 为 `0`、`counts` 与 `synced_at` 为 `null`、`truncated` 为 `false`。
+
+行的排序：没有 `listed_at` 的行（即 watch 列表的全部仓库）靠后，其余先按 `listed_at` 降序，再按 `full_name` 升序。
+
+添加、校验、同步与删除账号串行执行：这类请求最多等待前一个操作 10 秒，等待超时则返回 `409`，`error_code` 为 `account_busy`，且不执行该操作。同步是同步请求，快照写入完成后才返回。账号请求经全局代理设置发出。账号不存在时，这些请求一律返回 `404`，类别为 `not_found`。
+
+来自平台的失败携带 `error_code`，上文的 `409 account_busy` 同样如此。在请求到达平台之前就被服务端拒绝的请求则不带：`token` 缺失或为空白、请求体不是 JSON 对象或无法解析（400）、请求未使用 JSON 内容类型（415）、请求体超过大小上限（413）、查询参数格式不正确（框架返回的纯文本 400）。详见[账号错误码](errors.zh-CN.md#账号错误码)。
 
 ## 磁盘使用与仪表盘
 

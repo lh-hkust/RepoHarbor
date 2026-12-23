@@ -52,3 +52,27 @@ Conflict (409) responses carry a machine-readable `error_code` naming the semant
 | `path_exists` | A file-placing move targets an existing path without explicit `overwrite` consent |
 | `snapshot_in_progress` | A storage snapshot collection is already in flight |
 | `server_shutting_down` | The server is shutting down — lifecycle actions (pause/resume) are refused |
+
+### Account Error Codes
+
+The platform account endpoints (see [Platform Accounts](api.md#platform-accounts)) name the failures that come from the platform with the same `error_code` field the conflicts use — before them, only 409 responses carried a code. The other fields of the error body — `error`, `error_category` and `status` — are the same as everywhere else.
+
+Not every failure of these endpoints carries a code. A missing account answers `404` with the category `not_found`. Requests the server rejects before the platform is involved have no `error_code`: a missing or blank `token` in an add (400, category `validation`, with `field` and `reason`), a body that is not a JSON object or cannot be parsed (400), a request without the JSON content type (415), a body over the request body limit (413), and a query parameter of the wrong shape (400, the framework's plain-text answer).
+
+| Code | HTTP | `error_category` | Meaning | `error` |
+|------|------|------------------|---------|---------|
+| `account_platform_unsupported` | 400 | `validation` | No account implementation exists for the platform named in the request | `Account support is not available for platform '{platform}'` |
+| `account_invalid_list_kind` | 400 | `validation` | The list kind in the path or in the `list` query parameter is neither `starred` nor `watched` | `Invalid list kind '{kind}'` |
+| `account_invalid_token` | 401 | `auth` | The platform rejected the access token | `The platform rejected the access token` |
+| `account_insufficient_permissions` | 403 | `auth` | The token may not read the starred or the watched list | `The access token is missing required permissions` |
+| `account_rate_limited` | 429 | `rate_limit` | The platform throttled the request | `API rate limit exceeded, resets at {rfc3339} (in {n} seconds)`; without a reset time `API rate limit exceeded, reset time unknown` |
+| `account_upstream_unavailable` | 502 | `network` | The platform could not be reached, or answered with a server error | `Could not reach the platform` |
+| `account_timeout` | 504 | `timeout` | A single request to the platform timed out, or the 60-second budget of a list sync ran out | `The platform did not respond in time` |
+| `account_unexpected_response` | 502 | `server` | The platform answered with a status that matches none of the rows above | `Unexpected response from the platform (HTTP {status})` |
+| `account_busy` | 409 | `conflict` | Another account operation — adding, verifying, syncing or deleting — was still running after this request had waited 10 seconds for it; nothing was done | `Another account operation is still running, please retry shortly` |
+
+Example — the platform rejected the token of a stored account:
+
+```json
+{ "error": "The platform rejected the access token", "error_category": "auth", "status": 401, "error_code": "account_invalid_token" }
+```

@@ -21,7 +21,7 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `GET` | `/api/docks/:id/deletion-preview` | Preview the impact of deleting a dock |
 | `POST` | `/api/docks/:id/edit-preview` | Preview dock edit changes (body: `{ "root_path": "...", "naming_strategy": "..." }`). Returns affected items' old/new paths, file counts, sizes, and truncation flags. |
 | `POST` | `/api/docks/:id/recover` | Clear the `migration_failed` dead state so the dock can be edited, scheduled and deleted again. Only valid while `migration_state` is `migration_failed`: a migrating dock returns `409`, a dock in any other state returns `409` (nothing to recover), an unknown id returns `404`. Recovery keeps the stored path/naming configuration and the current file layout as-is and does **not** retry the failed migration; re-run the path change afterwards to move files again. |
-| `POST` | `/api/docks/:id/repositories` | Add a repository to a dock (body: `{ "repo_id": "...", "create_default_sync_items": true }`) |
+| `POST` | `/api/docks/:id/repositories` | Add a repository to a dock (body: `{ "repo_id": "...", "create_default_sync_items": true, "default_branch": "develop" }`). When `create_default_sync_items` is true (the default) and the repository has no default sync item in this dock yet, one is created. Its branch is `default_branch` when that field holds a non-blank string, and `main` otherwise (the field absent, `null` or blank). The path-conflict check looks at a candidate item on the same branch. Without `default_branch` the behavior is unchanged. |
 | `DELETE` | `/api/docks/:id/repositories/:repo_id` | Remove a repository from a dock |
 
 ## Repositories
@@ -336,6 +336,38 @@ characters, so no path of the machine is published. The dock-level
 | `DELETE` | `/api/platforms/:platform/token` | Delete the token for a platform |
 | `GET` | `/api/platforms/:platform/quota` | Get API quota status for a platform |
 | `GET` | `/api/github/quota` | Get GitHub API quota status |
+
+## Platform Accounts
+
+A platform account is an identity on a Git hosting platform, added by pasting an access token. The token is stored on the server and only ever appears in the body of `POST /api/platform-accounts`: **no response of these endpoints contains it**.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/platform-accounts/providers` | The platforms that have an account implementation. Returns `{ "platforms": ["github"] }` |
+| `GET` | `/api/platform-accounts` | Every account with the sync state of each of its lists. Returns `PlatformAccount[]`; a list that was never synced has no entry |
+| `POST` | `/api/platform-accounts` | Add an account (body: `{ "platform": "github", "token": "..." }`). The server asks the platform who the token belongs to, then whether the token may read the starred list and the watched list. The account is stored only when all three requests succeed; an account that already exists gets the new token and profile. Returns `PlatformAccount` |
+| `POST` | `/api/platform-accounts/:id/verify` | Repeat the three checks of an add and refresh the profile and `last_verified_at` of the account. When the platform refuses, the stored token and profile stay as they are. Returns `PlatformAccount` |
+| `DELETE` | `/api/platform-accounts/:id` | Delete an account together with the states and snapshots of its lists. Returns `{ "status": "ok" }`; `404` when the account does not exist |
+| `POST` | `/api/platform-accounts/:id/lists/:kind/sync` | Read every page of the list `kind` (`starred` or `watched`) and replace its snapshot in one go. Returns `PlatformAccountListStatus`. At most 100 pages are read; `truncated` is `true` when the platform still announced a next page after page 100. The whole sync has a budget of 60 seconds. A page that fails, or a budget that runs out, fails the request with an error and leaves the previous snapshot untouched |
+| `GET` | `/api/platform-accounts/:id/repos?list=starred&dock_id=&q=&only_actionable=&offset=0&limit=100` | One page of the snapshot of the list `kind`. `list` is required; `dock_id`, `q`, `only_actionable`, `offset` (default 0) and `limit` (default 100, at most 500) are optional. Returns `PlatformAccountRepoPage` |
+
+### Platform account responses
+
+- `PlatformAccount` — `{ id, platform, login, display_name, avatar_url, profile_url, created_at, updated_at, last_verified_at, lists }`. `lists` holds one `PlatformAccountListStatus` per list that was synced at least once.
+- `PlatformAccountListStatus` — `{ list_kind, synced_at, item_count, truncated }`. `synced_at` is `YYYY-MM-DD HH:MM:SS` in UTC.
+- `PlatformAccountRepoPage` — `{ items, total, offset, limit, counts, synced_at, truncated }`.
+  - `items` — the rows of the page: `{ remote_id, owner, repo, full_name, html_url, description, is_private, is_archived, is_fork, default_branch, listed_at, repo_id, in_dock, state }`. The repository fields come from the platform; `repo_id`, `in_dock` and `state` say where the local library holds the repository.
+  - `state` — `new` (no local repository matches), `in_dock` (in the dock named by `dock_id`), `in_other_dock` (in another dock), `not_in_dock` (in the library, in no dock) or `in_library` (in the library; used when no `dock_id` was given). Owner and name are compared ignoring letter case. When several library rows match, the one in the requested dock is reported, otherwise the oldest.
+  - `in_dock` — `true` or `false` when a `dock_id` was given, `null` otherwise.
+  - `total` — the number of rows left after `q` and `only_actionable` were applied. `q` is matched against `full_name`, ignoring case. `only_actionable=true` keeps the rows in state `new` or `not_in_dock`; it is ignored without a `dock_id`.
+  - `counts` — `{ new, in_dock, in_other_dock, not_in_dock }` over the whole list, unaffected by `q` and `only_actionable`. `null` without a `dock_id` and for a list that was never synced.
+  - `synced_at`, `truncated` — the sync state of the list. A list that was never synced answers `200` with empty `items`, `total` `0`, `counts` and `synced_at` `null`, and `truncated` `false`.
+
+Rows are ordered with those without `listed_at` (every watched repository) last, then by `listed_at` descending, then by `full_name`.
+
+Adding, verifying, syncing and deleting accounts run one at a time: a request doing one of them waits up to 10 seconds for the one before it, and answers `409` with the `error_code` `account_busy` without doing anything when the wait runs out. A sync is synchronous and returns once its snapshot is written. Account requests go through the global proxy setting. Every request naming an account that does not exist answers `404` with the category `not_found`.
+
+The failures that come from the platform carry an `error_code`, and so does the `409 account_busy` above. Requests the server rejects before the platform is involved do not: a missing or blank `token`, a body that is not a JSON object or cannot be parsed (400), a request without the JSON content type (415), a body over the request body limit (413) and a query parameter of the wrong shape (the framework's plain-text 400). See [Account Error Codes](errors.md#account-error-codes).
 
 ## Disk Usage & Dashboard
 
