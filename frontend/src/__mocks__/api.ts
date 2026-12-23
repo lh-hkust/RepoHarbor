@@ -75,6 +75,7 @@ export function createMockApi() {
     setPlatformToken: vi.fn().mockResolvedValue({}),
     deletePlatformToken: vi.fn().mockResolvedValue({}),
     getPlatformQuota: vi.fn().mockResolvedValue({}),
+    verifyPlatformToken: vi.fn().mockResolvedValue({ valid: true, login: 'mock-user' }),
 
     // Platform accounts
     listAccountProviders: vi.fn().mockResolvedValue({ platforms: [] }),

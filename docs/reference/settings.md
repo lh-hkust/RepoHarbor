@@ -56,6 +56,14 @@ The following feature flag fields are planned for the runtime feature toggle sys
 | `PUT` | `/api/settings` | Update settings |
 | `POST` | `/api/settings/restart` | Restart the server (applies new settings) |
 
+## Platform Tokens
+
+The **Sync** tab has a platform token field for each platform. The platform token is the credential RepoHarbor itself uses to call the platform API — to mirror repositories, to check releases or to classify them. It is separate from the account tokens below it and the two are not interchangeable.
+
+- **Validate before save:** when the token input has a token, clicking **Validate** sends the token to `POST /api/platforms/:platform/verify` first, without storing it. Only when the platform accepts the token is it saved through `PUT /api/platforms/:platform/token`. An invalid token is never written to storage. When the input is empty, **Validate** verifies the token already stored for the platform.
+- **Error messages:** a failed verification shows a message mapped from the same error codes the account routes use (`account_invalid_token`, `account_insufficient_permissions`, `account_rate_limited`, `account_upstream_unavailable`, `account_timeout`), so the copy matches the account section. An invalid token or insufficient permissions clears the input box; a connection failure keeps it for retry.
+- **Quota unchanged:** the quota display (`GET /api/platforms/:platform/quota`) is unaffected — it stays best-effort and does not block on token validity.
+
 ## Platform Accounts
 
 The **Sync** tab of the settings page has an **Accounts** section below the platform tokens. An account is a login of a platform whose starred and watched lists RepoHarbor can read, so that repositories on those lists can be added to a dock. Adding, verifying or removing an account takes effect at once; accounts are not part of the settings that are saved together.

@@ -12,7 +12,7 @@ import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import type { FontSize } from '../theme/index';
-import { api } from '../api';
+import { api, ApiRequestError } from '../api';
 import type { Settings, LogCleanupFilter, PlatformQuota, Platform } from '../domain';
 import { FolderPickerModal } from './FolderPickerModal';
 import { PlatformAccountsSection } from './PlatformAccountsSection';
@@ -24,6 +24,7 @@ import { PageContainer } from './shared/PageContainer';
 import { detectPathOverlaps } from '../utils/pathOverlap';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
+import { getAccountErrorMessageKey, getAccountErrorRetrySeconds } from '../utils/accountErrors';
 import { useSseReconnect } from '../hooks/useSseReconnect';
 import { GuidedTourContext, useGuidedTours } from '../tours/GuidedTourProvider';
 import { resetTours } from '../tours/tourStorage';
@@ -1235,28 +1236,54 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
 
   const validateToken = async (platform: string) => {
     const token = tokenInputs[platform];
-    if (token && token.trim()) {
-      try {
-        await api.setPlatformToken(platform, token);
-        setTokenInputs(prev => ({ ...prev, [platform]: '' }));
-        setTokenStatuses(prev => ({ ...prev, [platform]: true }));
-      } catch (e) {
-        logger.error('settings: token save during validation failed:', e);
-        setTokenValidationMessage(prev => ({ ...prev, [platform]: t('tokenInvalid') }));
-        return;
-      }
-    }
+    // When the input box has a token, verify it first without saving. Only
+    // when the platform accepts the token is it stored; an invalid token is
+    // never written to storage. When the input box is empty, the already
+    // stored token is verified instead.
     setTokenValidating(prev => ({ ...prev, [platform]: true }));
     setTokenValidationMessage(prev => ({ ...prev, [platform]: '' }));
     try {
-      await api.getPlatformQuota(platform);
+      if (token && token.trim()) {
+        await api.verifyPlatformToken(platform, token);
+        // Verify passed: now the token can be saved.
+        try {
+          await api.setPlatformToken(platform, token);
+          setTokenInputs(prev => ({ ...prev, [platform]: '' }));
+          setTokenStatuses(prev => ({ ...prev, [platform]: true }));
+        } catch (e) {
+          logger.error('settings: token save after verify failed:', e);
+          setTokenValidationMessage(prev => ({ ...prev, [platform]: t('tokenInvalid') }));
+          return;
+        }
+      } else {
+        // No token in the input box: verify the stored token.
+        await api.verifyPlatformToken(platform);
+      }
+      // The platform accepted the token; show the valid message. For a token
+      // that was in the input box, the save already updated the status; for a
+      // stored token, reflect the stored status.
       setTokenValidationMessage(prev => ({ ...prev, [platform]: t('tokenValid') }));
       setTokenStatuses(prev => ({ ...prev, [platform]: true }));
       fetchPlatformsAndQuotas();
     } catch (e) {
       logger.error('settings: token validation failed:', e);
-      setTokenValidationMessage(prev => ({ ...prev, [platform]: t('tokenInvalid') }));
-      setTokenStatuses(prev => ({ ...prev, [platform]: false }));
+      // Map the failure to a user-facing message key the same way the account
+      // routes do, so the copy matches across the settings page.
+      const key = getAccountErrorMessageKey(e);
+      const seconds = getAccountErrorRetrySeconds(e);
+      const message = seconds !== undefined
+        ? t(key).replace('{seconds}', String(seconds))
+        : t(key);
+      setTokenValidationMessage(prev => ({ ...prev, [platform]: message }));
+      // An invalid token or insufficient permissions means the token is
+      // wrong; a connection failure means the token may be fine, so the
+      // status stays as it was.
+      const code = e instanceof ApiRequestError ? e.errorCode : undefined;
+      if (code === 'account_invalid_token' || code === 'account_insufficient_permissions') {
+        setTokenStatuses(prev => ({ ...prev, [platform]: false }));
+        // Clear the input box so the user does not retry the same invalid token.
+        setTokenInputs(prev => ({ ...prev, [platform]: '' }));
+      }
     } finally {
       setTokenValidating(prev => ({ ...prev, [platform]: false }));
     }

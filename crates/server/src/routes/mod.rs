@@ -293,6 +293,10 @@ pub fn create_router(state: Arc<AppState>) -> Router {
                 .layer(small),
         )
         .route("/api/platforms/:platform/quota", get(platforms::get_quota))
+        .route(
+            "/api/platforms/:platform/verify",
+            post(platforms::verify_platform_token).layer(small),
+        )
         .route("/api/github/quota", get(quota::get_quota))
         .route("/api/disk-usage", get(disk_usage::get_disk_usage))
         .route(

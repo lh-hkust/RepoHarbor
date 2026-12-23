@@ -298,6 +298,7 @@
 | `PUT` | `/api/platforms/:platform/token` | 设置平台令牌（请求体：`{ "token": "..." }`） |
 | `DELETE` | `/api/platforms/:platform/token` | 删除平台令牌 |
 | `GET` | `/api/platforms/:platform/quota` | 获取平台 API 配额状态 |
+| `POST` | `/api/platforms/:platform/verify` | 校验平台令牌但不存储（请求体：`{ "token": "..." }` 校验待保存的令牌，或 `{}` 校验已存储的令牌）。成功返回 `{ "valid": true, "login": "...", "display_name": "...", "avatar_url": "...", "profile_url": "..." }`。错误码与账号路由一致（`account_invalid_token`、`account_insufficient_permissions`、`account_rate_limited`、`account_upstream_unavailable`、`account_timeout`、`account_platform_unsupported`） |
 | `GET` | `/api/github/quota` | 获取 GitHub API 配额状态 |
 
 ## 平台账号

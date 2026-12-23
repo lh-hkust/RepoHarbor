@@ -252,6 +252,17 @@ export const api = {
   setPlatformToken: (platform: string, token: string) => req(`/platforms/${platform}/token`, { method: 'PUT', body: JSON.stringify({ token }) }),
   deletePlatformToken: (platform: string) => req(`/platforms/${platform}/token`, { method: 'DELETE' }),
   getPlatformQuota: (platform: string) => req<PlatformQuota>(`/platforms/${platform}/quota`),
+  // Verify a platform token without storing it first. When `token` is given,
+  // that token is sent to the platform for verification; when it is omitted
+  // or empty, the already-stored token is verified. The server never stores
+  // the token through this route, so an invalid token is not written. Like
+  // the account routes, the server may wait on a platform answer, so the
+  // request gets the same 90-second timeout the account verify route uses.
+  verifyPlatformToken: (platform: string, token?: string) =>
+    req<{ valid: boolean; login: string; display_name?: string; avatar_url?: string; profile_url?: string }>(
+      `/platforms/${platform}/verify`,
+      { method: 'POST', body: JSON.stringify(token ? { token } : {}), timeoutMs: 90_000 },
+    ),
 
   // Platform accounts (starred / watched list import)
   listAccountProviders: () => req<{ platforms: string[] }>('/platform-accounts/providers'),

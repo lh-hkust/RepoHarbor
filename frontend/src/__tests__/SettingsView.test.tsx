@@ -60,6 +60,12 @@ const { mockSettings, mockDocks, mockTab, mockPlatforms } = vi.hoisted(() => ({
 }));
 
 vi.mock('../api', () => ({
+  ApiRequestError: class ApiRequestError extends Error {
+    constructor(message: string, public errorCategory?: string, public status?: number, public errorCode?: string) {
+      super(message);
+      this.name = 'ApiRequestError';
+    }
+  },
   api: {
     getSettings: vi.fn().mockResolvedValue(mockSettings),
     updateSettings: vi.fn().mockResolvedValue(mockSettings),
@@ -68,6 +74,7 @@ vi.mock('../api', () => ({
     getPlatformToken: vi.fn().mockResolvedValue({ configured: false }),
     setPlatformToken: vi.fn().mockResolvedValue({}),
     deletePlatformToken: vi.fn().mockResolvedValue({}),
+    verifyPlatformToken: vi.fn().mockResolvedValue({ valid: true, login: 'octocat' }),
     setPlatformEnabled: vi.fn().mockResolvedValue({}),
     // Platform accounts (the accounts section of the sync tab)
     listAccountProviders: vi.fn().mockResolvedValue({ platforms: [] }),
@@ -145,6 +152,7 @@ async function setupDefaultMocks() {
   vi.mocked(api.getPlatformToken).mockResolvedValue({ configured: false });
   vi.mocked(api.setPlatformToken).mockResolvedValue({});
   vi.mocked(api.deletePlatformToken).mockResolvedValue({});
+  vi.mocked(api.verifyPlatformToken).mockResolvedValue({ valid: true, login: 'octocat' });
   vi.mocked(api.setPlatformEnabled).mockResolvedValue({});
   vi.mocked(api.listAccountProviders).mockResolvedValue({ platforms: [] });
   vi.mocked(api.listPlatformAccounts).mockResolvedValue([]);
@@ -217,6 +225,76 @@ describe('SettingsView with real ConfigContext Provider', () => {
     await waitFor(() => {
       expect(api.updateSettings).toHaveBeenCalled();
     });
+  });
+
+  it('validateToken verifies before saving when a token is in the input', async () => {
+    mockTab.value = 'sync';
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    renderSettings();
+
+    // Wait for the sync tab to render the platform token section: the
+    // platform name appears once the platform list is loaded.
+    await waitFor(() => expect(screen.getByText('GitHub')).toBeInTheDocument());
+
+    // Find the token input (password type) for github.
+    const tokenInput = document.querySelector('input[type="password"]') as HTMLInputElement;
+    expect(tokenInput).toBeTruthy();
+    await user.type(tokenInput, 'ghp_new_token');
+
+    // Click the Validate button — it is the outlined button next to the input.
+    const validateButtons = screen.getAllByRole('button').filter(btn => btn.textContent === 'validateToken');
+    expect(validateButtons.length).toBeGreaterThan(0);
+    await user.click(validateButtons[0]);
+
+    // verifyPlatformToken is called first, before setPlatformToken.
+    await waitFor(() => expect(api.verifyPlatformToken).toHaveBeenCalledWith('github', 'ghp_new_token'));
+    await waitFor(() => expect(api.setPlatformToken).toHaveBeenCalledWith('github', 'ghp_new_token'));
+    // The token is not saved before verify passes.
+    expect(api.setPlatformToken).toHaveBeenCalledTimes(1);
+  });
+
+  it('validateToken does not save when verify fails with invalid token', async () => {
+    mockTab.value = 'sync';
+    const user = userEvent.setup();
+    const { api, ApiRequestError } = await import('../api');
+    vi.mocked(api.verifyPlatformToken).mockRejectedValueOnce(
+      new ApiRequestError('The platform rejected the access token', 'auth', 401, 'account_invalid_token'),
+    );
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('GitHub')).toBeInTheDocument());
+
+    const tokenInput = document.querySelector('input[type="password"]') as HTMLInputElement;
+    expect(tokenInput).toBeTruthy();
+    await user.type(tokenInput, 'ghp_bad_token');
+
+    const validateButtons = screen.getAllByRole('button').filter(btn => btn.textContent === 'validateToken');
+    expect(validateButtons.length).toBeGreaterThan(0);
+    await user.click(validateButtons[0]);
+
+    // verifyPlatformToken was called, but setPlatformToken was not.
+    await waitFor(() => expect(api.verifyPlatformToken).toHaveBeenCalledWith('github', 'ghp_bad_token'));
+    expect(api.setPlatformToken).not.toHaveBeenCalled();
+  });
+
+  it('validateToken verifies stored token when input is empty', async () => {
+    mockTab.value = 'sync';
+    const user = userEvent.setup();
+    const { api } = await import('../api');
+    vi.mocked(api.getPlatformToken).mockResolvedValue({ configured: true });
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('GitHub')).toBeInTheDocument());
+
+    const validateButtons = screen.getAllByRole('button').filter(btn => btn.textContent === 'validateToken');
+    expect(validateButtons.length).toBeGreaterThan(0);
+    await user.click(validateButtons[0]);
+
+    // No token in the input box, so verifyPlatformToken is called without a token,
+    // and setPlatformToken is not called.
+    await waitFor(() => expect(api.verifyPlatformToken).toHaveBeenCalledWith('github'));
+    expect(api.setPlatformToken).not.toHaveBeenCalled();
   });
 });
 

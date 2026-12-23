@@ -10,6 +10,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - Repository table: the repositories page and every dock page paginate their tables — 50 rows per page by default, matching the import dialog — with a pager at the bottom (previous / next / page number / rows per page). "Select all" checks only the rows on the current page; rows selected on another page stay selected. The page and its size live in the URL (`page`, `pageSize`) on the repositories page, so a refresh or a shared link keeps the page the user chose; the dock page keeps them in memory. Sorting and filtering still run on the whole list and the pager follows the result. Row dragging stays within the current page — a row on another page cannot be dragged
+### Fixed
+
+- Platform token validation: the "Validate" button on the Sync tab used to save the token first and then check the quota endpoint, which could store an invalid token and could not tell a token failure from a quota failure. The button now calls `POST /api/platforms/:platform/verify` — a new route that asks the platform who the token authenticates as, without storing it — and only saves the token once the platform accepts it. When the input box is empty, the stored token is verified instead. Error messages reuse the same `getAccountErrorMessageKey` mapping as the account routes, so the copy matches across the settings page. The quota endpoint's best-effort behavior is unchanged
 
 ## [1.6.0] - 2026-12-23
 

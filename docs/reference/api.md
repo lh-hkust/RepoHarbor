@@ -335,6 +335,7 @@ characters, so no path of the machine is published. The dock-level
 | `PUT` | `/api/platforms/:platform/token` | Set the token for a platform (body: `{ "token": "..." }`) |
 | `DELETE` | `/api/platforms/:platform/token` | Delete the token for a platform |
 | `GET` | `/api/platforms/:platform/quota` | Get API quota status for a platform |
+| `POST` | `/api/platforms/:platform/verify` | Verify a platform token without storing it (body: `{ "token": "..." }` to verify a token before saving it, or `{}` to verify the already stored token). Returns `{ "valid": true, "login": "...", "display_name": "...", "avatar_url": "...", "profile_url": "..." }` on success. Error codes match the account routes (`account_invalid_token`, `account_insufficient_permissions`, `account_rate_limited`, `account_upstream_unavailable`, `account_timeout`, `account_platform_unsupported`) |
 | `GET` | `/api/github/quota` | Get GitHub API quota status |
 
 ## Platform Accounts

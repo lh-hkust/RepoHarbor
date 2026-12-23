@@ -340,6 +340,28 @@ describe('platform account endpoints (contract §4.2)', () => {
   });
 });
 
+describe('verifyPlatformToken endpoint', () => {
+  beforeEach(stubJsonResponse);
+
+  it('POSTs the token in the body when a token is given', async () => {
+    const { api } = await import('../api');
+    await api.verifyPlatformToken('github', 'ghp_verify_token');
+    const request = singleRequest();
+    expect(request.url).toBe('/api/platforms/github/verify');
+    expect(request.init.method).toBe('POST');
+    expect(request.init.body).toBe(JSON.stringify({ token: 'ghp_verify_token' }));
+  });
+
+  it('POSTs an empty body when no token is given, so the server verifies the stored token', async () => {
+    const { api } = await import('../api');
+    await api.verifyPlatformToken('github');
+    const request = singleRequest();
+    expect(request.url).toBe('/api/platforms/github/verify');
+    expect(request.init.method).toBe('POST');
+    expect(request.init.body).toBe(JSON.stringify({}));
+  });
+});
+
 describe('listPlatformAccountRepos query string (contract §4.2)', () => {
   beforeEach(stubJsonResponse);
 

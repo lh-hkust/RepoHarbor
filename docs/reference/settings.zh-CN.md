@@ -56,6 +56,14 @@
 | `PUT` | `/api/settings` | 更新设置 |
 | `POST` | `/api/settings/restart` | 重启服务器（应用新设置） |
 
+## 平台令牌
+
+**同步**标签为每个平台提供了一个平台令牌输入框。平台令牌是 RepoHarbor 自身调用平台 API 时使用的凭据——用于镜像仓库、检查 Release 或分类仓库。它与下方的账号令牌互相独立，不能互相代替。
+
+- **先校验再保存：**令牌输入框有令牌时，点击**验证**会先调用 `POST /api/platforms/:platform/verify` 校验令牌，不先存库。只有平台接受令牌后才通过 `PUT /api/platforms/:platform/token` 保存。无效令牌不会写入存储。输入框为空时，**验证**校验已存储的令牌。
+- **失败提示：**校验失败时显示的文案与账号路由使用相同的错误码映射（`account_invalid_token`、`account_insufficient_permissions`、`account_rate_limited`、`account_upstream_unavailable`、`account_timeout`），与账号区块的文案一致。令牌无效或权限不足时清空输入框；连接类失败保留输入以便重试。
+- **配额不变：**配额显示（`GET /api/platforms/:platform/quota`）不受影响——仍为尽力而为，不因令牌有效性而阻塞。
+
 ## 平台账号
 
 设置页的**同步**标签在平台令牌之后有一个**账号**区块。账号是某个平台的登录名，RepoHarbor 通过它读取该登录名的星标与关注列表，以便把列表中的仓库加入渡口。添加、校验或移除账号都即时生效，不属于需要一并保存的设置。
