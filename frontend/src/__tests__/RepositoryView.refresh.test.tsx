@@ -142,13 +142,18 @@ vi.mock('../api', () => ({
     previewReleaseSync: vi.fn().mockResolvedValue({}),
     subscribeTaskEvents: vi.fn().mockReturnValue(() => {}),
     getTaskStatus: vi.fn().mockResolvedValue({ state: 'running', phase: 'clone', current: 0, total: 0 }),
-    // Account import dialog (mounted by RepositoryView, opened by none of these tests)
+    // Platform accounts, read by the account filter above the repository table (T5)
+    // and by the account import dialog mounted by RepositoryView (T4).
     listPlatformAccounts: vi.fn().mockResolvedValue([]),
-    listPlatformAccountRepos: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 100, counts: null, synced_at: null, truncated: false }),
+    listPlatformAccountRepos: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 500, counts: null, synced_at: null, truncated: false }),
     syncPlatformAccountList: vi.fn(),
     createRepository: vi.fn(),
     addRepoToDock: vi.fn(),
   },
+  // Imported beside the api object by the account filter hook (T5). The real
+  // one keys on the HTTP status alone, so a 404 status is all that is checked here.
+  isNotFoundError: (error: unknown): boolean =>
+    typeof error === 'object' && error !== null && (error as { status?: unknown }).status === 404,
 }));
 
 vi.mock('../context/ConfigContext', () => ({

@@ -35,6 +35,7 @@ import { ErrorCell } from './ErrorCell';
 import { formatSize } from '../utils/format';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations } from '../hooks/useBatchOperations';
+import { ACCOUNT_FILTER_PARAMS, useAccountRepoFilter } from '../hooks/useAccountRepoFilter';
 import { SYNC_TERMINAL_EVENT_TYPES, TASK_PARKED_STATUSES, isTaskFailureEvent } from '../domain';
 import { RepositoryStatusChip } from './RepositoryStatusChip';
 import { logger } from '../utils/logger';
@@ -114,6 +115,10 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [scheduleConfirmOpen, setScheduleConfirmOpen] = useState(false);
 
   const filter = searchParams.get('filter');
+
+  // T5: the account filter is kept in the URL (`account`, `accountList`). The hook reads it
+  // from there, together with the accounts and the repositories of the selected list.
+  const accountFilter = useAccountRepoFilter({ t, onToast });
 
   const refreshFn = useCallback(async () => {
     if (selectedRepo) await refreshSyncItems(selectedRepo);
@@ -328,8 +333,17 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       });
     }
 
+    // T5-A2: the account filter narrows what the other filters left to the repositories
+    // the server listed for the selected account and list, by their ids. While those are
+    // unknown (the list is being read, or a read failed before any succeeded) it narrows
+    // nothing; the filter row above the table says what is going on.
+    if (accountFilter.selection !== null && accountFilter.repoIds !== null) {
+      const accountRepoIds = accountFilter.repoIds;
+      result = result.filter(r => accountRepoIds.has(r.id));
+    }
+
     return result;
-  }, [repositories, searchQuery, selectedDock, docks, filter, sizeRangeFilter]);
+  }, [repositories, searchQuery, selectedDock, docks, filter, sizeRangeFilter, accountFilter.selection, accountFilter.repoIds]);
 
   const sortedRepos = useMemo(() => {
     return [...filteredRepos].sort((a, b) => {
@@ -343,6 +357,31 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       return sortOrder === 'asc' ? cmp : -cmp;
     });
   }, [filteredRepos, sortBy, sortOrder]);
+
+  // T5-A6: the table has repositories but shows none of them only because filters are at
+  // work, and its empty state then names that cause. A library without a repository keeps
+  // the "no repositories yet" state whatever the URL says.
+  const hasActiveFilters = Boolean(filter) || searchQuery !== '' || selectedDock !== null
+    || sizeRangeFilter !== 'all' || accountFilter.selection !== null;
+  const emptyReason = sortedRepos.length === 0 && repositories.length > 0 && hasActiveFilters
+    ? 'filtered'
+    : undefined;
+
+  const handleClearFilters = useCallback(() => {
+    // Every condition that narrows the list goes at once. The status, the search and the
+    // account filter live in the query string, so they leave in one update of the URL.
+    setSearchParams((prev) => {
+      const next = new URLSearchParams(prev);
+      next.delete('filter');
+      next.delete('search');
+      next.delete(ACCOUNT_FILTER_PARAMS.account);
+      next.delete(ACCOUNT_FILTER_PARAMS.list);
+      return next;
+    }, { replace: true });
+    setSearchQuery('');
+    setSelectedDock(null);
+    setSizeRangeFilter('all');
+  }, [setSearchParams]);
 
   const handleSort = (column: 'name' | 'dock' | 'status' | 'size') => {
     if (sortBy === column) {
@@ -690,6 +729,26 @@ selectedRepoIds={selectedRepoIds}
           sizeRangeFilter={sizeRangeFilter}
           onSizeRangeChange={setSizeRangeFilter}
           draggable
+          accountFilter={{
+            accounts: accountFilter.accounts,
+            accountsLoading: accountFilter.accountsLoading,
+            accountsLoadFailure: accountFilter.accountsLoadFailure,
+            onReloadAccounts: () => { void accountFilter.reloadAccounts(); },
+            selection: accountFilter.selection,
+            onSelectionChange: accountFilter.setSelection,
+            listStatus: accountFilter.selectedList,
+            reposLoading: accountFilter.repoIdsStatus === 'loading',
+            reposFailure: accountFilter.repoIdsFailure === null
+              ? null
+              : { error: accountFilter.repoIdsFailure.error, previous: accountFilter.repoIds !== null },
+            onRetryRepos: accountFilter.retryRepoIds,
+            listTruncated: accountFilter.listTruncated,
+            syncing: accountFilter.syncing,
+            syncFailure: accountFilter.syncFailure,
+            onSync: () => { void accountFilter.syncSelectedList(); },
+          }}
+          emptyReason={emptyReason}
+          onClearFilters={handleClearFilters}
         />
 
         <Drawer

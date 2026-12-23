@@ -1291,13 +1291,16 @@ describe('import entry points', () => {
       { config: { docks, repositories: [], syncItems: [], allSyncItems: [] } },
     );
 
-    // While the page is shown no account is asked about.
-    expect(listAccounts).not.toHaveBeenCalled();
+    // The account filter of the page asks for the accounts once at mount; the
+    // closed dialog asks for nothing of its own and loads no list.
+    expect(listAccounts).toHaveBeenCalledTimes(1);
+    expect(listRepos).not.toHaveBeenCalled();
+    expect(syncList).not.toHaveBeenCalled();
     await user.click(screen.getByRole('button', { name: 'accountImportButton' }));
 
     // No dock was chosen on the page: the dialog opens without one and loads no list.
     await screen.findByRole('dialog', { name: 'accountImportTitle' });
-    expect(listAccounts).toHaveBeenCalledTimes(1);
+    expect(listAccounts).toHaveBeenCalledTimes(2);
     expect(within(screen.getByRole('dialog')).getByRole('combobox', { name: 'accountImportDockLabel' })).toHaveTextContent('accountImportDockPlaceholder');
     await user.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'cancel' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

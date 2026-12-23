@@ -3,7 +3,8 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { renderWithTheme } from '../test-utils';
-import type { RepositoryListItem } from '../domain';
+import { api } from '../api';
+import type { PlatformAccount, RepositoryListItem } from '../domain';
 
 function mockMatchMedia() {
   vi.stubGlobal('matchMedia', vi.fn().mockImplementation((query: string) => ({
@@ -63,13 +64,18 @@ vi.mock('../api', () => ({
     previewReleaseSync: vi.fn().mockResolvedValue({}),
     subscribeTaskEvents: vi.fn().mockReturnValue(() => {}),
     getTaskStatus: vi.fn().mockResolvedValue({ state: 'running', phase: 'clone', current: 0, total: 0 }),
-    // Account import dialog (mounted by RepositoryView, opened by none of these tests)
+    // Platform accounts, read by the account filter above the repository table (T5)
+    // and by the account import dialog mounted by RepositoryView (T4).
     listPlatformAccounts: vi.fn().mockResolvedValue([]),
-    listPlatformAccountRepos: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 100, counts: null, synced_at: null, truncated: false }),
+    listPlatformAccountRepos: vi.fn().mockResolvedValue({ items: [], total: 0, offset: 0, limit: 500, counts: null, synced_at: null, truncated: false }),
     syncPlatformAccountList: vi.fn(),
     createRepository: vi.fn(),
     addRepoToDock: vi.fn(),
   },
+  // Imported beside the api object by the account filter hook (T5). The real
+  // one keys on the HTTP status alone, so a 404 status is all that is checked here.
+  isNotFoundError: (error: unknown): boolean =>
+    typeof error === 'object' && error !== null && (error as { status?: unknown }).status === 404,
 }));
 
 vi.mock('../context/ConfigContext', () => ({
@@ -227,8 +233,10 @@ describe('RepositoryView', () => {
     const searchInput = screen.getByPlaceholderText('searchRepos');
     await user.type(searchInput, 'nonexistent');
 
+    // Filters leave no repository: the empty state names that cause (T5-A6),
+    // not the "no repositories yet" state of a library without any.
     await waitFor(() => {
-      expect(screen.getByText('noRepos')).toBeInTheDocument();
+      expect(screen.getByText('repoAccountFilterNoMatchTitle')).toBeInTheDocument();
     });
   });
 });
@@ -290,5 +298,31 @@ describe('ER-30 deep link drawer open', () => {
     expect(screen.queryByText('someone/other-repo')).not.toBeInTheDocument();
     expect(mockSetSelectedRepo).not.toHaveBeenCalled();
     expect(routerState.setSearchParams).not.toHaveBeenCalled();
+  });
+});
+
+describe('T5 account filter list read failure', () => {
+  it('shows the retry hint when the list of the selected account cannot be read', async () => {
+    // The account filter comes from the URL the way a refresh keeps it. The
+    // account it names exists, and the read of its list fails on the network.
+    routerState.searchParams = new URLSearchParams('account=account-1&accountList=starred');
+    const account: PlatformAccount = {
+      id: 'account-1', platform: 'github', login: 'octocat', display_name: null,
+      avatar_url: null, profile_url: null, created_at: '', updated_at: '',
+      last_verified_at: null, lists: [],
+    };
+    (api.listPlatformAccounts as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce([account]);
+    (api.listPlatformAccountRepos as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    // The read failed — isNotFoundError runs on that path — and the filter row
+    // says so with a retry, while the page keeps every repository on its feet:
+    // until the list can be read the account filter is not applied.
+    expect(await screen.findByText('repoAccountFilterReposLoadFailed', { exact: false })).toBeInTheDocument();
+    expect(screen.getByText('repoAccountFilterReposLoadFailedNone', { exact: false })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument();
+    expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+    expect(screen.getByText('someone/other-repo')).toBeInTheDocument();
   });
 });
