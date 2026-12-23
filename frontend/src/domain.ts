@@ -761,3 +761,89 @@ export const SYNC_TERMINAL_EVENT_TYPES: ReadonlySet<string> = new Set([
 
 /** Window-event name nudging the sidebar running-task badge to refetch. */
 export const RUNNING_BADGE_REFRESH_EVENT = 'repoharbor:refresh-running-badge';
+
+/**
+ * Platform accounts (a Git platform account connected to RepoHarbor so its
+ * starred and watched lists can be imported). Field names mirror the API
+ * payloads exactly, so they keep snake_case like the rest of this file.
+ */
+export type AccountListKind = 'starred' | 'watched';
+
+/** Sync state of one list of a platform account. */
+export interface PlatformAccountListStatus {
+  list_kind: AccountListKind;
+  synced_at: string;
+  item_count: number;
+  truncated: boolean;
+}
+
+export interface PlatformAccount {
+  id: string;
+  platform: string;
+  login: string;
+  display_name: string | null;
+  avatar_url: string | null;
+  profile_url: string | null;
+  created_at: string;
+  updated_at: string;
+  last_verified_at: string | null;
+  lists: PlatformAccountListStatus[];
+}
+
+/**
+ * What the local library already holds for a listed repository. The state is
+ * computed by the server and never recomputed on the client:
+ * - `new`: no local repository matches it;
+ * - `in_dock`: already attached to the requested dock;
+ * - `in_other_dock`: attached to another dock;
+ * - `not_in_dock`: in the library but attached to no dock;
+ * - `in_library`: in the library (the state used when no dock was requested).
+ */
+export type AccountRepoState = 'new' | 'in_dock' | 'in_other_dock' | 'not_in_dock' | 'in_library';
+
+export interface AccountRepoCounts {
+  new: number;
+  in_dock: number;
+  in_other_dock: number;
+  not_in_dock: number;
+}
+
+export interface PlatformAccountRepo {
+  remote_id: number;
+  owner: string;
+  repo: string;
+  full_name: string;
+  html_url: string;
+  description: string | null;
+  is_private: boolean;
+  is_archived: boolean;
+  is_fork: boolean;
+  default_branch: string | null;
+  listed_at: string | null;
+  repo_id: string | null;
+  in_dock: boolean | null;
+  state: AccountRepoState;
+}
+
+export interface PlatformAccountRepoPage {
+  items: PlatformAccountRepo[];
+  /** Result count after `q` and `only_actionable` were applied. */
+  total: number;
+  offset: number;
+  limit: number;
+  /**
+   * Per-state counts over the whole list (they ignore `q` and
+   * `only_actionable`); `null` when the request carried no `dock_id`.
+   */
+  counts: AccountRepoCounts | null;
+  synced_at: string | null;
+  truncated: boolean;
+}
+
+export interface PlatformAccountRepoQuery {
+  dock_id?: string;
+  q?: string;
+  only_actionable?: boolean;
+  offset?: number;
+  limit?: number;
+}

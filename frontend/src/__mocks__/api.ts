@@ -1,4 +1,21 @@
 import { vi } from 'vitest';
+import type { PlatformAccount, PlatformAccountListStatus, PlatformAccountRepoPage } from '../domain';
+
+/** A freshly built platform account in the shape the API returns. */
+function mockPlatformAccount(): PlatformAccount {
+  return {
+    id: 'account-1',
+    platform: 'github',
+    login: 'octocat',
+    display_name: 'The Octocat',
+    avatar_url: null,
+    profile_url: 'https://github.com/octocat',
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+    last_verified_at: null,
+    lists: [],
+  };
+}
 
 export function createMockApi() {
   return {
@@ -58,6 +75,28 @@ export function createMockApi() {
     setPlatformToken: vi.fn().mockResolvedValue({}),
     deletePlatformToken: vi.fn().mockResolvedValue({}),
     getPlatformQuota: vi.fn().mockResolvedValue({}),
+
+    // Platform accounts
+    listAccountProviders: vi.fn().mockResolvedValue({ platforms: [] }),
+    listPlatformAccounts: vi.fn().mockResolvedValue([]),
+    addPlatformAccount: vi.fn().mockResolvedValue(mockPlatformAccount()),
+    verifyPlatformAccount: vi.fn().mockResolvedValue(mockPlatformAccount()),
+    deletePlatformAccount: vi.fn().mockResolvedValue({ status: 'ok' }),
+    syncPlatformAccountList: vi.fn().mockResolvedValue({
+      list_kind: 'starred',
+      synced_at: '2026-01-01T00:00:00Z',
+      item_count: 0,
+      truncated: false,
+    } satisfies PlatformAccountListStatus),
+    listPlatformAccountRepos: vi.fn().mockResolvedValue({
+      items: [],
+      total: 0,
+      offset: 0,
+      limit: 100,
+      counts: null,
+      synced_at: null,
+      truncated: false,
+    } satisfies PlatformAccountRepoPage),
 
     browse: vi.fn().mockResolvedValue([]),
     validate: vi.fn().mockResolvedValue({ valid: true }),

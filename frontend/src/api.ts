@@ -16,6 +16,8 @@ import type {
   Destination, NewDestination,
   AsyncOperationAccepted,
   DiskScanStatus,
+  PlatformAccount, PlatformAccountListStatus,
+  PlatformAccountRepoPage, PlatformAccountRepoQuery, AccountListKind,
 } from './domain';
 import { logger } from './utils/logger';
 
@@ -133,8 +135,18 @@ export const api = {
     req<BranchInfo>(`/repositories/${repoId}/branches`),
 
   // Dock-Repository association
-  addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean, signal?: AbortSignal) =>
-    req(`/docks/${dockId}/repositories`, { method: 'POST', body: JSON.stringify({ repo_id: repoId, create_default_sync_items: createDefaultSyncItems }), signal }),
+  addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean, signal?: AbortSignal, defaultBranch?: string) =>
+    req(`/docks/${dockId}/repositories`, {
+      method: 'POST',
+      // `default_branch` is sent only when a branch is given, so every
+      // existing caller keeps its exact request body.
+      body: JSON.stringify({
+        repo_id: repoId,
+        create_default_sync_items: createDefaultSyncItems,
+        ...(defaultBranch ? { default_branch: defaultBranch } : {}),
+      }),
+      signal,
+    }),
   removeRepoFromDock: (dockId: string, repoId: string) =>
     req(`/docks/${dockId}/repositories/${repoId}`, { method: 'DELETE' }),
 
@@ -240,6 +252,29 @@ export const api = {
   setPlatformToken: (platform: string, token: string) => req(`/platforms/${platform}/token`, { method: 'PUT', body: JSON.stringify({ token }) }),
   deletePlatformToken: (platform: string) => req(`/platforms/${platform}/token`, { method: 'DELETE' }),
   getPlatformQuota: (platform: string) => req<PlatformQuota>(`/platforms/${platform}/quota`),
+
+  // Platform accounts (starred / watched list import)
+  listAccountProviders: () => req<{ platforms: string[] }>('/platform-accounts/providers'),
+  listPlatformAccounts: (signal?: AbortSignal) => req<PlatformAccount[]>('/platform-accounts', { signal }),
+  addPlatformAccount: (platform: string, token: string) =>
+    req<PlatformAccount>('/platform-accounts', { method: 'POST', body: JSON.stringify({ platform, token }) }),
+  // Verify and sync call the platform, so they get a longer budget than the default request timeout.
+  verifyPlatformAccount: (id: string) =>
+    req<PlatformAccount>(`/platform-accounts/${id}/verify`, { method: 'POST', timeoutMs: 60_000 }),
+  deletePlatformAccount: (id: string) =>
+    req<{ status: string }>(`/platform-accounts/${id}`, { method: 'DELETE' }),
+  syncPlatformAccountList: (id: string, kind: AccountListKind) =>
+    req<PlatformAccountListStatus>(`/platform-accounts/${id}/lists/${kind}/sync`, { method: 'POST', timeoutMs: 120_000 }),
+  listPlatformAccountRepos: (id: string, kind: AccountListKind, params?: PlatformAccountRepoQuery, signal?: AbortSignal) => {
+    const qs = new URLSearchParams({ list: kind });
+    if (params?.dock_id) qs.set('dock_id', params.dock_id);
+    if (params?.q) qs.set('q', params.q);
+    // Sent only when asked for: the server reads a missing flag as `false`.
+    if (params?.only_actionable) qs.set('only_actionable', 'true');
+    if (params?.offset != null) qs.set('offset', String(params.offset));
+    if (params?.limit != null) qs.set('limit', String(params.limit));
+    return req<PlatformAccountRepoPage>(`/platform-accounts/${id}/repos?${qs}`, { signal });
+  },
 
   // Filesystem
   browse: (path: string, dockId: string) => req<DirEntry[]>(`/fs/browse?path=${encodeURIComponent(path)}&dock_id=${encodeURIComponent(dockId)}`),

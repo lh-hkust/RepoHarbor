@@ -1805,6 +1805,17 @@ export const translations = {
     // generic path has no dock id, so the action routes to the docks center
     // instead of the move flow's per-dock deep link (dockDropRecoverAction).
     errorCodeGoToDocks: 'Open docks',
+    // Platform accounts: copy for failures of the account endpoints, chosen by
+    // `getAccountErrorMessageKey` (utils/accountErrors.ts) so the settings
+    // page, the import dialog and the repository filter share one mapping.
+    // These codes stay out of the generic table in errorMapping.ts on purpose.
+    errorCodeAccountInvalidToken: 'The platform rejected the access token. Check the token and enter it again.',
+    errorCodeAccountPermissions: 'The access token is missing the read permissions Starring and Watching. Update the token in Settings, then retry.',
+    errorCodeAccountRateLimit: 'The platform is rate limiting this account. Retry in about {seconds} seconds.',
+    errorCodeAccountUpstream: 'RepoHarbor could not reach the platform. Check the network or proxy settings, then retry.',
+    errorCodeAccountNoServer: 'The browser could not reach RepoHarbor. Check that the server is running and reachable, then retry.',
+    errorCodeAccountUnsupported: 'Account import is not available for this platform.',
+    errorCodeAccountInvalidList: 'The requested list is not supported. Only starred and watched lists can be imported.',
   },
 
   zh: {
@@ -3603,6 +3614,16 @@ export const translations = {
     errorCodeSnapshotInProgress: '存储快照采集中，请稍后再试。',
     errorCodeServerShuttingDown: '服务正在关闭，请稍后再试。',
     errorCodeGoToDocks: '查看渡口',
+    // 平台账号：账号接口失败的文案，统一由 `getAccountErrorMessageKey`
+    // （utils/accountErrors.ts）选取，供设置页、导入弹窗与仓库筛选共用。
+    // 这组错误码刻意不放入 errorMapping.ts 的通用错误码表。
+    errorCodeAccountInvalidToken: '平台拒绝了该访问令牌，请检查令牌后重新输入。',
+    errorCodeAccountPermissions: '访问令牌缺少 Starring（星标）和 Watching（关注）两项读取权限，请在设置中更新令牌后重试。',
+    errorCodeAccountRateLimit: '平台对该账号限流，约 {seconds} 秒后可重试。',
+    errorCodeAccountUpstream: 'RepoHarbor 无法连接平台，请检查网络或代理设置后重试。',
+    errorCodeAccountNoServer: '浏览器无法连接 RepoHarbor，请确认服务正在运行且可访问后重试。',
+    errorCodeAccountUnsupported: '该平台暂不支持通过账号导入。',
+    errorCodeAccountInvalidList: '请求的列表类型不受支持，只能导入星标与关注列表。',
   },
 } as const;
 
