@@ -1524,8 +1524,9 @@ fn runtime_error_codes_are_stable() {
 
 #[tokio::test]
 async fn owner_router_placeholder_is_empty() {
-    // The placeholder has its final signature and registers no route and no
-    // fallback of its own: a request falls through to the default 404.
+    // T2.4 replaces the placeholder with actual routes. The admission triple
+    // and require_localhost now reject bare requests: a request without
+    // ConnectInfo is forbidden (403), not a 404.
     let response = owner::router()
         .oneshot(
             Request::builder()
@@ -1535,7 +1536,7 @@ async fn owner_router_placeholder_is_empty() {
         )
         .await
         .unwrap();
-    assert_eq!(response.status(), StatusCode::NOT_FOUND);
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
 }
 
 #[tokio::test]

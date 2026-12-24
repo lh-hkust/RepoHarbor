@@ -774,10 +774,24 @@ pub async fn git_check(
 pub async fn restart_server(
     State(state): State<Arc<AppState>>,
 ) -> Result<Json<serde_json::Value>, ApiError> {
+    // LAN lifecycle hook (D11): stop the LAN listener before spawning a new
+    // process, so the old process releases port 8428. Sessions are not
+    // invalidated — the new process restores LAN from the persisted config.
+    if let Some(lan_ctx) = crate::lan::context::get() {
+        if !lan_ctx.is_sealed() {
+            if let Err(e) = lan_ctx.runtime.stop().await {
+                tracing::warn!(error = %e, "settings: failed to stop LAN listener before restart");
+            }
+        }
+    }
+
     if !is_test_binary() {
         let exe = std::env::current_exe()
             .map_err(|e| ApiError::Internal(format!("Cannot determine exe path: {}", e)))?;
         let args: Vec<String> = std::env::args().skip(1).collect();
+        // Drop all --lan-* arguments so the new process starts from the
+        // persisted configuration (E5).
+        let args = crate::lan::runtime::filter_lan_args(&args);
         let child = std::process::Command::new(exe)
             .args(&args)
             .spawn()
@@ -959,7 +973,7 @@ pub async fn factory_reset(
                 None,
             );
 
-            let cache_dir = reset_state.cache_dir.read().unwrap();
+            let cache_dir = reset_state.cache_dir.read().unwrap().clone();
             if cache_dir.exists() {
                 if let Err(e) = std::fs::remove_dir_all(&*cache_dir) {
                     tracing::warn!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to remove cache directory");
@@ -978,6 +992,68 @@ pub async fn factory_reset(
                 None,
             );
 
+            // LAN lifecycle hook (D11): if the LAN context is installed,
+            // invalidate all sessions, stop the listener, seal the context,
+            // and delete the LAN material. Deletion failures are logged but
+            // do not block the factory reset.
+            if let Some(lan_ctx) = crate::lan::context::get() {
+                if !lan_ctx.is_sealed() {
+                    // Invalidate all sessions first.
+                    let invalidator = lan_ctx.invalidator.clone();
+                    invalidator
+                        .invalidate_all(crate::lan::state_store::InvalidateReason::FactoryReset);
+
+                    // Stop the listener (drain ≤2s, release 8428).
+                    if let Err(e) = lan_ctx.runtime.stop().await {
+                        tracing::warn!(
+                            error = %e,
+                            task_id = %task_id_clone,
+                            "settings: factory_reset failed to stop LAN listener"
+                        );
+                    }
+
+                    // Seal the context so no owner endpoint works anymore.
+                    lan_ctx.seal();
+
+                    // Delete LAN configuration, state, and TLS material.
+                    let data_dir = &lan_ctx.data_dir;
+                    let config_path = data_dir.join("lan-config.json");
+                    let state_path = data_dir.join("lan-state.json");
+                    let tls_dir = data_dir.join("lan-tls");
+
+                    if let Err(e) = std::fs::remove_file(&config_path) {
+                        if e.kind() != std::io::ErrorKind::NotFound {
+                            tracing::error!(
+                                error = %e,
+                                path = %config_path.display(),
+                                task_id = %task_id_clone,
+                                "settings: factory_reset failed to delete lan-config.json"
+                            );
+                        }
+                    }
+                    if let Err(e) = std::fs::remove_file(&state_path) {
+                        if e.kind() != std::io::ErrorKind::NotFound {
+                            tracing::error!(
+                                error = %e,
+                                path = %state_path.display(),
+                                task_id = %task_id_clone,
+                                "settings: factory_reset failed to delete lan-state.json"
+                            );
+                        }
+                    }
+                    if let Err(e) = std::fs::remove_dir_all(&tls_dir) {
+                        if e.kind() != std::io::ErrorKind::NotFound {
+                            tracing::error!(
+                                error = %e,
+                                path = %tls_dir.display(),
+                                task_id = %task_id_clone,
+                                "settings: factory_reset failed to delete lan-tls directory"
+                            );
+                        }
+                    }
+                }
+            }
+
             if !is_test_binary() {
                 let exe = match std::env::current_exe() {
                     Ok(e) => e,
@@ -993,6 +1069,9 @@ pub async fn factory_reset(
                     }
                 };
                 let args: Vec<String> = std::env::args().skip(1).collect();
+                // Drop all --lan-* arguments so the new process starts from
+                // the (now-deleted) persisted configuration (E5).
+                let args = crate::lan::runtime::filter_lan_args(&args);
                 if let Err(e) = std::process::Command::new(exe).args(&args).spawn() {
                     tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to spawn new process");
                     broadcaster.broadcast_operation_completed(

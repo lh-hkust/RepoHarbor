@@ -699,9 +699,9 @@ pub struct ResignCertificateResponse {
     /// The addresses and host names the new certificate covers.
     pub san: Vec<LanSanEntry>,
 
-    /// How many sessions the call invalidated. Reissuing the certificate
-    /// invalidates every session, so every device pairs again.
-    pub revoked_sessions: usize,
+    /// Whether the call triggered session invalidation. Reissuing the
+    /// certificate invalidates every session, so every device pairs again.
+    pub sessions_invalidated: bool,
 }
 
 /// The response of a successful `POST /api/lan/invites`.

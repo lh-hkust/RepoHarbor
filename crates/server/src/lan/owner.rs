@@ -1,18 +1,912 @@
 //! The owner endpoints of LAN access on the local control plane
 //! (`/api/lan/*`).
 //!
-//! Owned by task T2.4 (W4). This file is a placeholder that reserves the
-//! module and fixes the signature of [`router`]; task T2.4 replaces the
-//! content wholesale without changing that signature.
+//! Every endpoint is loopback-only and passes the admission triple
+//! (INV-LAN-32): the `X-RepoHarbor-Control: 1` header, a loopback `Host`
+//! with a matching `Origin`, and a `Sec-Fetch-Site` that is not
+//! `cross-site`. The router never sets a fallback and registers nothing
+//! outside `/api/lan`.
 //!
 //! The router takes no state: its handlers get the LAN context from
-//! [`lan::context::get`](crate::lan::context::get) at request time. The
-//! router never sets a fallback and registers nothing outside `/api/lan`.
+//! [`lan::context::get`](crate::lan::context::get) at request time. A missing
+//! or sealed context makes every endpoint answer `503 lan_unavailable`.
+
+use std::net::IpAddr;
+use std::sync::Mutex;
+
+use axum::body::Body;
+use axum::extract::Path;
+use axum::http::{header, HeaderMap, HeaderName, Method, Request, StatusCode};
+use axum::middleware::{from_fn, Next};
+use axum::response::Response;
+use axum::routing::{delete, get, post};
+use axum::Router;
+use chrono::Utc;
+
+use crate::lan::audit;
+use crate::lan::config::{env_lan_access, LanEnvOverride};
+use crate::lan::context;
+use crate::lan::context::LanContext;
+use crate::lan::dto::{
+    self, CertificateFingerprintResponse, CreateInviteResponse, DecidePendingResponse,
+    DisableLanResponse, EnableLanResponse, InviteListResponse, InviteSummary, LanAddressFamily,
+    LanErrorCode, LanInterface, LanInterfacesResponse, LanStatusResponse, LanStoppedBy,
+    ResignCertificateResponse, RevokeAllSessionsResponse, RevokeSessionResponse,
+    SessionListResponse, CA_MEDIA_TYPE, CONTROL_HEADER, OWNER_CERT_CA_PATH,
+    OWNER_CERT_FINGERPRINT_PATH, OWNER_CERT_RESIGN_PATH, OWNER_DISABLE_PATH, OWNER_ENABLE_PATH,
+    OWNER_INTERFACES_PATH, OWNER_INVITES_PATH, OWNER_PENDING_PATH, OWNER_SESSIONS_PATH,
+    OWNER_SETTINGS_PATH, OWNER_STATUS_PATH,
+};
+use crate::lan::pairing;
+use crate::lan::pairing::PendingState;
+use crate::lan::state_store::InvalidateReason;
+use crate::lan::tls;
+use crate::middleware::require_localhost;
+
+/// The process-wide mutex that serializes read-modify-write sequences on
+/// `lan-config.json` (E8). Every owner endpoint that updates the
+/// configuration takes this lock before reading the file and holds it
+/// through the write.
+static CONFIG_LOCK: Mutex<()> = Mutex::new(());
 
 /// Builds the router of the owner endpoints.
 ///
-/// Returns an empty router until task T2.4 implements the endpoints. Merged
-/// into the local application, an empty router changes nothing there.
+/// The router takes no arguments and never sets a fallback. It is merged
+/// into the local control plane on `8427` by `main.rs`, inside the CORS
+/// layer and the `TraceLayer`.
 pub fn router() -> axum::Router {
-    axum::Router::new()
+    Router::new()
+        .route(OWNER_SETTINGS_PATH, get(get_settings).put(put_settings))
+        .route(OWNER_STATUS_PATH, get(get_status))
+        .route(OWNER_INTERFACES_PATH, get(get_interfaces))
+        .route(OWNER_ENABLE_PATH, post(enable_lan))
+        .route(OWNER_DISABLE_PATH, post(disable_lan))
+        .route(OWNER_CERT_FINGERPRINT_PATH, get(cert_fingerprint))
+        .route(OWNER_CERT_CA_PATH, get(cert_ca))
+        .route(OWNER_CERT_RESIGN_PATH, post(cert_resign))
+        .route(OWNER_INVITES_PATH, post(create_invite).get(list_invites))
+        .route(
+            &format!("{}/:id", OWNER_INVITES_PATH),
+            delete(revoke_invite),
+        )
+        .route(OWNER_PENDING_PATH, get(list_pending))
+        .route(
+            &format!("{}/:id/approve", OWNER_PENDING_PATH),
+            post(approve_pending),
+        )
+        .route(
+            &format!("{}/:id/reject", OWNER_PENDING_PATH),
+            post(reject_pending),
+        )
+        .route(OWNER_SESSIONS_PATH, get(list_sessions))
+        .route(
+            &format!("{}/:id", OWNER_SESSIONS_PATH),
+            delete(revoke_session),
+        )
+        .route(
+            &format!("{}/revoke-all", OWNER_SESSIONS_PATH),
+            post(revoke_all_sessions),
+        )
+        .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
+        .layer(from_fn(admission_check))
+        .layer(from_fn(require_localhost::require_localhost))
+}
+
+// ---------------------------------------------------------------------------
+// Admission triple (INV-LAN-32)
+// ---------------------------------------------------------------------------
+
+/// The admission triple middleware: every `/api/lan/*` request has to pass
+/// it, on top of `require_localhost`.
+async fn admission_check(req: Request<Body>, next: Next) -> Response {
+    let method = req.method().clone();
+    let path = req.uri().path().to_string();
+    let headers = req.headers().clone();
+
+    // 1. X-RepoHarbor-Control: 1
+    if !has_control_header(&headers) {
+        audit::control_plane_refused(
+            method.as_str(),
+            &path,
+            origin(&headers),
+            "missing_control_header",
+        );
+        return lan_error(LanErrorCode::Forbidden);
+    }
+
+    // 2. Host must be a loopback literal
+    let host = match single_header(&headers, header::HOST) {
+        Some(h) => h.to_string(),
+        None => {
+            audit::control_plane_refused(method.as_str(), &path, origin(&headers), "missing_host");
+            return lan_error(LanErrorCode::Forbidden);
+        }
+    };
+    let host_part = host.split(':').next().unwrap_or("");
+    if !is_loopback_host(host_part) {
+        audit::control_plane_refused(method.as_str(), &path, origin(&headers), "rebinding_host");
+        return lan_error(LanErrorCode::Forbidden);
+    }
+
+    // Origin check: present must match http://<host>:<port>
+    if let Some(origin_val) = single_header(&headers, header::ORIGIN) {
+        let origin_val = origin_val.to_string();
+        if !origin_matches_host(&origin_val, &host) {
+            audit::control_plane_refused(
+                method.as_str(),
+                &path,
+                Some(&origin_val),
+                "origin_mismatch",
+            );
+            return lan_error(LanErrorCode::Forbidden);
+        }
+    } else if !is_idempotent(&method) {
+        // Non-idempotent requests require Origin
+        audit::control_plane_refused(method.as_str(), &path, None, "missing_origin");
+        return lan_error(LanErrorCode::Forbidden);
+    }
+
+    // 3. Sec-Fetch-Site: cross-site or same-site => 403;
+    //    missing = unknown (GET/HEAD allowed, non-idempotent rejected)
+    let fetch_site = single_header(&headers, HeaderName::from_static("sec-fetch-site"));
+    match fetch_site {
+        Some("cross-site") | Some("same-site") => {
+            audit::control_plane_refused(
+                method.as_str(),
+                &path,
+                origin(&headers),
+                "cross_site_fetch",
+            );
+            return lan_error(LanErrorCode::Forbidden);
+        }
+        Some("same-origin") | Some("none") => {}
+        _ => {
+            // Missing = unknown: GET/HEAD allowed, non-idempotent rejected
+            if !is_idempotent(&method) {
+                audit::control_plane_refused(
+                    method.as_str(),
+                    &path,
+                    origin(&headers),
+                    "missing_fetch_site",
+                );
+                return lan_error(LanErrorCode::Forbidden);
+            }
+        }
+    }
+
+    next.run(req).await
+}
+
+fn has_control_header(headers: &HeaderMap) -> bool {
+    headers.get(CONTROL_HEADER).is_some_and(|v| v == "1")
+}
+
+fn is_loopback_host(host: &str) -> bool {
+    let h = host.trim_end_matches('.');
+    h.eq_ignore_ascii_case("127.0.0.1")
+        || h.eq_ignore_ascii_case("localhost")
+        || h.eq_ignore_ascii_case("[::1]")
+}
+
+fn is_idempotent(method: &Method) -> bool {
+    matches!(*method, Method::GET | Method::HEAD)
+}
+
+fn origin(headers: &HeaderMap) -> Option<&str> {
+    single_header(headers, header::ORIGIN)
+}
+
+fn single_header(headers: &HeaderMap, name: HeaderName) -> Option<&str> {
+    let mut values = headers.get_all(name).iter();
+    let value = values.next()?;
+    if values.next().is_some() {
+        return None;
+    }
+    value.to_str().ok()
+}
+
+fn origin_matches_host(origin: &str, host_header: &str) -> bool {
+    let Some(rest) = origin.strip_prefix("http://") else {
+        return false;
+    };
+    // origin = http://<host>:<port> — must match the Host header exactly
+    rest.eq_ignore_ascii_case(host_header)
+}
+
+// ---------------------------------------------------------------------------
+// Error helpers
+// ---------------------------------------------------------------------------
+
+fn lan_error(code: LanErrorCode) -> Response {
+    let status = code.http_status();
+    let body = dto::LanErrorBody::new(code).to_json();
+    Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+// ---------------------------------------------------------------------------
+// Context helpers
+// ---------------------------------------------------------------------------
+
+/// Gets the context or returns 503.
+fn require_context() -> Result<&'static LanContext, Response> {
+    match context::get() {
+        Some(ctx) if !ctx.is_sealed() => Ok(ctx),
+        _ => Err(lan_error(LanErrorCode::LanUnavailable)),
+    }
+}
+
+/// Gets the credential store or returns 503.
+fn require_store() -> Result<std::sync::Arc<pairing::LanCredentialStore>, Response> {
+    match pairing::get() {
+        Some(store) => Ok(store),
+        None => Err(lan_error(LanErrorCode::LanUnavailable)),
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Endpoints
+// ---------------------------------------------------------------------------
+
+async fn get_settings() -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+
+    let config = match ctx.config.load() {
+        Ok(config) => config,
+        Err(_) => return lan_error(LanErrorCode::LanUnavailable),
+    };
+
+    let response = dto::LanSettingsResponse::from(&config);
+    json_response(StatusCode::OK, &response)
+}
+
+async fn put_settings(body: axum::body::Bytes) -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+
+    let request: dto::UpdateLanSettingsRequest = match serde_json::from_slice(&body) {
+        Ok(req) => req,
+        Err(_) => return lan_error(LanErrorCode::InvalidRequest),
+    };
+
+    let _guard = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let mut config = match ctx.config.load() {
+        Ok(config) => config,
+        Err(_) => return lan_error(LanErrorCode::LanUnavailable),
+    };
+    request.apply(&mut config, Utc::now());
+    if config.validate().is_err() {
+        return lan_error(LanErrorCode::InvalidLanConfig);
+    }
+    if ctx.config.save(&config).is_err() {
+        return lan_error(LanErrorCode::LanUnavailable);
+    }
+    audit::control_plane_write("PUT", OWNER_SETTINGS_PATH);
+
+    let response = dto::LanSettingsResponse::from(&config);
+    json_response(StatusCode::OK, &response)
+}
+
+async fn get_status() -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let config = match ctx.config.load() {
+        Ok(config) => config,
+        Err(_) => return lan_error(LanErrorCode::LanUnavailable),
+    };
+
+    let runtime_status = ctx.runtime.status();
+    let now = Utc::now();
+
+    let env = env_lan_access().unwrap_or(LanEnvOverride::Persisted);
+    let stopped_by = if runtime_status.listening {
+        None
+    } else if matches!(env, LanEnvOverride::ForceOff) {
+        Some(LanStoppedBy::EnvOff)
+    } else if !config.enabled {
+        Some(LanStoppedBy::LanDisabled)
+    } else if runtime_status.last_error.is_some() {
+        Some(LanStoppedBy::StartFailed)
+    } else {
+        None
+    };
+
+    let port = runtime_status
+        .listen_addr
+        .map(|addr| addr.port())
+        .unwrap_or(config.port);
+
+    let store_clone = store.clone();
+    let counts = tokio::task::spawn_blocking(move || {
+        store_clone
+            .counts(now)
+            .map(|c| (c.sessions, c.pending))
+            .unwrap_or((0, 0))
+    })
+    .await
+    .unwrap_or((0, 0));
+
+    let response = LanStatusResponse {
+        enabled: config.enabled,
+        listening: runtime_status.listening,
+        bind_address: config.bind_address.clone(),
+        bind_all_interfaces: config.bind_all_interfaces,
+        port,
+        stopped_by,
+        last_error: runtime_status.last_error,
+        last_error_at: runtime_status.last_error_at,
+        san: config.tls.san.clone(),
+        cert_fingerprint_sha256: config.tls.cert_fingerprint_sha256.clone(),
+        sessions_count: counts.0,
+        pending_count: counts.1,
+    };
+
+    json_response(StatusCode::OK, &response)
+}
+
+async fn get_interfaces() -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+
+    let config = match ctx.config.load() {
+        Ok(config) => config,
+        Err(_) => return lan_error(LanErrorCode::LanUnavailable),
+    };
+
+    let addresses = tls::enumerate_local_addresses();
+    let san_values: Vec<String> = config.tls.san.iter().map(|e| e.value.clone()).collect();
+
+    let interfaces: Vec<LanInterface> = addresses
+        .into_iter()
+        .map(|addr| {
+            let family = match addr {
+                IpAddr::V4(_) => LanAddressFamily::Ipv4,
+                IpAddr::V6(_) => LanAddressFamily::Ipv6,
+            };
+            LanInterface {
+                address: addr.to_string(),
+                family,
+                in_san: san_values.contains(&addr.to_string()),
+            }
+        })
+        .collect();
+
+    let response = LanInterfacesResponse { interfaces };
+    json_response(StatusCode::OK, &response)
+}
+
+async fn enable_lan() -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+
+    // Check env override first (E6)
+    let env = env_lan_access().unwrap_or(LanEnvOverride::Persisted);
+    if matches!(env, LanEnvOverride::ForceOff) {
+        return lan_error(LanErrorCode::ForcedOffByEnv);
+    }
+
+    // Scope the config lock to synchronous operations only (E8).
+    // The guard is not Send, so it must be dropped before any .await.
+    let cert_fp_for_response = {
+        let _guard = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut config = match ctx.config.load() {
+            Ok(config) => config,
+            Err(_) => return lan_error(LanErrorCode::LanUnavailable),
+        };
+
+        if !config.enabled {
+            config.enabled = true;
+            if config.validate().is_err() {
+                return lan_error(LanErrorCode::InvalidLanConfig);
+            }
+            if ctx.config.save(&config).is_err() {
+                return lan_error(LanErrorCode::LanUnavailable);
+            }
+        }
+
+        // Ensure cert material exists (E10)
+        let hostname = tls::local_hostname();
+        let ensured =
+            match tls::ensure_material(&ctx.data_dir, &config, hostname.as_deref(), Utc::now()) {
+                Ok(material) => material,
+                Err(e) => {
+                    return match e.code() {
+                        "cert_expired" => lan_error(LanErrorCode::CertExpired),
+                        "cert_san_mismatch" => lan_error(LanErrorCode::CertSanMismatch),
+                        "cert_invalid" => lan_error(LanErrorCode::InvalidRequest),
+                        "cert_missing" => lan_error(LanErrorCode::CertMissing),
+                        _ => lan_error(LanErrorCode::LanUnavailable),
+                    };
+                }
+            };
+
+        // If material was generated, record the summary in config
+        if ensured.generated {
+            let mut config = ctx.config.load().unwrap_or_default();
+            ensured.material.summary.apply_to(&mut config.tls);
+            if ctx.config.save(&config).is_err() {
+                return lan_error(LanErrorCode::LanUnavailable);
+            }
+        }
+
+        // Read the fingerprint for the response while we hold the lock.
+        ctx.config
+            .load()
+            .ok()
+            .and_then(|c| c.tls.cert_fingerprint_sha256)
+    };
+
+    // Start the listener (lock released).
+    match ctx.runtime.start().await {
+        Ok(()) => {
+            audit::control_plane_write("POST", OWNER_ENABLE_PATH);
+            audit::lan_enabled();
+            let status = ctx.runtime.status();
+            let response = EnableLanResponse {
+                listening: status.listening,
+                listen_addr: status.listen_addr,
+                cert_fingerprint_sha256: cert_fp_for_response,
+            };
+            json_response(StatusCode::OK, &response)
+        }
+        Err(e) => {
+            let code = e.code();
+            let last_error = ctx.runtime.status().last_error;
+            // Map fine-grained error codes from last_error (E9)
+            if let Some(ref le) = last_error {
+                match le.as_str() {
+                    "cert_expired" => return lan_error(LanErrorCode::CertExpired),
+                    "cert_san_mismatch" => return lan_error(LanErrorCode::CertSanMismatch),
+                    "cert_missing" => return lan_error(LanErrorCode::CertMissing),
+                    _ => {}
+                }
+            }
+            match code {
+                "port_in_use" => lan_error(LanErrorCode::PortInUse),
+                _ => lan_error(LanErrorCode::LanUnavailable),
+            }
+        }
+    }
+}
+
+async fn disable_lan() -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    // Scope the config lock to synchronous file operations only (E8).
+    {
+        let _guard = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let mut config = match ctx.config.load() {
+            Ok(config) => config,
+            Err(_) => return lan_error(LanErrorCode::LanUnavailable),
+        };
+        config.enabled = false;
+        let _ = ctx.config.save(&config);
+    }
+
+    // Invalidate all sessions (lock released).
+    let store_clone = store.clone();
+    let revoked = tokio::task::spawn_blocking(move || {
+        store_clone
+            .revoke_all(InvalidateReason::LanDisabled, Utc::now())
+            .unwrap_or(0)
+    })
+    .await
+    .unwrap_or(0);
+
+    // Stop the listener
+    let _ = ctx.runtime.stop().await;
+
+    audit::control_plane_write("POST", OWNER_DISABLE_PATH);
+    audit::lan_disabled();
+
+    let response = DisableLanResponse {
+        revoked_sessions: revoked,
+    };
+    json_response(StatusCode::OK, &response)
+}
+
+async fn cert_fingerprint() -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+
+    match tls::server_certificate_fingerprint(&ctx.data_dir) {
+        Ok(fp) => {
+            let response = CertificateFingerprintResponse {
+                cert_fingerprint_sha256: Some(fp),
+            };
+            json_response(StatusCode::OK, &response)
+        }
+        Err(e) => match e.code() {
+            "cert_missing" => lan_error(LanErrorCode::CertMissing),
+            _ => lan_error(LanErrorCode::LanUnavailable),
+        },
+    }
+}
+
+async fn cert_ca() -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+
+    match tls::export_ca_pem(&ctx.data_dir) {
+        Ok(pem) => Response::builder()
+            .status(StatusCode::OK)
+            .header(header::CONTENT_TYPE, CA_MEDIA_TYPE)
+            .header(header::CACHE_CONTROL, "no-store")
+            .body(Body::from(pem))
+            .unwrap(),
+        Err(e) => match e.code() {
+            "cert_missing" => lan_error(LanErrorCode::CertMissing),
+            _ => lan_error(LanErrorCode::LanUnavailable),
+        },
+    }
+}
+
+async fn cert_resign() -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+
+    // Scope the config lock to synchronous file operations only (E8).
+    let summary = {
+        let _guard = CONFIG_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let config = match ctx.config.load() {
+            Ok(config) => config,
+            Err(_) => return lan_error(LanErrorCode::LanUnavailable),
+        };
+
+        let target = match tls::IssueTarget::from_config(&config) {
+            Ok(t) => t,
+            Err(_) => return lan_error(LanErrorCode::InvalidLanConfig),
+        };
+
+        let hostname = tls::local_hostname();
+        let summary = match tls::resign_material(
+            &ctx.data_dir,
+            &target,
+            hostname.as_deref(),
+            Utc::now(),
+            ctx.invalidator.as_ref(),
+        ) {
+            Ok(s) => s,
+            Err(_) => return lan_error(LanErrorCode::LanUnavailable),
+        };
+
+        // Record the new summary in config
+        let mut config = ctx.config.load().unwrap_or_default();
+        summary.apply_to(&mut config.tls);
+        if ctx.config.save(&config).is_err() {
+            return lan_error(LanErrorCode::LanUnavailable);
+        }
+        summary
+    };
+
+    audit::control_plane_write("POST", OWNER_CERT_RESIGN_PATH);
+    audit::certificate_reissued(&summary.cert_fingerprint_sha256);
+
+    let response = ResignCertificateResponse {
+        cert_fingerprint_sha256: summary.cert_fingerprint_sha256,
+        generated_at: summary.generated_at,
+        not_after: summary.not_after,
+        san: summary.san,
+        sessions_invalidated: true,
+    };
+    json_response(StatusCode::OK, &response)
+}
+
+async fn create_invite() -> Response {
+    let ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let pairing_config = match ctx.config.load() {
+        Ok(config) => config.pairing,
+        Err(_) => return lan_error(LanErrorCode::LanUnavailable),
+    };
+
+    let store_clone = store.clone();
+    let result =
+        tokio::task::spawn_blocking(move || store_clone.create_invite(&pairing_config, Utc::now()))
+            .await;
+
+    match result {
+        Ok(Ok(created)) => {
+            audit::control_plane_write("POST", OWNER_INVITES_PATH);
+            let response = CreateInviteResponse {
+                id: created.id,
+                seq: created.seq,
+                code: created.code.display(),
+                expires_at: created.expires_at,
+            };
+            json_response(StatusCode::OK, &response)
+        }
+        Ok(Err(e)) => match e.error_code() {
+            LanErrorCode::InviteLimitReached => lan_error(LanErrorCode::InviteLimitReached),
+            _ => lan_error(LanErrorCode::LanUnavailable),
+        },
+        Err(_) => lan_error(LanErrorCode::LanUnavailable),
+    }
+}
+
+async fn list_invites() -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let store_clone = store.clone();
+    let invites = tokio::task::spawn_blocking(move || store_clone.list_invites(Utc::now()))
+        .await
+        .unwrap_or(Ok(Vec::new()))
+        .unwrap_or_default();
+
+    let response = InviteListResponse {
+        invites: invites
+            .into_iter()
+            .map(|s| InviteSummary {
+                id: s.id,
+                seq: s.seq,
+                created_at: s.created_at,
+                expires_at: s.expires_at,
+            })
+            .collect(),
+    };
+    json_response(StatusCode::OK, &response)
+}
+
+async fn revoke_invite(Path(id): Path<String>) -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let store_clone = store.clone();
+    let id_clone = id.clone();
+    let result =
+        tokio::task::spawn_blocking(move || store_clone.revoke_invite(&id_clone, Utc::now())).await;
+
+    match result {
+        Ok(Ok(true)) => {
+            audit::control_plane_write("DELETE", &format!("{OWNER_INVITES_PATH}/{id}"));
+            json_response(StatusCode::OK, &serde_json::json!({"revoked": true}))
+        }
+        Ok(Ok(false)) | Ok(Err(_)) => lan_error(LanErrorCode::NotFound),
+        Err(_) => lan_error(LanErrorCode::LanUnavailable),
+    }
+}
+
+async fn list_pending() -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let store_clone = store.clone();
+    let pending = tokio::task::spawn_blocking(move || store_clone.list_pending(Utc::now()))
+        .await
+        .unwrap_or(Ok(Vec::new()))
+        .unwrap_or_default();
+
+    let response = dto::PendingListResponse {
+        pending: pending
+            .into_iter()
+            .map(|p| dto::PendingRequestSummary {
+                id: p.id,
+                device_name: p.device_name,
+                peer_ip: p.peer_ip,
+                requested_at: p.requested_at,
+                expires_at: p.expires_at,
+                invite_seq: p.invite_seq,
+                state: pending_state_to_pairing(p.state),
+                decided_at: p.decided_at,
+            })
+            .collect(),
+    };
+    json_response(StatusCode::OK, &response)
+}
+
+fn pending_state_to_pairing(state: PendingState) -> dto::PairingState {
+    match state {
+        PendingState::Pending => dto::PairingState::Pending,
+        PendingState::Approved => dto::PairingState::Approved,
+        PendingState::Rejected => dto::PairingState::Rejected,
+    }
+}
+
+async fn approve_pending(Path(id): Path<String>) -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let store_clone = store.clone();
+    let id_clone = id.clone();
+    let result =
+        tokio::task::spawn_blocking(move || store_clone.approve(&id_clone, Utc::now())).await;
+
+    match result {
+        Ok(Ok(true)) => {
+            audit::control_plane_write("POST", &format!("{OWNER_PENDING_PATH}/{id}/approve"));
+            let response = DecidePendingResponse {
+                state: dto::PairingState::Approved,
+            };
+            json_response(StatusCode::OK, &response)
+        }
+        Ok(Ok(false)) | Ok(Err(_)) => lan_error(LanErrorCode::NotFound),
+        Err(_) => lan_error(LanErrorCode::LanUnavailable),
+    }
+}
+
+async fn reject_pending(Path(id): Path<String>) -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let store_clone = store.clone();
+    let id_clone = id.clone();
+    let result =
+        tokio::task::spawn_blocking(move || store_clone.reject(&id_clone, Utc::now())).await;
+
+    match result {
+        Ok(Ok(true)) => {
+            audit::control_plane_write("POST", &format!("{OWNER_PENDING_PATH}/{id}/reject"));
+            let response = DecidePendingResponse {
+                state: dto::PairingState::Rejected,
+            };
+            json_response(StatusCode::OK, &response)
+        }
+        Ok(Ok(false)) | Ok(Err(_)) => lan_error(LanErrorCode::NotFound),
+        Err(_) => lan_error(LanErrorCode::LanUnavailable),
+    }
+}
+
+async fn list_sessions() -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let store_clone = store.clone();
+    let sessions = tokio::task::spawn_blocking(move || store_clone.list_sessions(Utc::now()))
+        .await
+        .unwrap_or(Ok(Vec::new()))
+        .unwrap_or_default();
+
+    let response = SessionListResponse {
+        sessions: sessions
+            .into_iter()
+            .map(|s| dto::SessionSummary {
+                id: s.id,
+                device_name: s.device_name,
+                authority: s.authority,
+                issued_at: s.issued_at,
+                expires_at: s.expires_at,
+                last_seen_at: s.last_seen_at,
+            })
+            .collect(),
+    };
+    json_response(StatusCode::OK, &response)
+}
+
+async fn revoke_session(Path(id): Path<String>) -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let store_clone = store.clone();
+    let id_clone = id.clone();
+    let result =
+        tokio::task::spawn_blocking(move || store_clone.revoke_session(&id_clone, Utc::now()))
+            .await;
+
+    match result {
+        Ok(Ok(true)) => {
+            audit::control_plane_write("DELETE", &format!("{OWNER_SESSIONS_PATH}/{id}"));
+            let response = RevokeSessionResponse { revoked: true };
+            json_response(StatusCode::OK, &response)
+        }
+        Ok(Ok(false)) | Ok(Err(_)) => lan_error(LanErrorCode::NotFound),
+        Err(_) => lan_error(LanErrorCode::LanUnavailable),
+    }
+}
+
+async fn revoke_all_sessions() -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let store_clone = store.clone();
+    let result = tokio::task::spawn_blocking(move || {
+        store_clone.revoke_all(InvalidateReason::OwnerRevokeAll, Utc::now())
+    })
+    .await
+    .unwrap_or(Ok(0));
+
+    let revoked = result.unwrap_or(0);
+    audit::control_plane_write("POST", &format!("{OWNER_SESSIONS_PATH}/revoke-all"));
+    let response = RevokeAllSessionsResponse {
+        revoked_sessions: revoked,
+    };
+    json_response(StatusCode::OK, &response)
+}
+
+fn json_response<T: serde::Serialize>(status: StatusCode, value: &T) -> Response {
+    let body = serde_json::to_string(value).unwrap_or_default();
+    Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Body::from(body))
+        .unwrap()
 }
