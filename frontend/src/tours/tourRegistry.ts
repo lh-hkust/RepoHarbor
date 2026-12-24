@@ -176,6 +176,32 @@ export const tourList: TourDefinition[] = [
 ];
 
 /**
+ * Returns every tour of `list` that should start now, in list order, or an
+ * empty array when none is due.
+ *
+ * A tour is due when tours are enabled, the user is on its route, its version
+ * is strictly higher than the one already seen and its `when()` (if any)
+ * allows it. The order of `list` decides between several due tours.
+ *
+ * The caller is expected to try each returned tour in order and start the
+ * first one whose anchors are on the page, so that a tour whose elements are
+ * not yet mounted does not block a later tour that is ready.
+ */
+export function selectDueTours(
+  list: TourDefinition[],
+  pathname: string,
+  seen: (id: string) => number,
+  enabled: boolean,
+  ctx: TourContext,
+): TourDefinition[] {
+  if (!enabled) return [];
+  return list.filter(
+    (tour) =>
+      tour.route === pathname && tour.version > seen(tour.id) && (tour.when?.(ctx) ?? true),
+  );
+}
+
+/**
  * Returns the first tour of `list` that should start now, or null when none
  * is due.
  *
@@ -190,13 +216,7 @@ export function selectDueTour(
   enabled: boolean,
   ctx: TourContext,
 ): TourDefinition | null {
-  if (!enabled) return null;
-  return (
-    list.find(
-      (tour) =>
-        tour.route === pathname && tour.version > seen(tour.id) && (tour.when?.(ctx) ?? true),
-    ) ?? null
-  );
+  return selectDueTours(list, pathname, seen, enabled, ctx)[0] ?? null;
 }
 
 /**

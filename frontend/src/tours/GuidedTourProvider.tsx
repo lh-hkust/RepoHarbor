@@ -10,7 +10,7 @@ import 'driver.js/dist/driver.css';
 import { useConfig } from '../context/ConfigContext';
 import type { TranslationKey } from '../i18n';
 import { logger } from '../utils/logger';
-import { selectDueTour, stepsWithExistingTargets, tourList } from './tourRegistry';
+import { selectDueTours, stepsWithExistingTargets, tourList } from './tourRegistry';
 import type { TourStep } from './tourRegistry';
 import {
   areToursEnabled,
@@ -261,14 +261,25 @@ export function GuidedTourProvider({ suspend = false, children }: GuidedTourProv
   );
 
   /**
-   * Runs the due-tour check for the current route and starts the tour it
-   * finds, if any. Every automatic start goes through here: the route change
-   * effect below, and the anchors-ready event listener after it.
+   * Runs the due-tour check for the current route and starts the first tour
+   * whose anchors are on the page, if any. Every automatic start goes through
+   * here: the route change effect below, and the anchors-ready event listener
+   * after it.
+   *
+   * Several tours may be due on the same route. Each is tried in list order
+   * and the first one whose steps have at least one target on the page is
+   * started; a tour whose anchors are not yet mounted is skipped without
+   * blocking the rest.
    */
   const startDueTour = useCallback(() => {
     if (suspend || !toursEnabled || startedAutomatically.current) return;
-    const tour = selectDueTour(tourList, pathname, getSeenTourVersion, toursEnabled, { hasDocks });
-    if (tour && startTour(tour.id)) startedAutomatically.current = true;
+    const dueTours = selectDueTours(tourList, pathname, getSeenTourVersion, toursEnabled, { hasDocks });
+    for (const tour of dueTours) {
+      if (startTour(tour.id)) {
+        startedAutomatically.current = true;
+        return;
+      }
+    }
   }, [pathname, suspend, hasDocks, toursEnabled, startTour]);
 
   useEffect(() => {

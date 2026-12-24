@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { translations } from '../i18n';
 import {
   selectDueTour,
+  selectDueTours,
   stepsWithExistingTargets,
   tourList,
   type TourContext,
@@ -246,6 +247,97 @@ describe('selectDueTour', () => {
     const seen = (id: string) => (id === 'tour-dock-bar' ? 1 : 0);
 
     expect(selectDueTour(tourList, '/docks', seen, true, ctx)).toBeNull();
+  });
+});
+
+describe('selectDueTours', () => {
+  it('returns a tour whose version is newer than the one already seen', () => {
+    const tour = makeTour({ id: 'tour-a', version: 2 });
+    const seen = vi.fn(() => 1);
+
+    expect(selectDueTours([tour], '/dashboard', seen, true, ctx)).toEqual([tour]);
+    expect(seen).toHaveBeenCalledWith('tour-a');
+  });
+
+  it('does not return a tour whose current version was already seen', () => {
+    const tour = makeTour({ id: 'tour-a', version: 2 });
+
+    expect(selectDueTours([tour], '/dashboard', () => 2, true, ctx)).toEqual([]);
+  });
+
+  it('does not return a tour when an even newer version was already seen', () => {
+    const tour = makeTour({ id: 'tour-a', version: 2 });
+
+    expect(selectDueTours([tour], '/dashboard', () => 3, true, ctx)).toEqual([]);
+  });
+
+  it('does not return a tour on another route', () => {
+    const tour = makeTour({ id: 'tour-a' });
+
+    expect(selectDueTours([tour], '/repositories', neverSeen, true, ctx)).toEqual([]);
+  });
+
+  it('matches the route exactly', () => {
+    const tour = makeTour({ id: 'tour-a' });
+
+    expect(selectDueTours([tour], '/dashboard/items', neverSeen, true, ctx)).toEqual([]);
+  });
+
+  it('skips a tour whose when() returns false', () => {
+    const tour = makeTour({ id: 'tour-a', when: () => false });
+
+    expect(selectDueTours([tour], '/dashboard', neverSeen, true, ctx)).toEqual([]);
+  });
+
+  it('returns a tour whose when() returns true and hands it the context', () => {
+    const when = vi.fn(() => true);
+    const tour = makeTour({ id: 'tour-a', when });
+
+    expect(selectDueTours([tour], '/dashboard', neverSeen, true, ctx)).toEqual([tour]);
+    expect(when).toHaveBeenCalledTimes(1);
+    expect(when).toHaveBeenCalledWith(ctx);
+  });
+
+  it('returns nothing while tours are disabled', () => {
+    const tour = makeTour({ id: 'tour-a' });
+
+    expect(selectDueTours([tour], '/dashboard', neverSeen, false, ctx)).toEqual([]);
+  });
+
+  it('returns nothing from an empty list', () => {
+    expect(selectDueTours([], '/dashboard', neverSeen, true, ctx)).toEqual([]);
+  });
+
+  it('returns all due tours in list order', () => {
+    const first = makeTour({ id: 'tour-first' });
+    const second = makeTour({ id: 'tour-second', version: 5 });
+
+    expect(selectDueTours([first, second], '/dashboard', neverSeen, true, ctx)).toEqual([
+      first,
+      second,
+    ]);
+  });
+
+  it('skips non-due tours and returns only the due ones in list order', () => {
+    const seenAlready = makeTour({ id: 'tour-seen' });
+    const gated = makeTour({ id: 'tour-gated', when: () => false });
+    const elsewhere = makeTour({ id: 'tour-elsewhere', route: '/settings' });
+    const due = makeTour({ id: 'tour-due' });
+    const seen = (id: string) => (id === 'tour-seen' ? 1 : 0);
+
+    expect(selectDueTours([seenAlready, gated, elsewhere, due], '/dashboard', seen, true, ctx)).toEqual([
+      due,
+    ]);
+  });
+
+  it('returns multiple due tours on the same route in list order', () => {
+    const first = makeTour({ id: 'tour-first' });
+    const second = makeTour({ id: 'tour-second' });
+
+    expect(selectDueTours([first, second], '/dashboard', neverSeen, true, ctx)).toEqual([
+      first,
+      second,
+    ]);
   });
 });
 

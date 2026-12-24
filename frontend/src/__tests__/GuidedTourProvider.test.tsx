@@ -12,7 +12,7 @@ import type { ConfigState } from '../context/ConfigContext';
 import { createMockConfig } from '../__mocks__/config';
 import { createAppTheme } from '../theme/index';
 import { getSeenTourVersion, markTourSeen, setToursEnabled as storeToursEnabled, TOURS_ENABLED_KEY } from '../tours/tourStorage';
-import { tourList } from '../tours/tourRegistry';
+import { tourList, type TourDefinition } from '../tours/tourRegistry';
 import { tourPopoverStyles } from '../tours/tourTheme';
 import { getTranslator, translations } from '../i18n';
 import type { DockListItem } from '../domain';
@@ -301,6 +301,50 @@ describe('GuidedTourProvider', () => {
       await waitFor(() => expect(drivers).toHaveLength(1));
       expect(drivers[0].config?.steps?.map((step) => step.element)).toEqual(['[data-tour="present"]']);
       expect(getSeenTourVersion('tour-targets')).toBe(2);
+    });
+
+    it('tries the next due tour when the first due tour has no anchors on the page', async () => {
+      // Two tours are due on the same route: the first has no anchors on the
+      // page, the second has one. The provider tries each in order and starts
+      // the first one whose anchors exist.
+      const missingTour: TourDefinition = {
+        id: 'tour-missing-anchors',
+        version: 1,
+        route: '/repositories',
+        steps: [{ target: '[data-tour="missing"]', titleKey: 'navDashboard', descriptionKey: 'appTagline' }],
+      };
+      const presentTour: TourDefinition = {
+        id: 'tour-present-anchors',
+        version: 1,
+        route: '/repositories',
+        steps: [{ target: '[data-tour="present"]', titleKey: 'navDashboard', descriptionKey: 'appTagline' }],
+      };
+      // Both tours are due on /repositories. The missing-anchors tour comes
+      // first in list order but its anchor is never on the page; the
+      // present-anchors tour comes second and its anchor exists.
+      const targetsIndex = tourList.findIndex((tour) => tour.id === 'tour-targets');
+      const targetsTour = tourList.splice(targetsIndex, 1)[0];
+      tourList.push(missingTour, presentTour);
+
+      try {
+        const user = userEvent.setup();
+        render(<Harness route="/repositories">{pages(true)}</Harness>);
+        await waitFor(() => expect(drivers).toHaveLength(1));
+        // The missing-anchors tour was skipped (nothing to show), and the
+        // present-anchors tour was started instead.
+        expect(drivers[0].config?.steps?.map((step) => step.element)).toEqual(['[data-tour="present"]']);
+        expect(getSeenTourVersion('tour-missing-anchors')).toBe(0);
+        expect(getSeenTourVersion('tour-present-anchors')).toBe(1);
+
+        // Clean up: navigate away so the tour is closed.
+        await user.click(screen.getByRole('link', { name: 'to settings' }));
+      } finally {
+        const maIndex = tourList.findIndex((tour) => tour.id === 'tour-missing-anchors');
+        if (maIndex !== -1) tourList.splice(maIndex, 1);
+        const paIndex = tourList.findIndex((tour) => tour.id === 'tour-present-anchors');
+        if (paIndex !== -1) tourList.splice(paIndex, 1);
+        tourList.push(targetsTour);
+      }
     });
 
     it('starts nothing while tours are turned off, and starts once they are turned back on', async () => {
