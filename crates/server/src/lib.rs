@@ -2,6 +2,7 @@ pub mod autostart;
 pub mod embed;
 pub mod event_bridge;
 pub mod event_broadcaster;
+pub mod lan;
 pub mod middleware;
 pub mod notification_persistence;
 pub mod platform_fixup;
