@@ -10,7 +10,8 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use axum::extract::{Path, Query, State};
-use axum::http::StatusCode;
+use axum::http::{HeaderMap, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
 use axum::Json;
 use serde::{Deserialize, Serialize};
 
@@ -22,6 +23,7 @@ use repoharbor_core::platform::account::{
 };
 use repoharbor_core::utils::resolve_global_proxy;
 
+use super::oauth;
 use crate::routes::error::ApiError;
 use crate::state::AppState;
 
@@ -453,8 +455,9 @@ fn account_provider(
 
 /// Connection settings of the platform clients: the API root a test fixture
 /// may redirect, the global proxy with its credentials as of now, and the
-/// default timeouts.
-fn account_client_config(state: &AppState) -> AccountClientConfig {
+/// default timeouts. The OAuth calls of [`super::oauth`] take theirs from
+/// here too: their endpoints belong to the same platform.
+pub(crate) fn account_client_config(state: &AppState) -> AccountClientConfig {
     let default_proxy = {
         let settings = state.settings.read().unwrap_or_else(|poisoned| {
             tracing::warn!("platform_accounts: settings lock was poisoned, recovering");
@@ -617,4 +620,440 @@ async fn load_token(state: &AppState, account_id: &str) -> Result<String, ApiErr
 /// tables: `%Y-%m-%d %H:%M:%S` in UTC.
 fn utc_now() -> String {
     chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string()
+}
+
+// ---------------------------------------------------------------------------
+// OAuth: the two flows GitHub offers
+// ---------------------------------------------------------------------------
+
+/// The body of `POST …/oauth/start`: the flow to start and — optionally —
+/// the platform, which is `github` when the body names none. It is read
+/// off a JSON value by hand so that a value of the wrong type is never
+/// quoted back.
+struct OAuthStartRequest {
+    method: OAuthStartMethod,
+    platform: String,
+}
+
+enum OAuthStartMethod {
+    Web,
+    Device,
+}
+
+impl OAuthStartRequest {
+    fn parse(state: &AppState, body: serde_json::Value) -> Result<Self, ApiError> {
+        let Some(fields) = body.as_object() else {
+            return Err(ApiError::BadRequest(
+                "Request body must be a JSON object".to_string(),
+            ));
+        };
+        let method = match fields.get("method") {
+            Some(serde_json::Value::String(method)) if method == "web" => OAuthStartMethod::Web,
+            Some(serde_json::Value::String(method)) if method == "device" => {
+                OAuthStartMethod::Device
+            }
+            _ => {
+                return Err(ApiError::BadRequestField {
+                    field: "method".to_string(),
+                    reason: "'web' or 'device' is required".to_string(),
+                });
+            }
+        };
+        // The platform of the login: the one the body named when this
+        // build knows it, and the placeholder otherwise — the same rule an
+        // added account follows, so the unsupported-platform answer says
+        // the same things.
+        let platform = match fields.get("platform") {
+            None | Some(serde_json::Value::Null) => "github".to_string(),
+            Some(serde_json::Value::String(name)) if is_known_platform(state, name) => name.clone(),
+            _ => UNKNOWN_PLATFORM.to_string(),
+        };
+        Ok(Self { method, platform })
+    }
+}
+
+/// `POST /api/platform-accounts/oauth/start`: starts one of the two OAuth
+/// flows of GitHub — the browser flow, or the device flow for a server the
+/// browser cannot be sent back to.
+pub async fn oauth_start(
+    State(state): State<Arc<AppState>>,
+    headers: HeaderMap,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let request = OAuthStartRequest::parse(&state, body)?;
+    // The platform must have an account implementation: the login ends in
+    // the same pipeline a pasted token goes through.
+    account_provider(&state, &request.platform, None)?;
+
+    match request.method {
+        OAuthStartMethod::Web => {
+            // The callback URL names port 8427; on any other port the
+            // browser would be sent to a dead end, so the frontend falls
+            // back to the device flow instead.
+            if !serves_callback_port(&state, &headers) {
+                return Ok(Json(serde_json::json!({ "fallback_to_device": true })));
+            }
+            let (session_id, state_param) = oauth::start_web_session();
+            Ok(Json(serde_json::json!({
+                "session_id": session_id,
+                "authorize_url": oauth::authorize_url(&state_param),
+            })))
+        }
+        OAuthStartMethod::Device => {
+            let device = oauth::request_device_code(&state)
+                .await
+                .map_err(|error| oauth_http_failure("oauth_start", error))?;
+            let session_id = oauth::start_device_session(&device);
+            Ok(Json(serde_json::json!({
+                "session_id": session_id,
+                "user_code": device.user_code,
+                "verification_uri": device.verification_uri,
+                "expires_in": device.expires_in,
+                "interval": device.interval,
+            })))
+        }
+    }
+}
+
+/// Whether the browser callback of the web flow can be reached: the
+/// frontend reached this server on port 8427 — the port the callback URL
+/// names — or, when the request carries no `Host` header to tell, the
+/// configured `listen_port` is 8427 or unset, which is its default.
+fn serves_callback_port(state: &AppState, headers: &HeaderMap) -> bool {
+    if let Some(host) = headers
+        .get(axum::http::header::HOST)
+        .and_then(|value| value.to_str().ok())
+    {
+        return host_port(host) == Some(8427);
+    }
+    let listen_port = state
+        .settings
+        .read()
+        .unwrap_or_else(|poisoned| {
+            tracing::warn!("platform_accounts: settings lock was poisoned, recovering");
+            poisoned.into_inner()
+        })
+        .listen_port;
+    listen_port.unwrap_or(8427) == 8427
+}
+
+/// The port a `Host` header value names: the digits after the last colon,
+/// which for an IPv6 literal in brackets is the one behind the address.
+/// `None` when the value names no port.
+fn host_port(host: &str) -> Option<u16> {
+    host.rsplit_once(':')?.1.parse().ok()
+}
+
+/// `POST /api/platform-accounts/oauth/poll`: where the session the
+/// frontend polls stands — and, for a device session, one poll of GitHub.
+pub async fn oauth_poll(
+    State(state): State<Arc<AppState>>,
+    Json(body): Json<serde_json::Value>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let Some(fields) = body.as_object() else {
+        return Err(ApiError::BadRequest(
+            "Request body must be a JSON object".to_string(),
+        ));
+    };
+    let session_id = match fields.get("session_id") {
+        Some(serde_json::Value::String(id)) if !id.trim().is_empty() => id.clone(),
+        _ => {
+            return Err(ApiError::BadRequestField {
+                field: "session_id".to_string(),
+                reason: "a non-empty string is required".to_string(),
+            });
+        }
+    };
+    let Some(read) = oauth::read_for_poll(&session_id) else {
+        return Err(ApiError::NotFound(format!(
+            "OAuth session {session_id} not found"
+        )));
+    };
+    match read {
+        oauth::PollRead::Expired => Ok(Json(serde_json::json!({ "status": "expired" }))),
+        oauth::PollRead::Live {
+            method,
+            status,
+            device_code,
+        } => match method {
+            oauth::OAuthMethod::Web => Ok(Json(web_poll_answer(&session_id, *status))),
+            oauth::OAuthMethod::Device => match *status {
+                oauth::OAuthStatus::Pending => {
+                    device_poll(
+                        &state,
+                        &session_id,
+                        device_code.as_deref().unwrap_or_default(),
+                    )
+                    .await
+                }
+                // A device session the pipeline already answered: its
+                // answer is read out and the session removed, the way the
+                // web flow reads its own.
+                answered => Ok(Json(web_poll_answer(&session_id, answered))),
+            },
+        },
+    }
+}
+
+/// The poll answer of a web-flow session: what its status says, and the
+/// session removed once its answer is final.
+fn web_poll_answer(session_id: &str, status: oauth::OAuthStatus) -> serde_json::Value {
+    match status {
+        oauth::OAuthStatus::Pending => serde_json::json!({ "status": "pending" }),
+        oauth::OAuthStatus::Success(account) => {
+            oauth::remove_session(session_id);
+            serde_json::json!({ "status": "success", "account": account })
+        }
+        oauth::OAuthStatus::Expired => {
+            oauth::remove_session(session_id);
+            serde_json::json!({ "status": "expired" })
+        }
+        oauth::OAuthStatus::Denied => {
+            oauth::remove_session(session_id);
+            serde_json::json!({ "status": "denied" })
+        }
+        oauth::OAuthStatus::Error(message) => {
+            oauth::remove_session(session_id);
+            serde_json::json!({ "status": "error", "message": message })
+        }
+    }
+}
+
+/// One poll of a device session: asks GitHub about its device code and
+/// answers — and removes the session — as the answer says.
+async fn device_poll(
+    state: &AppState,
+    session_id: &str,
+    device_code: &str,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    match oauth::poll_device_token(state, device_code).await {
+        Ok(oauth::DeviceTokenPoll::Token(token)) => {
+            match store_oauth_account(state, &token).await {
+                Ok(account) => {
+                    oauth::remove_session(session_id);
+                    Ok(Json(
+                        serde_json::json!({ "status": "success", "account": account }),
+                    ))
+                }
+                Err(error) => {
+                    // The pipeline failed the login, not the poll: the
+                    // reason goes into the session, the way the web flow's
+                    // callback stores it, and the next poll reads it out
+                    // and removes the session. The ApiError itself never
+                    // leaves the route.
+                    let reason = oauth_login_failed_reason(&error);
+                    tracing::warn!(
+                        session_id = %session_id,
+                        reason = %reason,
+                        "oauth: device flow failed in the pipeline"
+                    );
+                    oauth::set_session_status(
+                        session_id,
+                        oauth::OAuthStatus::Error(reason.clone()),
+                    );
+                    Ok(Json(
+                        serde_json::json!({ "status": "error", "message": reason }),
+                    ))
+                }
+            }
+        }
+        Ok(oauth::DeviceTokenPoll::AuthorizationPending) => {
+            Ok(Json(serde_json::json!({ "status": "pending" })))
+        }
+        Ok(oauth::DeviceTokenPoll::SlowDown) => {
+            oauth::slow_down_session(session_id);
+            Ok(Json(serde_json::json!({ "status": "pending" })))
+        }
+        Ok(oauth::DeviceTokenPoll::ExpiredToken) => {
+            oauth::remove_session(session_id);
+            Ok(Json(serde_json::json!({ "status": "expired" })))
+        }
+        Ok(oauth::DeviceTokenPoll::AccessDenied) => {
+            oauth::remove_session(session_id);
+            Ok(Json(serde_json::json!({ "status": "denied" })))
+        }
+        Err(error) => {
+            // The session stays: the network may recover while the device
+            // code is still valid, and the sweep takes it when it is not.
+            tracing::warn!(
+                session_id = %session_id,
+                error = %error,
+                "oauth: device poll failed"
+            );
+            Ok(Json(serde_json::json!({
+                "status": "error",
+                "message": oauth_http_message(&error),
+            })))
+        }
+    }
+}
+
+/// The query of the browser callback: what GitHub appended to the redirect.
+#[derive(Deserialize)]
+pub struct OAuthCallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+    /// Why GitHub redirected back without a code: the user refused the
+    /// login, or GitHub refused to run it.
+    error: Option<String>,
+}
+
+/// `GET /oauth/callback` — no `/api` prefix: the browser follows the link
+/// GitHub redirects to, not the frontend. The answer is a page the user
+/// can read and close; the session the poll asks about is what it says.
+pub async fn oauth_callback(
+    State(state): State<Arc<AppState>>,
+    Query(query): Query<OAuthCallbackQuery>,
+) -> Response {
+    let not_ours = || callback_page(StatusCode::BAD_REQUEST, NOT_OUR_LOGIN_MESSAGE);
+    let Some(state_param) = query.state.as_deref().filter(|value| !value.is_empty()) else {
+        return not_ours();
+    };
+    // Only a pending web session with this CSRF state is ours; anything
+    // else is a stale or foreign link.
+    let Some(session_id) = oauth::pending_web_session_by_state(state_param) else {
+        return not_ours();
+    };
+    // GitHub redirects back without a code when the user refused the login
+    // (or GitHub refused to run it): the session ends denied, and the poll
+    // carries the refusal out.
+    if query
+        .error
+        .as_deref()
+        .is_some_and(|error| !error.is_empty())
+    {
+        oauth::set_session_status(&session_id, oauth::OAuthStatus::Denied);
+        tracing::info!(session_id = %session_id, "oauth: web flow denied");
+        return callback_page(StatusCode::OK, DENIED_MESSAGE);
+    }
+    let Some(code) = query.code.as_deref().filter(|value| !value.is_empty()) else {
+        return not_ours();
+    };
+    let outcome: Result<PlatformAccount, String> =
+        match oauth::exchange_web_code(&state, code).await {
+            Ok(token) => store_oauth_account(&state, &token)
+                .await
+                .map_err(|error| oauth_login_failed_reason(&error)),
+            Err(error) => {
+                tracing::warn!(
+                    session_id = %session_id,
+                    error = %error,
+                    "oauth: web flow exchange failed"
+                );
+                Err(oauth_http_message(&error).to_string())
+            }
+        };
+    match outcome {
+        Ok(account) => {
+            oauth::set_session_status(&session_id, oauth::OAuthStatus::Success(account));
+            tracing::info!(session_id = %session_id, "oauth: web flow finished");
+            callback_page(StatusCode::OK, SUCCESS_MESSAGE)
+        }
+        Err(reason) => {
+            oauth::set_session_status(&session_id, oauth::OAuthStatus::Error(reason.clone()));
+            tracing::warn!(session_id = %session_id, reason = %reason, "oauth: web flow failed");
+            callback_page(
+                StatusCode::BAD_GATEWAY,
+                &format!("Login failed: {reason}. You can close this tab."),
+            )
+        }
+    }
+}
+
+/// Verifies the OAuth token and stores the account it belongs to — the
+/// same pipeline a pasted token goes through, lock included.
+async fn store_oauth_account(state: &AppState, token: &str) -> Result<PlatformAccount, ApiError> {
+    let _serialized = acquire_ops_lock(state, None).await?;
+    let provider = account_provider(state, "github", None)?;
+    let identity = verify_token(provider.as_ref(), token, "oauth", None).await?;
+    let account = state
+        .account_repo
+        .upsert_account(&PlatformAccountUpsert::new("github", token, identity))
+        .await?;
+    tracing::info!(
+        account_id = %account.id,
+        platform = %account.platform,
+        "platform_accounts: stored account"
+    );
+    Ok(account)
+}
+
+/// The one-line reason of a login that reached the pipeline and failed
+/// there: the fixed sentence of the coded failure, or a plain sentence for
+/// anything else — nothing that came in is quoted.
+fn oauth_login_failed_reason(error: &ApiError) -> String {
+    match error {
+        ApiError::Coded { message, .. } | ApiError::ConflictCode { message, .. } => message.clone(),
+        _ => "The account could not be stored".to_string(),
+    }
+}
+
+/// The API error of a failed OAuth request to GitHub. The messages are
+/// fixed sentences, like the ones of the account requests: the detail of
+/// an upstream failure is for the log, not for the client.
+fn oauth_http_failure(operation: &'static str, error: oauth::OAuthHttpError) -> ApiError {
+    let message = oauth_http_message(&error);
+    tracing::warn!(
+        operation = %operation,
+        error = %error,
+        "platform_accounts: oauth request to github failed"
+    );
+    let (status, code, category) = match error {
+        oauth::OAuthHttpError::Refused => (StatusCode::BAD_GATEWAY, "oauth_refused", "auth"),
+        oauth::OAuthHttpError::Upstream { .. } => (
+            StatusCode::BAD_GATEWAY,
+            "oauth_upstream_unavailable",
+            "network",
+        ),
+        oauth::OAuthHttpError::Timeout => (StatusCode::GATEWAY_TIMEOUT, "oauth_timeout", "timeout"),
+    };
+    ApiError::Coded {
+        status,
+        code,
+        category,
+        message: message.to_string(),
+    }
+}
+
+/// The one-line reason of a failed OAuth request to GitHub, as the poll
+/// answer and the callback page quote it.
+fn oauth_http_message(error: &oauth::OAuthHttpError) -> &'static str {
+    match error {
+        oauth::OAuthHttpError::Refused => "GitHub refused the login",
+        oauth::OAuthHttpError::Upstream { .. } => "Could not reach GitHub",
+        oauth::OAuthHttpError::Timeout => "GitHub did not respond in time",
+    }
+}
+
+/// The lines of the callback page. Fixed sentences, so that nothing that
+/// came in — a code, a state, an upstream answer — is ever quoted.
+const SUCCESS_MESSAGE: &str = "Login successful. You can close this tab.";
+const DENIED_MESSAGE: &str = "Login was denied. You can close this tab.";
+const NOT_OUR_LOGIN_MESSAGE: &str =
+    "Login failed: this login link is not valid. You can close this tab.";
+
+/// The page the callback answers, for the user who just approved or
+/// refused the login.
+fn callback_page(status: StatusCode, line: &str) -> Response {
+    let html = format!(
+        "<!DOCTYPE html>\n<html>\n<head>\n<meta charset=\"utf-8\">\n<title>RepoHarbor</title>\n</head>\n<body style=\"font-family:system-ui,sans-serif;text-align:center;padding-top:4rem;\">\n<p style=\"font-size:1.25rem;\">{line}</p>\n</body>\n</html>\n"
+    );
+    (status, Html(html)).into_response()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::host_port;
+
+    #[test]
+    fn a_host_header_names_its_port_behind_the_last_colon() {
+        assert_eq!(host_port("127.0.0.1:8427"), Some(8427));
+        assert_eq!(host_port("localhost:8427"), Some(8427));
+        assert_eq!(host_port("[::1]:8427"), Some(8427));
+        // No port named: the scheme's default, which is not 8427.
+        assert_eq!(host_port("localhost"), None);
+        assert_eq!(host_port("127.0.0.1"), None);
+        // An IPv6 literal in brackets, without a port behind it.
+        assert_eq!(host_port("[::1]"), None);
+    }
 }

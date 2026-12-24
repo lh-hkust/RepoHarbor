@@ -11,6 +11,14 @@ pub mod groups;
 pub mod health;
 pub mod items;
 pub mod notifications;
+/// The OAuth flows of the platform account routes: their session
+/// management and their calls to GitHub's OAuth endpoints.
+///
+/// The module's file lives at the crate root, as the task contract pins
+/// it; it is declared here — with a path, because nothing outside these
+/// routes reaches it.
+#[path = "../oauth.rs"]
+pub mod oauth;
 pub mod platform_accounts;
 pub mod platforms;
 pub mod quota;
@@ -281,6 +289,19 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/platform-accounts/:id/repos",
             get(platform_accounts::list_account_repos),
         )
+        .route(
+            "/api/platform-accounts/oauth/start",
+            post(platform_accounts::oauth_start).layer(small),
+        )
+        .route(
+            "/api/platform-accounts/oauth/poll",
+            post(platform_accounts::oauth_poll).layer(small),
+        )
+        // The browser callback of the web flow. GitHub redirects the
+        // user's browser here, so the route sits outside `/api`: it
+        // answers a page for a human, not a JSON document for the
+        // frontend.
+        .route("/oauth/callback", get(platform_accounts::oauth_callback))
         .route(
             "/api/platforms/:platform/enabled",
             put(platforms::set_platform_enabled).layer(small),
