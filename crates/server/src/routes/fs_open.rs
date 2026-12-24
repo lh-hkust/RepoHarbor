@@ -1,6 +1,7 @@
+use crate::middleware::require_localhost::LanAuthenticated;
 use crate::routes::error::ApiError;
 use crate::state::AppState;
-use axum::{extract::State, http::HeaderMap, Json};
+use axum::{extract::State, http::request::Parts, http::HeaderMap, http::HeaderValue, Json};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
@@ -16,6 +17,7 @@ pub struct OpenResponse {
 
 pub async fn open_folder(
     State(state): State<Arc<AppState>>,
+    parts: Parts,
     headers: HeaderMap,
     Json(req): Json<OpenRequest>,
 ) -> Result<Json<OpenResponse>, ApiError> {
@@ -25,15 +27,24 @@ pub async fn open_folder(
     let origin_str = origin
         .to_str()
         .map_err(|_| ApiError::Forbidden("Invalid origin header".into()))?;
-    let host = origin_str
-        .strip_prefix("http://")
-        .or_else(|| origin_str.strip_prefix("https://"))
-        .unwrap_or(origin_str)
-        .split(':')
-        .next()
-        .unwrap_or("");
-    if host != "localhost" && host != "127.0.0.1" {
-        return Err(ApiError::Forbidden("Invalid origin".into()));
+    if parts.extensions.get::<LanAuthenticated>().is_none() {
+        // Without the LAN marker the rule is the baseline one, unchanged:
+        // only a loopback origin may open a folder on this machine.
+        let host = origin_str
+            .strip_prefix("http://")
+            .or_else(|| origin_str.strip_prefix("https://"))
+            .unwrap_or(origin_str)
+            .split(':')
+            .next()
+            .unwrap_or("");
+        if host != "localhost" && host != "127.0.0.1" {
+            return Err(ApiError::Forbidden("Invalid origin".into()));
+        }
+    } else {
+        // The marker alone is not a pass. A LAN session is held to the
+        // equivalent of the loopback rule: its request must come from the
+        // very `https` origin it was addressed to.
+        require_lan_origin(origin_str, headers.get("host"))?;
     }
 
     if req.path.is_empty() {
@@ -118,4 +129,22 @@ pub async fn open_folder(
         Ok(Err(e)) => Err(ApiError::Internal(format!("Failed to open folder: {}", e))),
         Err(e) => Err(ApiError::Internal(format!("Task join error: {}", e))),
     }
+}
+
+/// Accepts `origin` only when it names the `https` origin the request itself
+/// was addressed to, that is when its authority equals the `Host` header.
+/// Hosts compare case-insensitively, an IPv6 literal keeps its brackets and
+/// the port must match; nothing else about either value is normalized.
+fn require_lan_origin(origin: &str, host: Option<&HeaderValue>) -> Result<(), ApiError> {
+    let authority = origin
+        .strip_prefix("https://")
+        .filter(|authority| !authority.is_empty())
+        .ok_or_else(|| ApiError::Forbidden("Invalid origin".into()))?;
+    let host = host
+        .and_then(|host| host.to_str().ok())
+        .ok_or_else(|| ApiError::Forbidden("Missing host header".into()))?;
+    if !authority.eq_ignore_ascii_case(host) {
+        return Err(ApiError::Forbidden("Invalid origin".into()));
+    }
+    Ok(())
 }
