@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RepoHarbor LAN Pairing</title>
+    <link rel="stylesheet" href="/lan/assets/pairing.css">
+</head>
+<body>
+    <div class="pairing-container">
+        <h1>RepoHarbor LAN Pairing</h1>
+        <p>Enter the invite code from the owner to pair this device.</p>
+        <form id="pairing-form">
+            <div class="form-group">
+                <label for="invite-code">Invite Code</label>
+                <input
+                    type="text"
+                    id="invite-code"
+                    name="invite-code"
+                    placeholder="XXXXX-XXXXX-XXXXX-XXXXX-XXXXX-X"
+                    autocomplete="off"
+                    spellcheck="false"
+                    autocapitalize="characters"
+                    required
+                >
+            </div>
+            <div class="form-group">
+                <label for="device-name">Device Name</label>
+                <input
+                    type="text"
+                    id="device-name"
+                    name="device-name"
+                    placeholder="My Device"
+                    autocomplete="off"
+                    maxlength="64"
+                    required
+                >
+            </div>
+            <button type="submit" id="submit-btn">Pair</button>
+        </form>
+        <div id="status" class="status" role="status" aria-live="polite"></div>
+    </div>
+    <script src="/lan/assets/pairing.js"></script>
+</body>
+</html>

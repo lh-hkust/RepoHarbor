@@ -15,6 +15,17 @@ use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing_subscriber::prelude::*;
 
+/// Filters `--lan-*` arguments out of a command-line argument list.
+///
+/// When the tray restarts the process, the new process should not carry any
+/// `--lan-*` arguments, so it starts from the persisted configuration
+/// instead of an override. Flags that take a value (`--lan-access`,
+/// `--lan-bind`, `--lan-port`) also drop the value argument that follows.
+#[must_use]
+fn filter_lan_args(args: &[String]) -> Vec<String> {
+    repoharbor_server::lan::runtime::filter_lan_args(args)
+}
+
 fn resolve_port(cli_port: Option<u16>, settings_port: Option<u16>) -> u16 {
     cli_port
         .or_else(|| {
@@ -221,6 +232,114 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let actual_port = Arc::new(AtomicU16::new(port));
 
+    // --- LAN context installation (T2.3) ---
+    // Install the LAN context before the outer loop and before any
+    // control-plane request can arrive. The order is fixed: load the
+    // credential store → install it → build the context with the same Arc
+    // as the invalidator → install the context. A failure to load means
+    // no LAN access in this process, and `8427` is not affected.
+    let lan_runtime: Option<Arc<dyn repoharbor_server::lan::context::LanRuntime>> = {
+        let data_dir = state.data_dir.clone();
+        let now = chrono::Utc::now();
+        match tokio::task::spawn_blocking(move || {
+            repoharbor_server::lan::pairing::LanCredentialStore::load(&data_dir, now)
+        })
+        .await
+        {
+            Ok(Ok(store)) => {
+                let store = Arc::new(store);
+                if let Err(error) = repoharbor_server::lan::pairing::install(Arc::clone(&store)) {
+                    tracing::warn!(error = %error, "lan: credential store already installed");
+                }
+                let config_store =
+                    repoharbor_server::lan::config::LanConfigStore::new(state.data_dir.clone());
+                let listen_port = match config_store.load() {
+                    Ok(config) => config.port,
+                    Err(error) => {
+                        tracing::warn!(error = %error, "lan: failed to load configuration, LAN unavailable");
+                        0
+                    }
+                };
+                let runtime: Arc<dyn repoharbor_server::lan::context::LanRuntime> =
+                    Arc::new(repoharbor_server::lan::runtime::LanRuntimeImpl::new(
+                        state.clone(),
+                        Arc::clone(&store),
+                        config_store,
+                        state.data_dir.clone(),
+                        is_paused.clone(),
+                        shutdown_flag.clone(),
+                    ));
+                let context = repoharbor_server::lan::context::LanContext::new(
+                    state.data_dir.clone(),
+                    listen_port,
+                    Arc::clone(&store)
+                        as Arc<dyn repoharbor_server::lan::state_store::SessionInvalidator>,
+                    Arc::clone(&runtime),
+                );
+                if let Err(error) = repoharbor_server::lan::context::install(context) {
+                    tracing::warn!(error = %error, "lan: context already installed");
+                }
+                // Spawn the lifecycle watcher.
+                repoharbor_server::lan::runtime::spawn_lifecycle_watcher(
+                    Arc::clone(&runtime),
+                    is_paused.clone(),
+                    shutdown_flag.clone(),
+                    Arc::clone(&store)
+                        as Arc<dyn repoharbor_server::lan::state_store::SessionInvalidator>,
+                );
+                // Apply CLI overrides and auto-start if enabled.
+                match repoharbor_server::lan::config::parse_cli_args(std::env::args().skip(1)) {
+                    Ok(overrides) => {
+                        if overrides != repoharbor_server::lan::config::LanCliOverrides::default() {
+                            let config_store = repoharbor_server::lan::config::LanConfigStore::new(
+                                state.data_dir.clone(),
+                            );
+                            if let Ok(config) = config_store.load() {
+                                let new_config =
+                                    repoharbor_server::lan::config::apply_cli_overrides(
+                                        &config,
+                                        &overrides,
+                                        chrono::Utc::now(),
+                                    );
+                                if let Err(error) = config_store.save(&new_config) {
+                                    tracing::warn!(error = %error, "lan: failed to save CLI overrides");
+                                }
+                            }
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!(error = %error, "lan: failed to parse CLI arguments");
+                    }
+                }
+                // Auto-start if enabled in persisted config.
+                let config_store =
+                    repoharbor_server::lan::config::LanConfigStore::new(state.data_dir.clone());
+                if let Ok(config) = config_store.load() {
+                    let env = repoharbor_server::lan::config::env_lan_access()
+                        .unwrap_or(repoharbor_server::lan::config::LanEnvOverride::Persisted);
+                    let effective =
+                        repoharbor_server::lan::config::effective_lan_enabled(config.enabled, env);
+                    if effective {
+                        if let Err(error) = runtime.start().await {
+                            tracing::warn!(error = %error, "lan: failed to start listener on startup");
+                        }
+                    }
+                }
+                Some(runtime)
+            }
+            Ok(Err(error)) => {
+                tracing::warn!(error = %error, "lan: failed to load credential store, LAN unavailable");
+                None
+            }
+            Err(error) => {
+                tracing::warn!(error = %error, "lan: credential store load task failed, LAN unavailable");
+                None
+            }
+        }
+    };
+    let _ = lan_runtime; // keep the runtime alive for the process lifetime
+                         // --- End LAN context installation ---
+
     repoharbor_server::scheduler_loop::cleanup_orphaned_tasks(&state).await;
     repoharbor_server::platform_fixup::fixup_platforms(&state).await;
 
@@ -361,7 +480,11 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                             }
                         };
                         let args: Vec<String> = std::env::args().skip(1).collect();
-                        match std::process::Command::new(&exe).args(&args).spawn() {
+                        let filtered_args = filter_lan_args(&args);
+                        match std::process::Command::new(&exe)
+                            .args(&filtered_args)
+                            .spawn()
+                        {
                             Ok(_child) => {
                                 shutdown_clone.store(true, Ordering::SeqCst);
                             }
@@ -702,6 +825,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
 
         let app = routes::create_router(state.clone())
+            .merge(repoharbor_server::lan::owner::router())
             .layer(cors.clone())
             .layer(TraceLayer::new_for_http());
         let pause_flag = is_paused.clone();
@@ -872,5 +996,59 @@ mod tests {
         map.insert("scheduler_interval_secs".to_string(), "120".to_string());
         let settings = repoharbor_core::models::Settings::from_map(&map).unwrap();
         assert_eq!(resolve_tick_secs(&settings), 120);
+    }
+
+    #[test]
+    fn test_filter_lan_args_removes_all_lan_args() {
+        let args: Vec<String> = vec![
+            "--port".to_string(),
+            "8427".to_string(),
+            "--lan-access=on".to_string(),
+            "--lan-bind".to_string(),
+            "192.168.1.5".to_string(),
+            "--lan-port".to_string(),
+            "8428".to_string(),
+        ];
+        let filtered = filter_lan_args(&args);
+        assert_eq!(filtered, vec!["--port", "8427"]);
+    }
+
+    #[test]
+    fn test_filter_lan_args_preserves_non_lan_args() {
+        let args: Vec<String> = vec![
+            "--port".to_string(),
+            "8427".to_string(),
+            "--some-flag".to_string(),
+        ];
+        let filtered = filter_lan_args(&args);
+        assert_eq!(filtered, args);
+    }
+
+    #[test]
+    fn tray_restart_respawn_drops_lan_cli_args() {
+        let args: Vec<String> = vec![
+            "--port".to_string(),
+            "8427".to_string(),
+            "--lan-access=on".to_string(),
+            "--lan-bind".to_string(),
+            "192.168.1.5".to_string(),
+            "--lan-bind-all".to_string(),
+            "--lan-bind-all-confirm".to_string(),
+            "extra".to_string(),
+        ];
+        let filtered = filter_lan_args(&args);
+        assert_eq!(filtered, vec!["--port", "8427", "extra"]);
+    }
+
+    #[test]
+    fn test_filter_lan_args_preserves_order() {
+        let args: Vec<String> = vec![
+            "first".to_string(),
+            "--lan-access=off".to_string(),
+            "second".to_string(),
+            "third".to_string(),
+        ];
+        let filtered = filter_lan_args(&args);
+        assert_eq!(filtered, vec!["first", "second", "third"]);
     }
 }
