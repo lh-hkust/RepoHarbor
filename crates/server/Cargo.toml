@@ -26,6 +26,15 @@ sea-orm-migration = { workspace = true }
 keyring = { workspace = true }
 sysinfo = { workspace = true }
 dirs = { workspace = true }
+sha2 = { workspace = true }
+subtle = { workspace = true }
+ring = { workspace = true }
+rustls = { workspace = true }
+tokio-rustls = { workspace = true }
+rcgen = { workspace = true }
+hyper = { workspace = true }
+hyper-util = { workspace = true }
+if-addrs = { workspace = true }
 async-stream = "0.3"
 tokio-stream = "0.1"
 futures-util = "0.3"
