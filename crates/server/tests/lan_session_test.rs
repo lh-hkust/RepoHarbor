@@ -740,7 +740,7 @@ fn constant_time_compare_used() {
         .unwrap());
     let mut other = csrf.clone();
     other.pop();
-    other.push('A');
+    other.push(if csrf.ends_with('A') { 'B' } else { 'A' });
     assert!(
         !store.verify_csrf(&session_id, &other, now).unwrap(),
         "a wrong CSRF token is refused"
