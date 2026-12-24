@@ -116,6 +116,42 @@ export function isServiceRateLimit(error: unknown): boolean {
   return error instanceof ApiRequestError && error.status === 429 && !error.errorCode;
 }
 
+/** Default wait in seconds when a service rate limit carries no retry hint. */
+export const DEFAULT_RATE_LIMIT_RETRY_SECONDS = 60;
+/** Shortest wait in seconds after a service rate limit. */
+export const MIN_RATE_LIMIT_RETRY_SECONDS = 1;
+/** Longest wait in seconds after a service rate limit. */
+export const MAX_RATE_LIMIT_RETRY_SECONDS = 300;
+
+/**
+ * Parses the Retry-After wait of a service rate limit error, in seconds.
+ * Returns null when the error is not a service rate limit.
+ *
+ * The `req` wrapper answers a plain-text 429 without its response headers,
+ * so the seconds are read from the message text instead — for example
+ * "Retry-After: 30" or "retry after 30 seconds". When the error is a
+ * service rate limit but carries no parseable hint, `fallbackSeconds` is
+ * returned (defaults to 60). The wait is clamped to 1–300 seconds.
+ */
+export function parseServiceRateLimitRetry(
+  error: unknown,
+  fallbackSeconds: number = DEFAULT_RATE_LIMIT_RETRY_SECONDS,
+): number | null {
+  if (!isServiceRateLimit(error)) return null;
+  const seconds = readRetryAfterSeconds(error);
+  if (seconds === null) return fallbackSeconds;
+  return Math.max(MIN_RATE_LIMIT_RETRY_SECONDS, Math.min(MAX_RATE_LIMIT_RETRY_SECONDS, seconds));
+}
+
+/** Reads a Retry-After seconds value from the message text of an error, if any. */
+function readRetryAfterSeconds(error: unknown): number | null {
+  if (error === null || typeof error !== 'object') return null;
+  const { message } = error as { message?: unknown };
+  if (typeof message !== 'string') return null;
+  const match = message.match(/retry[ -]?after[ :\s]+(\d+)/i);
+  return match ? Number(match[1]) : null;
+}
+
 /**
  * Copy of a failed account request. The key comes from
  * `getAccountErrorMessageKey`, and a text with a `{seconds}` placeholder gets

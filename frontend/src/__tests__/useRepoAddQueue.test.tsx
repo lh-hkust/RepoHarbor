@@ -43,8 +43,8 @@ function entries(count: number, run: (signal: AbortSignal) => Promise<void>): Re
 }
 
 /** The limit of RepoHarbor itself: a plain-text 429 that carries no error code. */
-function serviceRateLimit(): ApiRequestError {
-  return new ApiRequestError('Rate limit exceeded. Retry later', undefined, 429);
+function serviceRateLimit(message = 'Rate limit exceeded. Retry later'): ApiRequestError {
+  return new ApiRequestError(message, undefined, 429);
 }
 
 function fireBeforeUnload(): Event {
@@ -444,6 +444,82 @@ describe('useRepoAddQueue - rate limit of RepoHarbor', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(RATE_LIMIT_PAUSE_MS); });
     await expect(done).resolves.toEqual({ outcome: 'succeeded', total: 1, succeeded: 1, failed: 0 });
     expect(result.current.waitSeconds).toBe(0);
+  });
+
+  it('waits the Retry-After seconds from a plain-text 429 instead of the default 60', async () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useRepoAddQueue({ concurrency: 1 }));
+    const limited = vi.fn()
+      .mockRejectedValueOnce(serviceRateLimit('Rate limit exceeded. Retry-After: 15'))
+      .mockResolvedValue(undefined);
+    const rows = [{ id: 'limited', run: limited }];
+
+    let done: Promise<RepoAddRunSummary | null> = Promise.resolve(null);
+    await act(async () => { done = result.current.run(rows); });
+
+    // The wait is 15 seconds, not 60.
+    expect(result.current.waitSeconds).toBe(15);
+    expect(result.current.running).toBe(true);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(10_000); });
+    expect(result.current.waitSeconds).toBe(5);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(5_000); });
+    expect(result.current.waitSeconds).toBe(0);
+    const summary = await done;
+    expect(summary).toEqual({ outcome: 'succeeded', total: 1, succeeded: 1, failed: 0 });
+    expect(limited).toHaveBeenCalledTimes(2);
+  });
+
+  it('clamps a Retry-After above 300 down to 300 seconds', async () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useRepoAddQueue({ concurrency: 1 }));
+    const limited = vi.fn().mockRejectedValueOnce(serviceRateLimit('Retry-After: 9999'));
+    const rows = [{ id: 'limited', run: limited }, { id: 'next', run: immediate() }];
+
+    let done: Promise<RepoAddRunSummary | null> = Promise.resolve(null);
+    await act(async () => { done = result.current.run(rows); });
+
+    expect(result.current.waitSeconds).toBe(300);
+
+    await act(async () => {
+      result.current.cancel();
+      await done;
+    });
+  });
+
+  it('clamps a Retry-After below 1 up to 1 second', async () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useRepoAddQueue({ concurrency: 1 }));
+    const limited = vi.fn()
+      .mockRejectedValueOnce(serviceRateLimit('Retry-After: 0'))
+      .mockResolvedValue(undefined);
+    const rows = [{ id: 'limited', run: limited }];
+
+    let done: Promise<RepoAddRunSummary | null> = Promise.resolve(null);
+    await act(async () => { done = result.current.run(rows); });
+
+    expect(result.current.waitSeconds).toBe(1);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+    await expect(done).resolves.toEqual({ outcome: 'succeeded', total: 1, succeeded: 1, failed: 0 });
+  });
+
+  it('falls back to 60 seconds when the 429 carries no Retry-After hint', async () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useRepoAddQueue({ concurrency: 1 }));
+    const limited = vi.fn()
+      .mockRejectedValueOnce(serviceRateLimit('Rate limit exceeded. Retry later'))
+      .mockResolvedValue(undefined);
+    const rows = [{ id: 'limited', run: limited }];
+
+    let done: Promise<RepoAddRunSummary | null> = Promise.resolve(null);
+    await act(async () => { done = result.current.run(rows); });
+
+    expect(result.current.waitSeconds).toBe(60);
+
+    await act(async () => { await vi.advanceTimersByTimeAsync(RATE_LIMIT_PAUSE_MS); });
+    await expect(done).resolves.toEqual({ outcome: 'succeeded', total: 1, succeeded: 1, failed: 0 });
   });
 
   it('fails the row, without waiting, when the 429 carries an error code', async () => {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { isServiceRateLimit } from '../utils/accountRepoImport';
+import { parseServiceRateLimitRetry } from '../utils/accountRepoImport';
 
 /**
  * Queue that adds listed repositories to a dock.
@@ -198,8 +198,8 @@ export function useRepoAddQueue({
         };
 
         /** Waits out the rate limit, then sends the rows that met it first. */
-        const pause = () => {
-          pauseEndsAt = Date.now() + rateLimitPauseMs;
+        const pause = (pauseMs: number) => {
+          pauseEndsAt = Date.now() + pauseMs;
           if (resumeTimer !== null) clearTimeout(resumeTimer);
           if (countdownTimer !== null) clearInterval(countdownTimer);
           setWaitSeconds(secondsLeft());
@@ -212,7 +212,7 @@ export function useRepoAddQueue({
             setWaitSeconds(0);
             waiting.unshift(...rateLimited.splice(0).reverse());
             pump();
-          }, rateLimitPauseMs);
+          }, pauseMs);
         };
 
         const launch = (entry: RepoAddQueueEntry) => {
@@ -240,10 +240,11 @@ export function useRepoAddQueue({
                   setRowStatus(entry.id, 'queued');
                   return;
                 }
-                if (isServiceRateLimit(error)) {
+                const retrySeconds = parseServiceRateLimitRetry(error, Math.round(rateLimitPauseMs / 1000));
+                if (retrySeconds !== null) {
                   rateLimited.push(entry);
                   setRowStatus(entry.id, 'queued');
-                  pause();
+                  pause(retrySeconds * 1000);
                   return;
                 }
                 failed += 1;

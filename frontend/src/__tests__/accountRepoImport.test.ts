@@ -8,6 +8,9 @@ import { getAccountErrorMessageKey } from '../utils/accountErrors';
 import {
   ACCOUNT_REPO_PAGE_SIZE,
   ACCOUNT_REPO_VIEW_PAGE_SIZE,
+  DEFAULT_RATE_LIMIT_RETRY_SECONDS,
+  MAX_RATE_LIMIT_RETRY_SECONDS,
+  MIN_RATE_LIMIT_RETRY_SECONDS,
   accountRepoKey,
   actionableTotal,
   defaultSelection,
@@ -19,6 +22,7 @@ import {
   listStatusOf,
   pageCount,
   pageSlice,
+  parseServiceRateLimitRetry,
   repoListQuery,
   withListStatus,
 } from '../utils/accountRepoImport';
@@ -181,6 +185,46 @@ describe('accountRepoImport - rate limit of RepoHarbor', () => {
     expect(isServiceRateLimit(new Error('Rate limit exceeded'))).toBe(false);
     expect(isServiceRateLimit({ status: 429 })).toBe(false);
     expect(isServiceRateLimit(undefined)).toBe(false);
+  });
+});
+
+describe('accountRepoImport - Retry-After of a service rate limit', () => {
+  it('returns null for an error that is not a service rate limit', () => {
+    expect(parseServiceRateLimitRetry(new ApiRequestError('Server error', 'server', 500))).toBeNull();
+    expect(parseServiceRateLimitRetry(new ApiRequestError('API rate limit exceeded', 'rate_limit', 429, 'account_rate_limited'))).toBeNull();
+    expect(parseServiceRateLimitRetry(new Error('Rate limit exceeded'))).toBeNull();
+    expect(parseServiceRateLimitRetry(undefined)).toBeNull();
+  });
+
+  it('falls back to the default wait when the 429 carries no retry hint', () => {
+    expect(parseServiceRateLimitRetry(new ApiRequestError('Rate limit exceeded. Retry later', undefined, 429))).toBe(DEFAULT_RATE_LIMIT_RETRY_SECONDS);
+  });
+
+  it('falls back to the given fallback when the 429 carries no retry hint', () => {
+    expect(parseServiceRateLimitRetry(new ApiRequestError('Rate limit exceeded', undefined, 429), 90)).toBe(90);
+  });
+
+  it.each([
+    ['Retry-After: 30', 30],
+    ['Retry-After:30', 30],
+    ['retry after 30 seconds', 30],
+    ['retry-after 30', 30],
+    ['Rate limit exceeded. Retry-After: 45', 45],
+    ['Too many requests. retry after 12 seconds. Try again later.', 12],
+  ])('reads the seconds from %s', (message, seconds) => {
+    expect(parseServiceRateLimitRetry(new ApiRequestError(message, undefined, 429))).toBe(seconds);
+  });
+
+  it('clamps the wait to the minimum of 1 second', () => {
+    expect(parseServiceRateLimitRetry(new ApiRequestError('Retry-After: 0', undefined, 429))).toBe(MIN_RATE_LIMIT_RETRY_SECONDS);
+  });
+
+  it('clamps the wait to the maximum of 300 seconds', () => {
+    expect(parseServiceRateLimitRetry(new ApiRequestError('Retry-After: 600', undefined, 429))).toBe(MAX_RATE_LIMIT_RETRY_SECONDS);
+  });
+
+  it('ignores a retry hint inside a non-429 error', () => {
+    expect(parseServiceRateLimitRetry(new ApiRequestError('Retry-After: 30', 'server', 500))).toBeNull();
   });
 });
 
