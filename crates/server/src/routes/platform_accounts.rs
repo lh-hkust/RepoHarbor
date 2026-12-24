@@ -639,8 +639,10 @@ async fn verify_token(
 }
 
 /// The account client for `platform`, built for how this process reaches
-/// the platform. The request fails with the unsupported-platform error when
-/// the platform has no account implementation or its client cannot be built.
+/// the platform. A platform without an account implementation answers
+/// `account_platform_unsupported`; a platform whose client cannot be built
+/// (for example because the proxy address is invalid) answers
+/// `account_upstream_unavailable`.
 fn account_provider(
     state: &AppState,
     platform: &str,
@@ -654,17 +656,36 @@ fn account_provider(
     } else {
         UNKNOWN_PLATFORM
     };
-    create_account_provider(platform, &account_client_config(state)).ok_or_else(|| {
+    // A platform this build has no account implementation for is
+    // unsupported, whatever the registry knows about it — the registry
+    // may serve a platform whose account client this build does not carry.
+    if !ACCOUNT_PLATFORMS.contains(&platform) {
         tracing::warn!(
             account_id = %account_id.unwrap_or("-"),
             platform = %shown,
             "platform_accounts: no account client for the platform"
         );
-        ApiError::Coded {
+        return Err(ApiError::Coded {
             status: StatusCode::BAD_REQUEST,
             code: "account_platform_unsupported",
             category: VALIDATION,
             message: format!("Account support is not available for platform '{shown}'"),
+        });
+    }
+    // The platform is known but its client could not be built — most
+    // likely the global proxy address is invalid — which is an upstream
+    // failure, not a missing implementation.
+    create_account_provider(platform, &account_client_config(state)).ok_or_else(|| {
+        tracing::warn!(
+            account_id = %account_id.unwrap_or("-"),
+            platform = %shown,
+            "platform_accounts: failed to build the account client"
+        );
+        ApiError::Coded {
+            status: StatusCode::BAD_GATEWAY,
+            code: "account_upstream_unavailable",
+            category: "network",
+            message: "Could not build the platform client".to_string(),
         }
     })
 }
