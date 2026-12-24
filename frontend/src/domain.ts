@@ -929,6 +929,11 @@ export type OAuthLoginStatus = 'pending' | 'success' | 'expired' | 'denied' | 'e
 /** The answer of `POST /api/platform-accounts/oauth/poll`. */
 export interface OAuthPollAnswer {
   status: OAuthLoginStatus;
+  /**
+   * `pending`: the current polling interval, in seconds, the frontend
+   * should poll at. Absent for non-pending statuses.
+   */
+  interval?: number;
   /** `success`: the account the login added. */
   account?: PlatformAccount;
   /** `error`: why the login failed. */

@@ -7,6 +7,14 @@
 //! routes verify and store through the same pipeline a pasted token goes
 //! through. The sessions live in memory: a session that outlived the
 //! process would be useless, its codes expire long before that.
+//!
+//! This module is declared with `#[path = "../oauth.rs"]` in
+//! `crates/server/src/routes/mod.rs` and must NOT be re-declared as a
+//! module in `crates/server/src/lib.rs` or any other module. The
+//! `SESSIONS` static is a process-wide singleton: a second module
+//! declaration would compile but silently produce a *second* static
+//! table, so sessions started through one declaration would be invisible
+//! to polls read through the other.
 
 use std::collections::HashMap;
 use std::sync::{LazyLock, RwLock};
@@ -42,7 +50,7 @@ const SESSION_TTL: Duration = Duration::from_secs(15 * 60);
 
 /// The interval, in seconds, a device session is polled at when GitHub
 /// announces none.
-const DEFAULT_DEVICE_INTERVAL: u64 = 5;
+pub const DEFAULT_DEVICE_INTERVAL: u64 = 5;
 
 /// By how many seconds a `slow_down` answer grows the polling interval.
 const SLOW_DOWN_STEP: u64 = 5;
@@ -225,6 +233,17 @@ pub fn remove_session(id: &str) {
         .write()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .remove(id);
+}
+
+/// The current polling interval, in seconds, of the session `id` — the
+/// value a `pending` poll answer carries so the frontend can adjust its
+/// cadence. `None` when the session is gone.
+pub fn session_interval(id: &str) -> Option<u64> {
+    SESSIONS
+        .read()
+        .unwrap_or_else(|poisoned| poisoned.into_inner())
+        .get(id)
+        .map(|session| session.interval)
 }
 
 /// What a poll of the session works with.

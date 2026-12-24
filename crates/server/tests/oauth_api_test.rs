@@ -626,7 +626,10 @@ async fn o6_a_web_poll_reports_the_session_until_it_is_finished() {
     // Before the user approved, the session is pending.
     let (status, json, text) = poll(&app, &session_id).await;
     assert_eq!(status, StatusCode::OK, "{text}");
-    assert_eq!(json, serde_json::json!({ "status": "pending" }));
+    assert_eq!(
+        json,
+        serde_json::json!({ "status": "pending", "interval": 5 })
+    );
 
     // The browser came back with the code.
     send_text(
@@ -669,7 +672,10 @@ async fn o7_a_device_poll_reports_what_github_answers() {
     // The user has not approved yet.
     let (status, json, text) = poll(&app, &session_id).await;
     assert_eq!(status, StatusCode::OK, "{text}");
-    assert_eq!(json, serde_json::json!({ "status": "pending" }));
+    assert_eq!(
+        json,
+        serde_json::json!({ "status": "pending", "interval": 5 })
+    );
 
     // The poll asked about the code GitHub issued.
     let seen = mock.seen();
@@ -688,7 +694,10 @@ async fn o7_a_device_poll_reports_what_github_answers() {
     // A slow_down answer is a pending one with a longer interval.
     let (status, json, text) = poll(&app, &session_id).await;
     assert_eq!(status, StatusCode::OK, "{text}");
-    assert_eq!(json, serde_json::json!({ "status": "pending" }));
+    assert_eq!(
+        json,
+        serde_json::json!({ "status": "pending", "interval": 10 })
+    );
 
     // The approval arrives: the account, and the session is gone.
     let (status, json, text) = poll(&app, &session_id).await;
@@ -1067,7 +1076,10 @@ async fn o10_expired_sessions_are_cleaned_up() {
     // The fresh session survived the sweep.
     let (status, json, text) = poll(&app, &fresh).await;
     assert_eq!(status, StatusCode::OK, "{text}");
-    assert_eq!(json, serde_json::json!({ "status": "pending" }));
+    assert_eq!(
+        json,
+        serde_json::json!({ "status": "pending", "interval": 5 })
+    );
 }
 
 // ---------------------------------------------------------------------------

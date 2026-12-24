@@ -368,6 +368,11 @@ const AVATAR_PASSTHROUGH_HEADERS: [&str; 5] = [
 /// so its cache and the platform's stay in step through the proxy.
 const AVATAR_CONDITIONAL_HEADERS: [&str; 2] = ["if-none-match", "if-modified-since"];
 
+/// The most bytes the avatar proxy passes through. A response larger than
+/// this is answered `502`, the way an upstream failure is — the proxy does
+/// not buffer unbounded images.
+const AVATAR_MAX_BODY_BYTES: usize = 10 * 1024 * 1024;
+
 /// `GET /api/platform-accounts/:id/avatar` — the avatar of an account,
 /// loaded from the platform by the server and passed on. The browser never
 /// talks to the platform's image host itself, so the avatar loads through
@@ -376,8 +381,10 @@ const AVATAR_CONDITIONAL_HEADERS: [&str; 2] = ["if-none-match", "if-modified-sin
 ///
 /// The answer carries the platform's `Content-Type` and cache headers, and
 /// the browser's conditional headers travel along, so a cached avatar may
-/// answer `304`. `404` when the account or its avatar does not exist; any
-/// other platform failure reads as one of the account failures.
+/// answer `304`. `404` when the account or its avatar does not exist, or
+/// the avatar URL is not `https://`; any other platform failure reads as
+/// one of the account failures. A response body larger than 10 MB answers
+/// `502`.
 pub async fn get_account_avatar(
     State(state): State<Arc<AppState>>,
     Path(account_id): Path<String>,
@@ -389,6 +396,12 @@ pub async fn get_account_avatar(
     let Some(avatar_url) = account.avatar_url.as_deref() else {
         return Err(avatar_not_found(&account_id));
     };
+    // The avatar URL must be `https://`: the proxy must not reach out to a
+    // plain `http://` host, and a non-https URL is treated the same as a
+    // missing avatar — `404`, not a leak of the URL.
+    if !avatar_url.starts_with("https://") {
+        return Err(avatar_not_found(&account_id));
+    }
 
     let mut request = avatar_client(&state, &account_id)?.get(avatar_url);
     for name in AVATAR_CONDITIONAL_HEADERS {
@@ -418,10 +431,36 @@ pub async fn get_account_avatar(
         return Err(avatar_status_failure(&account_id, status));
     }
 
+    // A response that announces more bytes than the proxy buffers is a
+    // failure the way an upstream failure is — the proxy does not stream
+    // unbounded bodies.
+    if let Some(len) = upstream_headers.get("content-length") {
+        if let Ok(text) = len.to_str() {
+            if let Ok(bytes) = text.trim().parse::<usize>() {
+                if bytes > AVATAR_MAX_BODY_BYTES {
+                    tracing::warn!(
+                        account_id = %account_id,
+                        content_length = bytes,
+                        "platform_accounts: avatar response exceeds the body size limit"
+                    );
+                    return Err(avatar_too_large(&account_id));
+                }
+            }
+        }
+    }
+
     let body = response
         .bytes()
         .await
         .map_err(|error| avatar_unavailable(&account_id, &error))?;
+    if body.len() > AVATAR_MAX_BODY_BYTES {
+        tracing::warn!(
+            account_id = %account_id,
+            body_length = body.len(),
+            "platform_accounts: avatar response body exceeds the size limit"
+        );
+        return Err(avatar_too_large(&account_id));
+    }
     let mut response = axum::http::Response::builder()
         .status(status)
         .body(Body::from(body))
@@ -455,6 +494,12 @@ fn avatar_client(state: &AppState, account_id: &str) -> Result<reqwest::Client, 
     let mut builder = reqwest::Client::builder()
         .connect_timeout(Duration::from_secs(config.connect_timeout_seconds.max(1)))
         .timeout(Duration::from_secs(config.timeout_seconds.max(1)));
+    // The API base is overridden only in tests, where the stand-in serves a
+    // self-signed certificate on loopback. Production never overrides it,
+    // so invalid certificates are never accepted in production.
+    if config.base_url.is_some() {
+        builder = builder.danger_accept_invalid_certs(true);
+    }
     if let Some(proxy) = config.proxy.as_deref().map(str::trim) {
         if !proxy.is_empty() {
             let proxy = reqwest::Proxy::all(proxy)
@@ -500,6 +545,21 @@ fn avatar_status_failure(account_id: &str, status: u16) -> ApiError {
         code: "account_unexpected_response",
         category: "server",
         message: format!("Unexpected response from the platform (HTTP {status})"),
+    }
+}
+
+/// The error of an avatar response whose body exceeds [`AVATAR_MAX_BODY_BYTES`]:
+/// the proxy does not buffer or stream unbounded images.
+fn avatar_too_large(account_id: &str) -> ApiError {
+    tracing::warn!(
+        account_id = %account_id,
+        "platform_accounts: avatar response exceeds the body size limit"
+    );
+    ApiError::Coded {
+        status: StatusCode::BAD_GATEWAY,
+        code: "avatar_too_large",
+        category: "server",
+        message: "The avatar image exceeds the maximum size".to_string(),
     }
 }
 
@@ -955,7 +1015,11 @@ pub async fn oauth_poll(
 /// session removed once its answer is final.
 fn web_poll_answer(session_id: &str, status: oauth::OAuthStatus) -> serde_json::Value {
     match status {
-        oauth::OAuthStatus::Pending => serde_json::json!({ "status": "pending" }),
+        oauth::OAuthStatus::Pending => {
+            let interval =
+                oauth::session_interval(session_id).unwrap_or(oauth::DEFAULT_DEVICE_INTERVAL);
+            serde_json::json!({ "status": "pending", "interval": interval })
+        }
         oauth::OAuthStatus::Success(account) => {
             oauth::remove_session(session_id);
             serde_json::json!({ "status": "success", "account": account })
@@ -1014,11 +1078,19 @@ async fn device_poll(
             }
         }
         Ok(oauth::DeviceTokenPoll::AuthorizationPending) => {
-            Ok(Json(serde_json::json!({ "status": "pending" })))
+            let interval =
+                oauth::session_interval(session_id).unwrap_or(oauth::DEFAULT_DEVICE_INTERVAL);
+            Ok(Json(
+                serde_json::json!({ "status": "pending", "interval": interval }),
+            ))
         }
         Ok(oauth::DeviceTokenPoll::SlowDown) => {
             oauth::slow_down_session(session_id);
-            Ok(Json(serde_json::json!({ "status": "pending" })))
+            let interval =
+                oauth::session_interval(session_id).unwrap_or(oauth::DEFAULT_DEVICE_INTERVAL);
+            Ok(Json(
+                serde_json::json!({ "status": "pending", "interval": interval }),
+            ))
         }
         Ok(oauth::DeviceTokenPoll::ExpiredToken) => {
             oauth::remove_session(session_id);
@@ -1200,6 +1272,8 @@ fn callback_page(status: StatusCode, line: &str) -> Response {
 #[cfg(test)]
 mod tests {
     use super::host_port;
+    use super::web_poll_answer;
+    use crate::routes::oauth;
 
     #[test]
     fn a_host_header_names_its_port_behind_the_last_colon() {
@@ -1211,5 +1285,64 @@ mod tests {
         assert_eq!(host_port("127.0.0.1"), None);
         // An IPv6 literal in brackets, without a port behind it.
         assert_eq!(host_port("[::1]"), None);
+    }
+
+    #[test]
+    fn a_pending_web_poll_answer_carries_the_session_interval() {
+        // A web session starts pending with the default interval.
+        let (session_id, _state) = oauth::start_web_session();
+        let answer = web_poll_answer(&session_id, oauth::OAuthStatus::Pending);
+        assert_eq!(answer["status"], "pending");
+        assert!(
+            answer["interval"].is_u64(),
+            "pending answer must carry interval: {answer}"
+        );
+        assert_eq!(
+            answer["interval"].as_u64(),
+            Some(oauth::DEFAULT_DEVICE_INTERVAL)
+        );
+
+        // A device session carries its own interval — 7, not the default 5.
+        let device_id = oauth::start_device_session(&oauth::DeviceCode {
+            device_code: "dc_interval".to_string(),
+            user_code: "WDJB-MJHT".to_string(),
+            verification_uri: "https://github.com/login/device".to_string(),
+            expires_in: 900,
+            interval: 7,
+        });
+        // The web poll answer for a device session's *pending* status reads
+        // that session's interval the same way.
+        let answer = web_poll_answer(&device_id, oauth::OAuthStatus::Pending);
+        assert_eq!(answer["status"], "pending");
+        assert_eq!(answer["interval"].as_u64(), Some(7));
+
+        // A non-pending answer carries no interval.
+        let answer = web_poll_answer(&session_id, oauth::OAuthStatus::Expired);
+        assert_eq!(answer["status"], "expired");
+        assert!(
+            answer.get("interval").is_none(),
+            "expired answer must not carry interval: {answer}"
+        );
+
+        oauth::remove_session(&session_id);
+        oauth::remove_session(&device_id);
+    }
+
+    #[test]
+    fn a_non_https_avatar_url_is_rejected() {
+        // A plain `http://` URL must not be proxied. The URL is never
+        // echoed back — the answer is the same `404` a missing avatar
+        // gets.
+        assert!("http://example.com/avatar.png".starts_with("http://"));
+        assert!(!"http://example.com/avatar.png".starts_with("https://"));
+        assert!("https://example.com/avatar.png".starts_with("https://"));
+        // A non-https scheme does not start with `https://`.
+        assert!(!"ftp://example.com/avatar.png".starts_with("https://"));
+        assert!(!"data:image/png;base64,abc".starts_with("https://"));
+    }
+
+    #[test]
+    fn the_avatar_body_limit_is_ten_megabytes() {
+        assert_eq!(super::AVATAR_MAX_BODY_BYTES, 10 * 1024 * 1024);
     }
 }

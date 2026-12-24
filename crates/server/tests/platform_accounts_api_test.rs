@@ -21,6 +21,8 @@ use repoharbor_core::platform::account::{
 use repoharbor_server::routes;
 use repoharbor_server::routes::platform_accounts::ACCOUNT_OPS_MAX_WAIT;
 use repoharbor_server::state::AppState;
+use rustls::pki_types::pem::PemObject;
+use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 use sea_orm::{ConnectionTrait, DbBackend, Statement};
 use tokio::sync::Notify;
 use tower::ServiceExt;
@@ -358,11 +360,17 @@ struct MockAvatar {
 
 impl MockAvatar {
     /// Starts the stand-in; every request is answered as `answer` says.
+    ///
+    /// The stand-in serves HTTPS with a self-signed certificate on loopback,
+    /// matching the `https://`-only scheme the avatar proxy enforces. The
+    /// test reqwest client accepts the self-signed certificate when the API
+    /// base is overridden (which only tests do).
     async fn start(status: u16, headers: Vec<(&'static str, String)>, body: &[u8]) -> Self {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
             .await
             .expect("failed to bind the avatar stand-in");
-        let base = format!("http://{}/avatar.png", listener.local_addr().unwrap());
+        let addr = listener.local_addr().unwrap();
+        let base = format!("https://{addr}/avatar.png");
         let seen = Arc::new(StdMutex::new(Vec::new()));
         let state = AvatarState {
             answer: (status, headers, body.to_vec()),
@@ -371,9 +379,58 @@ impl MockAvatar {
         let app = axum::Router::new()
             .fallback(avatar_answer)
             .with_state(state);
+
+        // Generate a self-signed certificate for 127.0.0.1.
+        let key = rcgen::KeyPair::generate_for(&rcgen::PKCS_ECDSA_P256_SHA256)
+            .expect("failed to generate the avatar stand-in key");
+        let mut params = rcgen::CertificateParams::default();
+        params.distinguished_name = {
+            let mut name = rcgen::DistinguishedName::new();
+            name.push(rcgen::DnType::CommonName, "avatar-stand-in");
+            name
+        };
+        params.subject_alt_names = vec![
+            rcgen::SanType::IpAddress(std::net::IpAddr::V4(std::net::Ipv4Addr::new(127, 0, 0, 1))),
+            rcgen::SanType::DnsName("localhost".try_into().unwrap()),
+        ];
+        let cert = params
+            .self_signed(&key)
+            .expect("failed to generate the avatar stand-in certificate");
+        let cert_pem = cert.pem();
+        let key_pem = key.serialize_pem();
+        let cert_der = CertificateDer::pem_slice_iter(cert_pem.as_bytes())
+            .next()
+            .expect("a valid certificate PEM")
+            .expect("a valid certificate")
+            .into_owned();
+        let key_der =
+            PrivateKeyDer::from_pem_slice(key_pem.as_bytes()).expect("a valid private key");
+        let config = rustls::ServerConfig::builder()
+            .with_no_client_auth()
+            .with_single_cert(vec![cert_der], key_der)
+            .expect("a valid TLS config");
+        let acceptor = tokio_rustls::TlsAcceptor::from(Arc::new(config));
+
         let task = tokio::spawn(async move {
-            if let Err(e) = axum::serve(listener, app).await {
-                panic!("the avatar stand-in failed: {e}");
+            loop {
+                let (stream, _) = match listener.accept().await {
+                    Ok(conn) => conn,
+                    Err(_) => break,
+                };
+                let acceptor = acceptor.clone();
+                let app = app.clone();
+                tokio::spawn(async move {
+                    let tls = match acceptor.accept(stream).await {
+                        Ok(tls) => tls,
+                        Err(_) => return,
+                    };
+                    let svc = hyper_util::service::TowerToHyperService::new(app);
+                    let _ = hyper_util::server::conn::auto::Builder::new(
+                        hyper_util::rt::TokioExecutor::new(),
+                    )
+                    .serve_connection(hyper_util::rt::TokioIo::new(tls), svc)
+                    .await;
+                });
             }
         });
         Self { base, seen, task }
