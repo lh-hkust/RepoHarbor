@@ -1,3 +1,5 @@
+import { isLoopbackOrigin, handleLan401, isLan401 } from '../lan/lanSession';
+
 const BACKOFF_INTERVALS = [1000, 2000, 4000, 8000, 16000, 30000];
 const MAX_ATTEMPTS = 60;
 const JITTER_RATIO = 0.2;
@@ -57,8 +59,17 @@ export class ReconnectingEventSource {
     this.listeners.get(event)?.forEach(h => h(data));
   }
 
-  private connect(): void {
+  private async connect(): Promise<void> {
     if (this.cleaned) return;
+
+    // On a non-loopback origin (a LAN session), probe `GET /api/health`
+    // before establishing the EventSource. A LAN 401 means the session
+    // expired: redirect to the pairing page and do not connect.
+    if (!isLoopbackOrigin()) {
+      const redirected = await probeHealthForLanSession();
+      if (redirected || this.cleaned) return;
+    }
+
     this.es = new EventSource(this.url);
 
     this.es.onopen = () => {
@@ -105,8 +116,20 @@ export class ReconnectingEventSource {
     this.es.onerror = () => {
       this.es?.close();
       this.emit('error');
-      this.scheduleReconnect();
+      this.handleError();
     };
+  }
+
+  private async handleError(): Promise<void> {
+    // On a non-loopback origin, probe `GET /api/health` before
+    // reconnecting. A LAN 401 means the session expired: stop
+    // reconnecting and redirect to the pairing page. On loopback,
+    // the baseline reconnect logic is used directly.
+    if (!isLoopbackOrigin()) {
+      const redirected = await probeHealthForLanSession();
+      if (redirected) return;
+    }
+    this.scheduleReconnect();
   }
 
   private handleServicePausing(data: unknown): void {
@@ -164,6 +187,10 @@ export class ReconnectingEventSource {
   }
 
   private async scanPorts(): Promise<void> {
+    // On a non-loopback origin (a LAN session), port scanning is
+    // disabled: it would probe the device's own localhost and could
+    // redirect the browser away from the LAN origin (E35).
+    if (!isLoopbackOrigin()) return;
     const urlObj = new URL(this.url, window.location.origin);
     const currentPort = parseInt(urlObj.port || (window.location.port || '80'));
     const candidatePorts = DEFAULT_PORTS.filter(p => p !== currentPort);
@@ -215,5 +242,28 @@ export class ReconnectingEventSource {
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     if (this.stableTimer) clearTimeout(this.stableTimer);
     this.listeners.clear();
+  }
+}
+
+/**
+ * Probes `GET /api/health` to check whether the LAN session is still
+ * valid. On a LAN 401 the browser is redirected to the pairing page
+ * and `true` is returned. On any other outcome `false` is returned.
+ * On a loopback origin this always returns `false` without making a
+ * request.
+ */
+async function probeHealthForLanSession(): Promise<boolean> {
+  if (isLoopbackOrigin()) return false;
+  try {
+    const res = await fetch('/api/health', { credentials: 'same-origin' });
+    if (isLan401(res)) {
+      handleLan401(res);
+      return true;
+    }
+    return false;
+  } catch {
+    // Network error or connection refused: not a session expiry.
+    // Fall through to the normal reconnect logic.
+    return false;
   }
 }

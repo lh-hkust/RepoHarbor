@@ -3,6 +3,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { logger } from '../utils/logger';
+import { mergeLanHeaders } from '../lan/lanSession';
 
 export function InteractivePath({ path, exists = true }: { path: string; exists?: boolean }) {
   const { t } = useConfig();
@@ -34,7 +35,7 @@ export function InteractivePath({ path, exists = true }: { path: string; exists?
     try {
       const res = await fetch('/api/fs/open', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: mergeLanHeaders(),
         body: JSON.stringify({ path }),
       });
       if (res.status === 404) notify(t('pathNotExist'));

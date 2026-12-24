@@ -28,6 +28,8 @@ import { getAccountErrorMessageKey, getAccountErrorRetrySeconds } from '../utils
 import { useSseReconnect } from '../hooks/useSseReconnect';
 import { GuidedTourContext, useGuidedTours } from '../tours/GuidedTourProvider';
 import { resetTours } from '../tours/tourStorage';
+import { LanOwnerPanel } from '../lan/LanOwnerPanel';
+import { isLoopbackOrigin } from '../lan/lanSession';
 
 type TabName = 'general' | 'sync' | 'docks' | 'advanced';
 
@@ -558,11 +560,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             restartTimerRef.current = null;
           }
           api.restartServer().then(() => {
-            const url = newPort ? `http://localhost:${newPort}` : window.location.origin;
+            const url = newPort && isLoopbackOrigin() ? `http://localhost:${newPort}` : window.location.origin;
             pollForRestart(url);
           }).catch((e: unknown) => {
             logger.warn('settings: restart request failed, polling for reconnect:', e);
-            const url = newPort ? `http://localhost:${newPort}` : window.location.origin;
+            const url = newPort && isLoopbackOrigin() ? `http://localhost:${newPort}` : window.location.origin;
             pollForRestart(url);
           });
           return 0;
@@ -2164,6 +2166,12 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   </Typography>
                 )}
               </Box>
+            </Box>
+
+            <Divider sx={{ my: 2 }} />
+            <Box id="setting-lan">
+              <Typography variant="subtitle2" sx={{ mb: 2, color: 'text.secondary' }}>{t('lanAccessSectionTitle')}</Typography>
+              <LanOwnerPanel onToast={onToast} />
             </Box>
 
             <Divider sx={{ my: 4 }} />

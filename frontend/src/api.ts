@@ -21,6 +21,7 @@ import type {
   OAuthMethod, OAuthStartAnswer, OAuthPollAnswer,
 } from './domain';
 import { logger } from './utils/logger';
+import { mergeLanHeaders, handleLan401, isLan401 } from './lan/lanSession';
 
 const BASE = '/api';
 
@@ -57,11 +58,20 @@ async function req<T>(path: string, options?: RequestInit & { timeoutMs?: number
   }
   try {
     const res = await fetch(`${BASE}${path}`, {
-      headers: { 'Content-Type': 'application/json', ...restOptions?.headers },
       ...restOptions,
+      headers: mergeLanHeaders(restOptions?.headers),
+      credentials: 'same-origin',
       signal: controller.signal,
     });
     if (!res.ok) {
+      // LAN 401: a 401 carrying `X-RepoHarbor-Lan: 1` means the LAN
+      // session expired. Redirect to the pairing page on a LAN origin;
+      // on loopback the baseline 401 behavior is preserved.
+      if (isLan401(res)) {
+        if (handleLan401(res)) {
+          throw new ApiRequestError('lan: session expired', undefined, 401);
+        }
+      }
       const contentType = res.headers.get('content-type') || '';
       if (contentType.includes('application/json')) {
         const err = await res.json().catch(() => ({ error: res.statusText, error_category: undefined, error_code: undefined }));
