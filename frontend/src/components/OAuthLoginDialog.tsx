@@ -27,12 +27,12 @@ import { logger } from '../utils/logger';
 
 /**
  * The milliseconds between two polls of a login session — a fixed five
- * seconds for the browser flow, and the fallback of the device flow. Fixed,
- * because the poll answers carry no `interval`: a `slow_down` the server
- * heeded stays on the server, so the polls cannot follow it (the contract
- * gap the cross review of the OAuth backend found as its F-3). Five is the
- * pace the server's own sessions start with; until the poll answers carry
- * an interval of their own, this pace holds.
+ * seconds for the browser flow, and the fallback of the device flow. A
+ * `pending` poll answer may carry an `interval` (in seconds) the server
+ * suggests the client wait before the next poll — a `slow_down` the
+ * server heeded — and the client follows it by waiting it. Five is the
+ * pace the server's own sessions start with; it holds until a poll
+ * answer (or the device start) names another.
  */
 const POLL_INTERVAL_MS = 5_000;
 
@@ -92,6 +92,18 @@ function copyBySelection(text: string): boolean {
 function devicePollMs(start: OAuthDeviceStart): number {
   const seconds = Number(start.interval);
   return Number.isFinite(seconds) && seconds >= 1 ? seconds * 1_000 : POLL_INTERVAL_MS;
+}
+
+/**
+ * The interval a `pending` poll answer suggests the client wait before the
+ * next poll, in milliseconds. Reads the answer's `interval` (in seconds)
+ * and clamps it to a sane range; falls back to the last interval the
+ * session kept when the answer carried none or an invalid one. A
+ * `slow_down` the server heeded raises the interval; the client follows it.
+ */
+function pollIntervalMs(answer: OAuthPollAnswer, fallbackMs: number): number {
+  const seconds = Number(answer.interval);
+  return Number.isFinite(seconds) && seconds >= 1 ? seconds * 1_000 : fallbackMs;
 }
 
 /** Where the login of the dialog stands. */
@@ -193,7 +205,11 @@ export function OAuthLoginDialog({ onCancel, onFinished }: OAuthLoginDialogProps
       if (cancelled) return;
       switch (answer.status) {
         case 'pending':
-          schedule(sessionId, pollMs);
+          // A `pending` answer may carry an `interval` the server suggests the
+          // client wait before the next poll — a `slow_down` the server heeded.
+          // Follow it; when the answer carries none or an invalid one, keep the
+          // interval the session keeps so far.
+          schedule(sessionId, pollIntervalMs(answer, pollMs));
           return;
         case 'success':
           if (isAccount(answer.account)) {

@@ -358,6 +358,10 @@ describe('Dashboard stat cards keep the shared StatCard paradigm', () => {
     // Clicking a card navigates to the status it summarises.
     fireEvent.click(statCardFor('dashboardFailedLabel'));
     expect(screen.getByTestId('location').textContent).toBe('/repositories?filter=failed');
+    // LP-2: the success card links to filter=synced (the repository page
+    // recognises synced/failed, not success).
+    fireEvent.click(statCardFor('dashboardSuccessLabel'));
+    expect(screen.getByTestId('location').textContent).toBe('/repositories?filter=synced');
     // All four cards resolve to the same tokens (equal height, fonts, icon size).
     const signatures = DASHBOARD_STAT_LABELS.map((label) => signatureOf(statCardFor(label)));
     for (const key of ['minHeight', 'iconFontSizes', 'valueVariant', 'valueFontVariantNumeric', 'labelVariant'] as const) {

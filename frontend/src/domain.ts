@@ -938,4 +938,12 @@ export interface OAuthPollAnswer {
   account?: PlatformAccount;
   /** `error`: why the login failed. */
   message?: string;
+  /**
+   * `pending`: the interval the server suggests the client wait before the
+   * next poll, in seconds. The server heeds a `slow_down` by raising it; the
+   * client follows by waiting it. Absent or invalid: the client keeps the
+   * interval it last had (the fixed five seconds of the browser flow, or the
+   * `interval` the device start answered).
+   */
+  interval?: number;
 }

@@ -228,7 +228,7 @@ export function DashboardView({ onToast }: { onToast: (t: { message: string; typ
   const statCards = [
     { label: t('dashboardFailedLabel'), value: data.status_counts.failed, color: 'error.main' as const, path: '/repositories?filter=failed', icon: <ErrorOutlined sx={{ fontSize: 20 }} /> },
     { label: t('dashboardTotalLabel'), value: data.status_counts.total, color: undefined, path: '/repositories', icon: <AssessmentOutlined sx={{ fontSize: 20 }} /> },
-    { label: t('dashboardSuccessLabel'), value: data.status_counts.success, color: 'success.main' as const, path: '/repositories?filter=success', icon: <CheckCircleOutlined sx={{ fontSize: 20 }} /> },
+    { label: t('dashboardSuccessLabel'), value: data.status_counts.success, color: 'success.main' as const, path: '/repositories?filter=synced', icon: <CheckCircleOutlined sx={{ fontSize: 20 }} /> },
     { label: t('dashboardInProgressLabel'), value: data.status_counts.in_progress, color: undefined, path: '/tasks', icon: <SyncOutlined sx={{ color: 'info.main', fontSize: 20 }} /> },
   ];
 

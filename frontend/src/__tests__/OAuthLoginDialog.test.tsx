@@ -240,6 +240,62 @@ describe('F-A3: the polls of the browser flow', () => {
     expect(poll()).toHaveBeenCalledTimes(2);
   });
 
+  it('follows the interval a pending poll answer suggests', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    // The first pending answer carries interval=2 — the server heeded a
+    // slow_down and tells the client to wait two seconds, not five.
+    poll()
+      .mockResolvedValueOnce({ status: 'pending', interval: 2 })
+      .mockResolvedValue({ status: 'pending' });
+    renderDialog();
+
+    await advance(0);
+    await advance(5_000);
+    expect(poll()).toHaveBeenCalledTimes(1);
+    // The next poll runs at the interval the pending answer suggested,
+    // not the fixed five seconds.
+    await advance(2_000);
+    expect(poll()).toHaveBeenCalledTimes(2);
+    // A pending answer with no interval keeps the last interval the
+    // session kept: two seconds, the one the first answer named.
+    await advance(2_000);
+    expect(poll()).toHaveBeenCalledTimes(3);
+  });
+
+  it('falls back to the last interval when a pending answer carries no interval', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    poll().mockResolvedValue({ status: 'pending' });
+    renderDialog();
+
+    await advance(0);
+    // No interval in any pending answer: the fixed five seconds holds.
+    await advance(5_000);
+    expect(poll()).toHaveBeenCalledTimes(1);
+    await advance(5_000);
+    expect(poll()).toHaveBeenCalledTimes(2);
+  });
+
+  it('ignores an invalid interval and keeps the last interval', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    poll()
+      .mockResolvedValueOnce({ status: 'pending', interval: 0 })
+      .mockResolvedValue({ status: 'pending' });
+    renderDialog();
+
+    await advance(0);
+    await advance(5_000);
+    expect(poll()).toHaveBeenCalledTimes(1);
+    // interval=0 is invalid: the fixed five seconds holds.
+    await advance(5_000);
+    expect(poll()).toHaveBeenCalledTimes(2);
+  });
+
   it('reports the account a success answer added and stops the polls', async () => {
     vi.useFakeTimers();
     spyWindowOpen();
@@ -408,6 +464,31 @@ describe('F-A5: the polls of the device flow', () => {
     expect(poll()).not.toHaveBeenCalled();
     await advance(1);
     expect(poll()).toHaveBeenCalledTimes(1);
+  });
+
+  it('follows the interval a pending poll answer suggests in the device flow', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start()
+      .mockResolvedValueOnce({ fallback_to_device: true })
+      .mockResolvedValueOnce({ ...deviceStart, interval: 5 });
+    // The first pending answer carries interval=3 — the server heeded a
+    // slow_down and tells the client to wait three seconds, not five.
+    poll()
+      .mockResolvedValueOnce({ status: 'pending', interval: 3 })
+      .mockResolvedValue({ status: 'pending' });
+    renderDialog();
+
+    await advance(0);
+    // The device start answered interval=5, so the first poll runs at 5s.
+    await advance(5_000);
+    expect(poll()).toHaveBeenCalledTimes(1);
+    // The pending answer suggested 3s, so the next poll runs at 3s, not 5s.
+    await advance(3_000);
+    expect(poll()).toHaveBeenCalledTimes(2);
+    // A pending answer with no interval keeps the last interval: 3s.
+    await advance(3_000);
+    expect(poll()).toHaveBeenCalledTimes(3);
   });
 
   it('reports the account a device success answer added', async () => {

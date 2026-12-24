@@ -309,6 +309,7 @@ describe('platform account types (contract §4.1)', () => {
       status: OAuthLoginStatus;
       account?: PlatformAccount;
       message?: string;
+      interval?: number;
     }>();
   });
 });
