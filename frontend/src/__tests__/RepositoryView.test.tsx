@@ -324,7 +324,7 @@ describe('T5 account filter list read failure', () => {
     routerState.searchParams = new URLSearchParams('account=account-1&accountList=starred');
     const account: PlatformAccount = {
       id: 'account-1', platform: 'github', login: 'octocat', display_name: null,
-      avatar_url: null, profile_url: null, created_at: '', updated_at: '',
+      avatar_url: null, profile_url: null, account_type: 'user', created_at: '', updated_at: '',
       last_verified_at: null, lists: [],
     };
     (api.listPlatformAccounts as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce([account]);

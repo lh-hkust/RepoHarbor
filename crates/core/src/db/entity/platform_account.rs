@@ -15,6 +15,9 @@ pub struct Model {
     pub display_name: Option<String>,
     pub avatar_url: Option<String>,
     pub profile_url: Option<String>,
+    /// The kind of identity, `user` or `organization`, as the platform
+    /// reported it.
+    pub account_type: String,
     pub token: SecretString,
     pub created_at: String,
     pub updated_at: String,
@@ -32,6 +35,7 @@ impl std::fmt::Debug for Model {
             .field("display_name", &self.display_name)
             .field("avatar_url", &self.avatar_url)
             .field("profile_url", &self.profile_url)
+            .field("account_type", &self.account_type)
             .field("token", &"***")
             .field("created_at", &self.created_at)
             .field("updated_at", &self.updated_at)

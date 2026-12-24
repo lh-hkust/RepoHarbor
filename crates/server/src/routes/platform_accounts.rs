@@ -9,8 +9,9 @@
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use axum::body::Body;
 use axum::extract::{Path, Query, State};
-use axum::http::{HeaderMap, StatusCode};
+use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::Json;
 use serde::{Deserialize, Serialize};
@@ -21,7 +22,7 @@ use repoharbor_core::platform::account::{
     AccountProvider, AccountRepoCounts, AccountRepoEntry, AccountRepoQuery, PlatformAccount,
     PlatformAccountListStatus, PlatformAccountRepo, PlatformAccountUpsert, ACCOUNT_PLATFORMS,
 };
-use repoharbor_core::utils::resolve_global_proxy;
+use repoharbor_core::utils::{redact_credentials, resolve_global_proxy};
 
 use super::oauth;
 use crate::routes::error::ApiError;
@@ -351,6 +352,161 @@ pub async fn list_account_repos(
         synced_at: Some(synced.synced_at.clone()),
         truncated: synced.truncated,
     }))
+}
+
+/// The headers of the platform's answer that the avatar proxy passes on:
+/// the media type and the headers a browser caches by.
+const AVATAR_PASSTHROUGH_HEADERS: [&str; 5] = [
+    "content-type",
+    "cache-control",
+    "etag",
+    "last-modified",
+    "expires",
+];
+
+/// The conditional headers of the browser that the avatar proxy forwards,
+/// so its cache and the platform's stay in step through the proxy.
+const AVATAR_CONDITIONAL_HEADERS: [&str; 2] = ["if-none-match", "if-modified-since"];
+
+/// `GET /api/platform-accounts/:id/avatar` — the avatar of an account,
+/// loaded from the platform by the server and passed on. The browser never
+/// talks to the platform's image host itself, so the avatar loads through
+/// whatever network path the server uses for the platform — the global
+/// proxy included.
+///
+/// The answer carries the platform's `Content-Type` and cache headers, and
+/// the browser's conditional headers travel along, so a cached avatar may
+/// answer `304`. `404` when the account or its avatar does not exist; any
+/// other platform failure reads as one of the account failures.
+pub async fn get_account_avatar(
+    State(state): State<Arc<AppState>>,
+    Path(account_id): Path<String>,
+    request_headers: HeaderMap,
+) -> Result<Response, ApiError> {
+    let account = load_account(&state, &account_id).await?;
+    // An account without an avatar has no avatar to serve: the same
+    // not-found the account itself would answer with.
+    let Some(avatar_url) = account.avatar_url.as_deref() else {
+        return Err(avatar_not_found(&account_id));
+    };
+
+    let mut request = avatar_client(&state, &account_id)?.get(avatar_url);
+    for name in AVATAR_CONDITIONAL_HEADERS {
+        // Best effort: a conditional that cannot travel is dropped, and
+        // the avatar is simply fetched again.
+        if let Some(raw) = request_headers.get(name) {
+            if let Ok(value) = reqwest::header::HeaderValue::from_bytes(raw.as_bytes()) {
+                request = request.header(name, value);
+            }
+        }
+    }
+    let response = request
+        .send()
+        .await
+        .map_err(|error| avatar_unavailable(&account_id, &error))?;
+
+    let status = response.status().as_u16();
+    let upstream_headers = response.headers().clone();
+    if status == 404 {
+        tracing::debug!(
+            account_id = %account_id,
+            "platform_accounts: the platform has no avatar for the account"
+        );
+        return Err(avatar_not_found(&account_id));
+    }
+    if !(200..300).contains(&status) && status != 304 {
+        return Err(avatar_status_failure(&account_id, status));
+    }
+
+    let body = response
+        .bytes()
+        .await
+        .map_err(|error| avatar_unavailable(&account_id, &error))?;
+    let mut response = axum::http::Response::builder()
+        .status(status)
+        .body(Body::from(body))
+        .map_err(|error| {
+            tracing::warn!(
+                account_id = %account_id,
+                error = %error,
+                "platform_accounts: failed to assemble the avatar response"
+            );
+            ApiError::Internal("Could not load the account avatar".to_string())
+        })?;
+    let headers = response.headers_mut();
+    for name in AVATAR_PASSTHROUGH_HEADERS {
+        let Some(value) = upstream_headers.get(name) else {
+            continue;
+        };
+        // A header that cannot travel is dropped rather than failing the
+        // whole avatar over one value.
+        if let Ok(value) = HeaderValue::from_bytes(value.as_bytes()) {
+            headers.insert(name, value);
+        }
+    }
+    Ok(response)
+}
+
+/// The HTTP client of the avatar proxy: the global proxy and the timeouts
+/// of the account clients. The API root override does not apply — the
+/// avatar URL is absolute.
+fn avatar_client(state: &AppState, account_id: &str) -> Result<reqwest::Client, ApiError> {
+    let config = account_client_config(state);
+    let mut builder = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(config.connect_timeout_seconds.max(1)))
+        .timeout(Duration::from_secs(config.timeout_seconds.max(1)));
+    if let Some(proxy) = config.proxy.as_deref().map(str::trim) {
+        if !proxy.is_empty() {
+            let proxy = reqwest::Proxy::all(proxy)
+                .map_err(|error| avatar_unavailable(account_id, &error))?;
+            builder = builder.proxy(proxy);
+        }
+    }
+    builder
+        .build()
+        .map_err(|error| avatar_unavailable(account_id, &error))
+}
+
+/// The error of an avatar request that never produced a platform answer: a
+/// client that could not be built, or a request that could not be made. It
+/// reads as the upstream failure of the account requests, so the avatar
+/// and the account answers share one vocabulary.
+fn avatar_unavailable(account_id: &str, error: &reqwest::Error) -> ApiError {
+    // The failure may quote the proxy address, credentials included.
+    let detail = redact_credentials(&error.to_string());
+    tracing::warn!(
+        account_id = %account_id,
+        error = %detail,
+        "platform_accounts: avatar request failed"
+    );
+    ApiError::Coded {
+        status: StatusCode::BAD_GATEWAY,
+        code: "account_upstream_unavailable",
+        category: "network",
+        message: "Could not reach the platform".to_string(),
+    }
+}
+
+/// The error of an avatar request the platform answered with a failure
+/// status, mapped the way the account requests map an unexpected status.
+fn avatar_status_failure(account_id: &str, status: u16) -> ApiError {
+    tracing::warn!(
+        account_id = %account_id,
+        upstream_status = status,
+        "platform_accounts: avatar request returned an error status"
+    );
+    ApiError::Coded {
+        status: StatusCode::BAD_GATEWAY,
+        code: "account_unexpected_response",
+        category: "server",
+        message: format!("Unexpected response from the platform (HTTP {status})"),
+    }
+}
+
+/// The `404` of an avatar request whose account — or its avatar — does not
+/// exist.
+fn avatar_not_found(account_id: &str) -> ApiError {
+    ApiError::NotFound(format!("Avatar of platform account {account_id} not found"))
 }
 
 /// Everything a sync read: the rows of every page, whether the page limit

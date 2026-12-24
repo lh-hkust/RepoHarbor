@@ -10,7 +10,7 @@ use repoharbor_core::error::DbError;
 use repoharbor_core::models::GitRepository;
 use repoharbor_core::platform::account::{
     create_account_provider, AccountClientConfig, AccountIdentity, AccountListKind,
-    AccountRepoCounts, AccountRepoEntry, AccountRepoQuery, AccountRepoState,
+    AccountRepoCounts, AccountRepoEntry, AccountRepoQuery, AccountRepoState, AccountType,
     PlatformAccountListStatus, PlatformAccountRepo, PlatformAccountUpsert, ACCOUNT_PLATFORMS,
 };
 use sea_orm::EntityTrait;
@@ -37,6 +37,7 @@ fn upsert(
                 "https://avatars.githubusercontent.com/u/{remote_id}"
             )),
             profile_url: Some(format!("https://github.com/{login}")),
+            account_type: AccountType::User,
         },
     )
 }
@@ -178,6 +179,7 @@ async fn account_models_never_serialize_a_token() {
             "display_name",
             "avatar_url",
             "profile_url",
+            "account_type",
             "created_at",
             "updated_at",
             "last_verified_at",
@@ -233,6 +235,69 @@ async fn token_bearing_types_mask_the_token_in_debug() {
     // verification: both stamps come from the same statement.
     assert!(!format!("{account:?}").contains(TOKEN));
     assert_eq!(account.last_verified_at, Some(account.updated_at.clone()));
+}
+
+#[tokio::test]
+async fn the_account_type_of_the_identity_is_stored_and_returned() {
+    let db = setup_test_db().await;
+    let repo = &db.account_repo;
+
+    // An organization identity, the way the platform reports one.
+    let organization = PlatformAccountUpsert::new(
+        "github",
+        TOKEN,
+        AccountIdentity {
+            remote_id: 99,
+            login: "octo-org".to_string(),
+            display_name: Some("The Octo Org".to_string()),
+            avatar_url: Some("https://avatars.githubusercontent.com/u/99".to_string()),
+            profile_url: Some("https://github.com/octo-org".to_string()),
+            account_type: AccountType::Organization,
+        },
+    );
+
+    let stored = repo.upsert_account(&organization).await.unwrap();
+    assert_eq!(stored.account_type, AccountType::Organization);
+    assert_eq!(
+        repo.get_account(&stored.id)
+            .await
+            .unwrap()
+            .unwrap()
+            .account_type,
+        AccountType::Organization
+    );
+    let listed = repo.list_accounts().await.unwrap();
+    assert_eq!(
+        listed
+            .iter()
+            .map(|account| account.account_type)
+            .collect::<Vec<_>>(),
+        [AccountType::Organization],
+    );
+    // The public model serializes the type with the API's vocabulary.
+    let serialized = serde_json::to_value(&stored).unwrap();
+    assert_eq!(serialized["account_type"], "organization");
+
+    // A later upsert of the same identity moves the account type with it.
+    let updated = repo
+        .upsert_account(&upsert("octo-org", 99, TOKEN, None))
+        .await
+        .unwrap();
+    assert_eq!(updated.account_type, AccountType::User);
+    assert_eq!(updated.id, stored.id);
+
+    // A row that predates the column keeps the migration's default and
+    // reads as a personal account.
+    db.db
+        .execute_unprepared(
+            "INSERT INTO platform_accounts
+                (id, platform, remote_id, login, account_type, token, created_at, updated_at)
+             VALUES ('legacy', 'github', 1, 'legacy-row', 'user', 'ghp_legacy', '2026-12-24 00:00:00', '2026-12-24 00:00:00')",
+        )
+        .await
+        .unwrap();
+    let legacy = repo.get_account("legacy").await.unwrap().unwrap();
+    assert_eq!(legacy.account_type, AccountType::User);
 }
 
 #[tokio::test]
@@ -293,6 +358,7 @@ async fn the_same_remote_id_on_another_platform_is_another_account() {
                 display_name: None,
                 avatar_url: None,
                 profile_url: None,
+                account_type: AccountType::User,
             },
         ))
         .await

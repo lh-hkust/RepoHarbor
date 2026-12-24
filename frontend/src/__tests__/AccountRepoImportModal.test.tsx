@@ -51,6 +51,7 @@ function account(id: string, login: string, lists: PlatformAccountListStatus[] =
     display_name: login === 'octocat' ? 'The Octocat' : null,
     avatar_url: null,
     profile_url: `https://github.com/${login}`,
+    account_type: 'user',
     created_at: '',
     updated_at: '',
     last_verified_at: null,

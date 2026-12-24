@@ -314,10 +314,11 @@
 | `DELETE` | `/api/platform-accounts/:id` | 删除账号及其各列表的状态与快照。返回 `{ "status": "ok" }`；账号不存在时返回 `404` |
 | `POST` | `/api/platform-accounts/:id/lists/:kind/sync` | 读取列表 `kind`（`starred` 或 `watched`）的全部页面并整体替换其快照。返回 `PlatformAccountListStatus`。最多读取 100 页；读满第 100 页后平台仍声明有下一页时 `truncated` 为 `true`。整次同步的预算为 60 秒。任一页出错或预算耗尽都会使请求以错误结束，并保留原有快照 |
 | `GET` | `/api/platform-accounts/:id/repos?list=starred&dock_id=&q=&only_actionable=&offset=0&limit=100` | 列表 `kind` 快照的一页。`list` 必填；`dock_id`、`q`、`only_actionable`、`offset`（默认 0）、`limit`（默认 100，上限 500）可选。返回 `PlatformAccountRepoPage` |
+| `GET` | `/api/platform-accounts/:id/avatar` | 账号的头像，由服务端从平台图床取回——与所有账号请求一样经全局代理设置发出——浏览器无需直连平台的图床。平台响应的 `Content-Type` 与缓存头（`Cache-Control`、`ETag`、`Last-Modified`、`Expires`）原样透传，浏览器的 `If-None-Match` / `If-Modified-Since` 一并转发，已缓存的头像可能因此返回 `304`。账号或头像不存在时返回 `404`；其他平台失败按账号错误码返回 |
 
 ### 平台账号接口的响应
 
-- `PlatformAccount` — `{ id, platform, login, display_name, avatar_url, profile_url, created_at, updated_at, last_verified_at, lists }`。`lists` 中每个至少同步过一次的列表对应一个 `PlatformAccountListStatus`。
+- `PlatformAccount` — `{ id, platform, login, display_name, avatar_url, profile_url, account_type, created_at, updated_at, last_verified_at, lists }`。`lists` 中每个至少同步过一次的列表对应一个 `PlatformAccountListStatus`。`account_type` 是账号的身份类型，来自平台的上报（GitHub `GET /user` 的 `type` 字段）：`user`（个人登录名）或 `organization`（组织）。
 - `PlatformAccountListStatus` — `{ list_kind, synced_at, item_count, truncated }`。`synced_at` 为 UTC 时间，格式 `YYYY-MM-DD HH:MM:SS`。
 - `PlatformAccountRepoPage` — `{ items, total, offset, limit, counts, synced_at, truncated }`。
   - `items` — 本页的行：`{ remote_id, owner, repo, full_name, html_url, description, is_private, is_archived, is_fork, default_branch, listed_at, repo_id, in_dock, state }`。仓库字段来自平台；`repo_id`、`in_dock` 与 `state` 表示本地仓库库中该仓库的位置。

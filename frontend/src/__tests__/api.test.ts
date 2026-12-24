@@ -4,6 +4,7 @@ import type {
   AccountListKind,
   AccountRepoCounts,
   AccountRepoState,
+  AccountType,
   PlatformAccount,
   PlatformAccountListStatus,
   PlatformAccountRepo,
@@ -226,6 +227,7 @@ describe('platform account types (contract §4.1)', () => {
       display_name: string | null;
       avatar_url: string | null;
       profile_url: string | null;
+      account_type: AccountType;
       created_at: string;
       updated_at: string;
       last_verified_at: string | null;

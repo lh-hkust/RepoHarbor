@@ -289,6 +289,12 @@ pub fn create_router(state: Arc<AppState>) -> Router {
             "/api/platform-accounts/:id/repos",
             get(platform_accounts::list_account_repos),
         )
+        // The avatar of an account: the server loads it from the platform
+        // so the browser never has to reach the platform's image host.
+        .route(
+            "/api/platform-accounts/:id/avatar",
+            get(platform_accounts::get_account_avatar),
+        )
         .route(
             "/api/platform-accounts/oauth/start",
             post(platform_accounts::oauth_start).layer(small),

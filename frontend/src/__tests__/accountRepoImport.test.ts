@@ -146,6 +146,7 @@ describe('accountRepoImport - sync state of a list', () => {
     display_name: null,
     avatar_url: null,
     profile_url: null,
+    account_type: 'user',
     created_at: '',
     updated_at: '',
     last_verified_at: null,

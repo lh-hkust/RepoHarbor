@@ -20,6 +20,7 @@ import {
   Typography,
 } from '@mui/material';
 import { useConfig } from '../context/ConfigContext';
+import { api } from '../api';
 import type { PlatformAccount } from '../domain';
 import { usePlatformAccounts } from '../hooks/usePlatformAccounts';
 import type { ToastType } from './Toast';
@@ -30,6 +31,36 @@ import { platformDisplayName } from '../utils/format';
 
 export interface PlatformAccountsSectionProps {
   onToast: (toast: { message: string; type: ToastType }) => void;
+}
+
+/** Where GitHub creates a fine-grained personal access token. */
+const TOKEN_CREATE_URL = 'https://github.com/settings/personal-access-tokens/new';
+
+/**
+ * The colors the fallback initial of a login can take: twelve hues evenly
+ * spaced around the color wheel, each held to the repo's rule for white
+ * text on a colored chip — HSL with S ≥ 40% and L ≤ 45% (the sidebar
+ * navigation standard), with the lightness at 27% so that even the
+ * lightest hue of the wheel (yellow, 60°) clears WCAG AA's 4.5:1 against
+ * the white initial.
+ */
+export const AVATAR_FALLBACK_COLORS = [
+  'hsl(0, 70%, 27%)', 'hsl(30, 70%, 27%)', 'hsl(60, 70%, 27%)', 'hsl(90, 70%, 27%)',
+  'hsl(120, 70%, 27%)', 'hsl(150, 70%, 27%)', 'hsl(180, 70%, 27%)', 'hsl(210, 70%, 27%)',
+  'hsl(240, 70%, 27%)', 'hsl(270, 70%, 27%)', 'hsl(300, 70%, 27%)', 'hsl(330, 70%, 27%)',
+] as const;
+
+/**
+ * The fallback color of a login: a stable hash of the login picks one of
+ * the palette colors, so the same login keeps its color across renders and
+ * different accounts usually differ, even when every avatar falls back.
+ */
+export function avatarFallbackColor(login: string): string {
+  let hash = 0;
+  for (let index = 0; index < login.length; index += 1) {
+    hash = (hash * 31 + login.charCodeAt(index)) >>> 0;
+  }
+  return AVATAR_FALLBACK_COLORS[hash % AVATAR_FALLBACK_COLORS.length];
 }
 
 /**
@@ -56,6 +87,36 @@ function tokenRejected(error: unknown): boolean {
   return key === 'errorCodeAccountInvalidToken' || key === 'errorCodeAccountPermissions';
 }
 
+/**
+ * True for the one failure a new token can fix on the spot: the platform
+ * accepted it, but it lacks the read permissions. Only this one carries the
+ * link to the token creation page.
+ */
+function permissionsRejected(error: unknown): boolean {
+  return getAccountErrorMessageKey(error) === 'errorCodeAccountPermissions';
+}
+
+/**
+ * The link to GitHub's page for creating a fine-grained token: opens in a
+ * new tab, told nothing about where it came from. Next to the token hint it
+ * shows the way to a token; behind a permission failure it starts the fix.
+ */
+function TokenCreateLink() {
+  const { t } = useConfig();
+  return (
+    <MuiLink
+      href={TOKEN_CREATE_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+      underline="hover"
+      variant="body2"
+      sx={{ ml: 0.5 }}
+    >
+      {t('platformAccountTokenCreateLink')}
+    </MuiLink>
+  );
+}
+
 /** The first letter of a login, for an account without a usable avatar. */
 function loginInitial(login: string): string {
   return login.trim().charAt(0).toUpperCase() || '?';
@@ -68,11 +129,14 @@ function verifiedTime(value: string): string | null {
 }
 
 /**
- * The account's picture from the platform. Until the picture fails it is the
- * platform's own image, requested without a referrer and only when it scrolls
- * into view; a missing or broken one becomes the initial of the login, so a
- * broken image is never shown. The login is written right next to it, which is
- * why the avatar is hidden from screen readers.
+ * The account's picture from the platform, loaded by the server's avatar
+ * proxy so the browser never has to reach the platform's image host itself.
+ * Until the picture fails it is the proxied image, requested only when it
+ * scrolls into view; a missing or broken one becomes the initial of the
+ * login on a color picked from the login's hash, so a broken image is
+ * never shown and two accounts without a picture stay apart. The login is
+ * written right next to it, which is why the avatar is hidden from screen
+ * readers.
  */
 function AccountAvatar({ account }: { account: PlatformAccount }) {
   const [failed, setFailed] = useState(false);
@@ -83,14 +147,14 @@ function AccountAvatar({ account }: { account: PlatformAccount }) {
         width: 40,
         height: 40,
         flexShrink: 0,
-        bgcolor: 'primary.main',
-        color: 'primary.contrastText',
+        bgcolor: avatarFallbackColor(account.login),
+        color: '#fff',
         '& img': { width: '100%', height: '100%', objectFit: 'cover' },
       }}
     >
       {account.avatar_url && !failed ? (
         <img
-          src={account.avatar_url}
+          src={api.platformAccountAvatarUrl(account.id)}
           alt=""
           referrerPolicy="no-referrer"
           loading="lazy"
@@ -121,10 +185,22 @@ function AccountRow({ account, verifying, removing, onVerify, onRemove }: Accoun
   const details = [
     // The login stays visible when the display name already shows something else.
     ...(name !== account.login ? [account.login] : []),
-    platformDisplayName(account.platform),
     verifiedAt === null
       ? t('platformAccountNeverVerified')
       : t('platformAccountVerifiedAt').replace('{time}', () => verifiedAt),
+  ];
+  // The two tags of the name area: the platform the account lives on, and
+  // the kind of identity it is. Both say at a glance what the row holds.
+  const tags = [
+    { key: `platform:${account.platform}`, label: platformDisplayName(account.platform) },
+    {
+      key: `type:${account.account_type}`,
+      label: t(
+        account.account_type === 'organization'
+          ? 'platformAccountTypeOrganization'
+          : 'platformAccountTypeUser',
+      ),
+    },
   ];
 
   return (
@@ -144,22 +220,27 @@ function AccountRow({ account, verifying, removing, onVerify, onRemove }: Accoun
     >
       <AccountAvatar key={account.avatar_url ?? ''} account={account} />
       <Box sx={{ flex: '1 1 12rem', minWidth: 0 }}>
-        {account.profile_url ? (
-          <MuiLink
-            href={account.profile_url}
-            target="_blank"
-            rel="noopener noreferrer"
-            underline="hover"
-            variant="body1"
-            sx={{ display: 'inline-block', fontWeight: 600, wordBreak: 'break-all' }}
-          >
-            {name}
-          </MuiLink>
-        ) : (
-          <Typography variant="body1" sx={{ fontWeight: 600, wordBreak: 'break-all' }}>
-            {name}
-          </Typography>
-        )}
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75, flexWrap: 'wrap' }}>
+          {account.profile_url ? (
+            <MuiLink
+              href={account.profile_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              underline="hover"
+              variant="body1"
+              sx={{ display: 'inline-block', fontWeight: 600, wordBreak: 'break-all' }}
+            >
+              {name}
+            </MuiLink>
+          ) : (
+            <Typography variant="body1" sx={{ fontWeight: 600, wordBreak: 'break-all' }}>
+              {name}
+            </Typography>
+          )}
+          {tags.map((tag) => (
+            <Chip key={tag.key} size="small" variant="outlined" label={tag.label} />
+          ))}
+        </Box>
         <Typography variant="caption" component="div" color="text.secondary" sx={{ wordBreak: 'break-all' }}>
           {details.map((detail, index) => (
             <Fragment key={`${index}:${detail}`}>
@@ -408,9 +489,16 @@ export function PlatformAccountsSection({ onToast }: PlatformAccountsSectionProp
               <Typography id={tokenHelpId} variant="caption" color="text.secondary">
                 {t('platformAccountTokenHelp')}
               </Typography>
+              {/* The way to a token, right where one is asked for: the link opens
+                  GitHub's creation page, the line under it names the steps. */}
+              <TokenCreateLink />
+              <Typography variant="caption" color="text.secondary">
+                {t('platformAccountTokenSteps')}
+              </Typography>
               {addFailure !== null && (
                 <Alert severity="error">
                   {accountErrorText(t, addFailure.error)}
+                  {permissionsRejected(addFailure.error) && <TokenCreateLink />}
                 </Alert>
               )}
             </Box>

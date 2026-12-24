@@ -281,6 +281,11 @@ export const api = {
     req<{ status: string }>(`/platform-accounts/${id}`, { method: 'DELETE', timeoutMs: 90_000 }),
   syncPlatformAccountList: (id: string, kind: AccountListKind) =>
     req<PlatformAccountListStatus>(`/platform-accounts/${id}/lists/${kind}/sync`, { method: 'POST', timeoutMs: 120_000 }),
+  // The URL of an account's avatar through the server-side proxy: what the
+  // avatar image of an account row points at, so the picture loads through
+  // the server's network path — the global proxy included — instead of the
+  // browser's, which may not reach the platform's image host at all.
+  platformAccountAvatarUrl: (id: string) => `${BASE}/platform-accounts/${encodeURIComponent(id)}/avatar`,
   listPlatformAccountRepos: (id: string, kind: AccountListKind, params?: PlatformAccountRepoQuery, signal?: AbortSignal) => {
     const qs = new URLSearchParams({ list: kind });
     if (params?.dock_id) qs.set('dock_id', params.dock_id);

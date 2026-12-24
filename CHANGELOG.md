@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Accounts UX: the Accounts section of the Sync tab now guides the way to a token and tells accounts apart at a glance — a "Create a fine-grained token →" link next to the token hint opens GitHub's fine-grained token page in a new tab, with the key creation steps spelled out in a small gray line under it and the same link appended to the insufficient-permissions error; account avatars are proxied by the server (`GET /api/platform-accounts/:id/avatar`, forwarding the platform's Content-Type and cache headers) through the global proxy setting, so they no longer depend on the browser reaching the platform's image host; a missing or failed avatar falls back to the login's initial on a color picked from a fixed palette by the login's hash; and each account row carries a small tag with its platform (GitHub) and one with the account type — Personal or Organization, a new `account_type` field taken from the platform's own report of the identity (GitHub's `type` of `GET /user`) and stored on the account by a new migration
+
 ### Changed
 
 - Repository table: the repositories page and every dock page paginate their tables — 50 rows per page by default, matching the import dialog — with a pager at the bottom (previous / next / page number / rows per page). "Select all" checks only the rows on the current page; rows selected on another page stay selected. The page and its size live in the URL (`page`, `pageSize`) on the repositories page, so a refresh or a shared link keeps the page the user chose; the dock page keeps them in memory. Sorting and filtering still run on the whole list and the pager follows the result. Row dragging stays within the current page — a row on another page cannot be dragged

@@ -60,6 +60,43 @@ impl std::fmt::Display for AccountListKind {
     }
 }
 
+/// The kind of identity an account is: a personal login or an
+/// organization, as the platform reports it (GitHub's `type` of
+/// `GET /user`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AccountType {
+    /// A personal account.
+    User,
+    /// An organization.
+    Organization,
+}
+
+impl AccountType {
+    /// The lowercase name stored in the database and used in responses.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            AccountType::User => "user",
+            AccountType::Organization => "organization",
+        }
+    }
+
+    /// The type with the given [`AccountType::as_str`] name.
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "user" => Some(AccountType::User),
+            "organization" => Some(AccountType::Organization),
+            _ => None,
+        }
+    }
+}
+
+impl std::fmt::Display for AccountType {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
+}
+
 /// Why an account request to the platform failed. The variants map one to
 /// one onto the error codes of the account routes. No variant carries the
 /// token: `detail` strings are scrubbed before they are built.
@@ -99,6 +136,8 @@ pub struct AccountIdentity {
     pub display_name: Option<String>,
     pub avatar_url: Option<String>,
     pub profile_url: Option<String>,
+    /// Whether the identity is a personal login or an organization.
+    pub account_type: AccountType,
 }
 
 /// One repository of a list snapshot; the business columns of the
@@ -233,6 +272,8 @@ pub struct PlatformAccount {
     pub display_name: Option<String>,
     pub avatar_url: Option<String>,
     pub profile_url: Option<String>,
+    /// Whether the account is a personal login or an organization.
+    pub account_type: AccountType,
     pub created_at: String,
     pub updated_at: String,
     /// When the token, the permissions and the profile were last verified.
@@ -283,6 +324,8 @@ pub struct PlatformAccountUpsert {
     pub display_name: Option<String>,
     pub avatar_url: Option<String>,
     pub profile_url: Option<String>,
+    /// Whether the account is a personal login or an organization.
+    pub account_type: AccountType,
     pub token: SecretString,
 }
 
@@ -296,6 +339,7 @@ impl PlatformAccountUpsert {
             display_name: identity.display_name,
             avatar_url: identity.avatar_url,
             profile_url: identity.profile_url,
+            account_type: identity.account_type,
             token: SecretString::new(token),
         }
     }
@@ -315,6 +359,7 @@ impl std::fmt::Debug for PlatformAccountUpsert {
             .field("display_name", &self.display_name)
             .field("avatar_url", &self.avatar_url)
             .field("profile_url", &self.profile_url)
+            .field("account_type", &self.account_type)
             .field("token", &"***")
             .finish()
     }
@@ -474,6 +519,31 @@ mod tests {
         }
         assert_eq!(AccountListKind::parse("Starred"), None);
         assert_eq!(AccountListKind::parse(""), None);
+    }
+
+    #[test]
+    fn account_type_round_trips_through_its_lowercase_name() {
+        for account_type in [AccountType::User, AccountType::Organization] {
+            assert_eq!(
+                AccountType::parse(account_type.as_str()),
+                Some(account_type)
+            );
+            assert_eq!(account_type.to_string(), account_type.as_str());
+        }
+        assert_eq!(AccountType::parse("User"), None);
+        assert_eq!(AccountType::parse(""), None);
+    }
+
+    #[test]
+    fn account_type_serializes_as_the_frontend_vocabulary() {
+        for (account_type, json) in [
+            (AccountType::User, r#""user""#),
+            (AccountType::Organization, r#""organization""#),
+        ] {
+            assert_eq!(serde_json::to_string(&account_type).unwrap(), json);
+        }
+        let account_type: AccountType = serde_json::from_str(r#""organization""#).unwrap();
+        assert_eq!(account_type, AccountType::Organization);
     }
 
     #[test]

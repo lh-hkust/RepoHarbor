@@ -14,7 +14,7 @@ use serde::Deserialize;
 
 use crate::platform::account::{
     AccountClientConfig, AccountError, AccountIdentity, AccountListKind, AccountProvider,
-    AccountRepoEntry, AccountRepoPage,
+    AccountRepoEntry, AccountRepoPage, AccountType,
 };
 use crate::utils::redact_credentials;
 
@@ -234,6 +234,19 @@ struct RawUser {
     avatar_url: Option<String>,
     #[serde(default)]
     html_url: Option<String>,
+    /// GitHub's `type` of the identity: `User` or `Organization`.
+    #[serde(default, rename = "type")]
+    account_type: Option<String>,
+}
+
+/// The account type of a GitHub `type` field: `Organization` is an
+/// organization; every other value — `User`, a bot, or nothing at all —
+/// is a personal account.
+fn account_type_of(value: Option<&str>) -> AccountType {
+    match value {
+        Some("Organization") => AccountType::Organization,
+        _ => AccountType::User,
+    }
 }
 
 #[derive(Deserialize)]
@@ -441,6 +454,7 @@ impl AccountProvider for GitHubAccountClient {
             display_name: user.name,
             avatar_url: user.avatar_url,
             profile_url: user.html_url,
+            account_type: account_type_of(user.account_type.as_deref()),
         })
     }
 

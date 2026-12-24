@@ -550,6 +550,14 @@ async fn table_columns(db: &DatabaseConnection, table: &str) -> Vec<ColumnInfo> 
     .collect()
 }
 
+/// Whether `table` has a column named `column`.
+async fn has_column(db: &DatabaseConnection, table: &str, column: &str) -> bool {
+    table_columns(db, table)
+        .await
+        .iter()
+        .any(|info| info.name == column)
+}
+
 fn column(
     name: &str,
     sql_type: &str,
@@ -605,6 +613,8 @@ async fn test_platform_account_tables_follow_the_contract() {
     Migrator::up(&db, None).await.unwrap();
 
     // SQLite reports sea-query's `big_integer` as INTEGER, its 64-bit type.
+    // `account_type` was appended by its own migration, so it sits at the
+    // end of the table, whatever position it holds in the entity.
     assert_eq!(
         table_columns(&db, "platform_accounts").await,
         vec![
@@ -619,6 +629,7 @@ async fn test_platform_account_tables_follow_the_contract() {
             text("created_at", 0),
             text("updated_at", 0),
             nullable_text("last_verified_at"),
+            column("account_type", "TEXT", true, Some("'user'"), 0),
         ]
     );
 
@@ -772,6 +783,58 @@ async fn test_platform_accounts_migration_down_drops_tables_and_up_restores_them
     }
     assert_eq!(count_rows(&db, "platform_tokens").await, 1);
     assert!(!index_list(&db, "platform_accounts").await.is_empty());
+}
+
+#[tokio::test]
+async fn test_account_type_migration_down_drops_the_column_and_up_restores_it() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    db.execute_unprepared(
+        "INSERT INTO platform_accounts (id, platform, remote_id, login, account_type, token, created_at, updated_at) VALUES ('account-1', 'github', 1, 'octocat', 'organization', 't', '2026-12-24 00:00:00', '2026-12-24 00:00:00')",
+    )
+    .await
+    .unwrap();
+
+    let manager = sea_orm_migration::SchemaManager::new(&db);
+    repoharbor_core::db::migration::M20261224AccountType
+        .down(&manager)
+        .await
+        .unwrap();
+    assert!(
+        !has_column(&db, "platform_accounts", "account_type").await,
+        "down must drop the column"
+    );
+    // The row survives the column's removal, like every other column of it.
+    assert_eq!(
+        count_rows(&db, "platform_accounts").await,
+        1,
+        "the row must survive the column's removal"
+    );
+
+    repoharbor_core::db::migration::M20261224AccountType
+        .up(&manager)
+        .await
+        .unwrap();
+    assert!(
+        has_column(&db, "platform_accounts", "account_type").await,
+        "up must restore the column"
+    );
+    // The restored column comes back with its default: the value the down
+    // step dropped does not return with the column.
+    let restored = table_columns(&db, "platform_accounts")
+        .await
+        .into_iter()
+        .find(|column| column.name == "account_type")
+        .expect("the restored column");
+    assert_eq!(restored.sql_type, "TEXT");
+    assert_eq!(restored.not_null, 1);
+    assert_eq!(restored.default, Some("'user'".to_string()));
+    assert_eq!(
+        count_rows(&db, "platform_accounts").await,
+        1,
+        "the row must survive the round trip"
+    );
 }
 
 #[tokio::test]

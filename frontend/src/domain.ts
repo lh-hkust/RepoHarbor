@@ -789,6 +789,12 @@ export const RUNNING_BADGE_REFRESH_EVENT = 'repoharbor:refresh-running-badge';
  */
 export type AccountListKind = 'starred' | 'watched';
 
+/**
+ * The kind of identity an account is: a personal login or an organization,
+ * as the platform reports it (GitHub's `type` of `GET /user`).
+ */
+export type AccountType = 'user' | 'organization';
+
 /** Sync state of one list of a platform account. */
 export interface PlatformAccountListStatus {
   list_kind: AccountListKind;
@@ -804,6 +810,8 @@ export interface PlatformAccount {
   display_name: string | null;
   avatar_url: string | null;
   profile_url: string | null;
+  /** Whether the account is a personal login or an organization. */
+  account_type: AccountType;
   created_at: string;
   updated_at: string;
   last_verified_at: string | null;

@@ -11,8 +11,8 @@ use crate::error::DbError;
 use crate::models::GitRepository;
 use crate::platform::account::{
     AccountListKind, AccountRepoCounts, AccountRepoEntry, AccountRepoQuery, AccountRepoState,
-    PlatformAccount, PlatformAccountListStatus, PlatformAccountRepo, PlatformAccountUpsert,
-    SecretString,
+    AccountType, PlatformAccount, PlatformAccountListStatus, PlatformAccountRepo,
+    PlatformAccountUpsert, SecretString,
 };
 use crate::repository::{AccountRepoListing, GitRepoRepository, PlatformAccountRepository};
 
@@ -70,6 +70,9 @@ fn public_account(
         display_name: account.display_name,
         avatar_url: account.avatar_url,
         profile_url: account.profile_url,
+        // A value this build does not know keeps the row readable rather
+        // than failing the whole list; it reads as a personal account.
+        account_type: AccountType::parse(&account.account_type).unwrap_or(AccountType::User),
         created_at: account.created_at,
         updated_at: account.updated_at,
         last_verified_at: account.last_verified_at,
@@ -263,14 +266,15 @@ impl PlatformAccountRepository for PlatformAccountsRepo {
         let stmt = Statement::from_sql_and_values(
             DatabaseBackend::Sqlite,
             r#"INSERT INTO platform_accounts
-                (id, platform, remote_id, login, display_name, avatar_url, profile_url, token,
-                 created_at, updated_at, last_verified_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                (id, platform, remote_id, login, display_name, avatar_url, profile_url,
+                 account_type, token, created_at, updated_at, last_verified_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(platform, remote_id) DO UPDATE SET
                 login = excluded.login,
                 display_name = excluded.display_name,
                 avatar_url = excluded.avatar_url,
                 profile_url = excluded.profile_url,
+                account_type = excluded.account_type,
                 token = excluded.token,
                 updated_at = excluded.updated_at,
                 last_verified_at = excluded.last_verified_at"#,
@@ -282,6 +286,7 @@ impl PlatformAccountRepository for PlatformAccountsRepo {
                 input.display_name.as_deref().into(),
                 input.avatar_url.as_deref().into(),
                 input.profile_url.as_deref().into(),
+                input.account_type.as_str().into(),
                 input.token.expose().into(),
                 now.as_str().into(),
                 now.as_str().into(),

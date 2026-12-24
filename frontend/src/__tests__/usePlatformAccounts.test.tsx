@@ -41,6 +41,7 @@ function account(overrides: Partial<PlatformAccount> = {}): PlatformAccount {
     display_name: 'The Octocat',
     avatar_url: 'https://avatars.githubusercontent.com/u/583231',
     profile_url: 'https://github.com/octocat',
+    account_type: 'user',
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     last_verified_at: '2026-01-02T03:04:05Z',

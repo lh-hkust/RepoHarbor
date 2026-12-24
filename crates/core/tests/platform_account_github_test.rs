@@ -10,7 +10,7 @@ use common::{
 };
 use repoharbor_core::platform::account::{
     create_account_provider, AccountClientConfig, AccountError, AccountIdentity, AccountListKind,
-    AccountProvider,
+    AccountProvider, AccountType,
 };
 use repoharbor_core::platform::github_account::{
     classify_github_error, classify_github_error_at, GitHubAccountClient,
@@ -106,6 +106,7 @@ async fn authenticated_user_is_read_with_a_bearer_token() {
             display_name: Some("The Octocat".to_string()),
             avatar_url: Some("https://avatars.githubusercontent.com/u/123456?v=4".to_string()),
             profile_url: Some("https://github.com/OctoUser".to_string()),
+            account_type: AccountType::User,
         }
     );
     let requests = server.requests();
@@ -145,6 +146,44 @@ async fn optional_profile_fields_may_be_null_or_absent() {
     assert_eq!(identity.display_name, None);
     assert_eq!(identity.avatar_url, None);
     assert_eq!(identity.profile_url, None);
+    // Without a `type` the identity reads as a personal account.
+    assert_eq!(identity.account_type, AccountType::User);
+}
+
+#[tokio::test]
+async fn an_organization_identity_is_read_from_the_type_field() {
+    ensure_no_proxy_covers_loopback();
+    let server = spawn_mock_http(|_| {
+        MockReply::Respond(MockResponse::json(
+            200,
+            r#"{"login":"octo-org","id":99,"name":"The Octo Org","type":"Organization"}"#,
+        ))
+    })
+    .await;
+    let client = client_for(&server);
+
+    let identity = client.get_authenticated_user(TOKEN).await.unwrap();
+
+    assert_eq!(identity.login, "octo-org");
+    assert_eq!(identity.account_type, AccountType::Organization);
+    // Every other value of the field, a bot for example, reads as a
+    // personal account, like the absence of the field does.
+    let server = spawn_mock_http(|_| {
+        MockReply::Respond(MockResponse::json(
+            200,
+            r#"{"login":"octo-bot","id":98,"type":"Bot"}"#,
+        ))
+    })
+    .await;
+    let client = client_for(&server);
+    assert_eq!(
+        client
+            .get_authenticated_user(TOKEN)
+            .await
+            .unwrap()
+            .account_type,
+        AccountType::User
+    );
 }
 
 #[tokio::test]

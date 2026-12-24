@@ -16,7 +16,7 @@ use axum::response::{IntoResponse, Response};
 use axum::Router;
 use common::AccountFixture;
 use repoharbor_core::platform::account::{
-    AccountIdentity, AccountListKind, AccountRepoEntry, PlatformAccountUpsert,
+    AccountIdentity, AccountListKind, AccountRepoEntry, AccountType, PlatformAccountUpsert,
 };
 use repoharbor_server::routes;
 use repoharbor_server::routes::platform_accounts::ACCOUNT_OPS_MAX_WAIT;
@@ -236,6 +236,17 @@ fn user(id: i64, login: &str, name: &str) -> Answer {
     }))
 }
 
+/// What `GET /user` reports for the token, with the avatar the test chose.
+fn user_with_avatar(id: i64, login: &str, name: &str, avatar_url: &str) -> Answer {
+    Answer::ok(serde_json::json!({
+        "id": id,
+        "login": login,
+        "name": name,
+        "avatar_url": avatar_url,
+        "html_url": "https://github.com/octocat",
+    }))
+}
+
 fn repo(id: i64, full_name: &str) -> serde_json::Value {
     let (owner, repo) = full_name.split_once('/').expect("owner/repo");
     serde_json::json!({
@@ -317,6 +328,98 @@ fn plan(
 }
 
 // ---------------------------------------------------------------------------
+// The stand-in of the platform's image host
+// ---------------------------------------------------------------------------
+
+/// A request to the avatar stand-in, as it was seen: the conditional
+/// headers the proxy may forward, and the authorization it must not carry
+/// — the image host is public, so the token never travels to it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+struct AvatarSeen {
+    if_none_match: Option<String>,
+    if_modified_since: Option<String>,
+    authorization: Option<String>,
+}
+
+#[derive(Clone)]
+struct AvatarState {
+    /// The one answer of the stand-in: status, headers and bytes.
+    answer: (u16, Vec<(&'static str, String)>, Vec<u8>),
+    seen: Arc<StdMutex<Vec<AvatarSeen>>>,
+}
+
+/// A stand-in of the platform's image host: every request is answered with
+/// the same status, headers and bytes, and recorded as it arrived.
+struct MockAvatar {
+    base: String,
+    seen: Arc<StdMutex<Vec<AvatarSeen>>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl MockAvatar {
+    /// Starts the stand-in; every request is answered as `answer` says.
+    async fn start(status: u16, headers: Vec<(&'static str, String)>, body: &[u8]) -> Self {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+            .await
+            .expect("failed to bind the avatar stand-in");
+        let base = format!("http://{}/avatar.png", listener.local_addr().unwrap());
+        let seen = Arc::new(StdMutex::new(Vec::new()));
+        let state = AvatarState {
+            answer: (status, headers, body.to_vec()),
+            seen: seen.clone(),
+        };
+        let app = axum::Router::new()
+            .fallback(avatar_answer)
+            .with_state(state);
+        let task = tokio::spawn(async move {
+            if let Err(e) = axum::serve(listener, app).await {
+                panic!("the avatar stand-in failed: {e}");
+            }
+        });
+        Self { base, seen, task }
+    }
+
+    /// Every request so far, in the order they arrived.
+    fn seen(&self) -> Vec<AvatarSeen> {
+        self.seen.lock().unwrap().clone()
+    }
+
+    /// The stand-in is closed; its address now refuses connections.
+    fn stop(self) {
+        self.task.abort();
+    }
+}
+
+/// Answers every request as the state's one answer says, after recording
+/// what arrived.
+async fn avatar_answer(
+    State(state): State<AvatarState>,
+    request: axum::extract::Request,
+) -> Response {
+    fn header(request: &axum::extract::Request, name: &str) -> Option<String> {
+        request
+            .headers()
+            .get(name)
+            .map(|value| value.to_str().unwrap().to_string())
+    }
+    state.seen.lock().unwrap().push(AvatarSeen {
+        if_none_match: header(&request, "if-none-match"),
+        if_modified_since: header(&request, "if-modified-since"),
+        authorization: header(&request, "authorization"),
+    });
+    let (status, headers, body) = state.answer.clone();
+    let mut response =
+        (StatusCode::from_u16(status).expect("a valid status"), body).into_response();
+    for (name, value) in headers {
+        response.headers_mut().insert(
+            name,
+            HeaderValue::from_str(&value).expect("a valid header value"),
+        );
+    }
+    response
+}
+
+// ---------------------------------------------------------------------------
 // Helpers of the routes under test
 // ---------------------------------------------------------------------------
 
@@ -386,6 +489,50 @@ async fn send(app: &Router, method: &str, uri: &str, body: Option<serde_json::Va
     let json =
         serde_json::from_str(&text).unwrap_or_else(|_| serde_json::Value::String(text.clone()));
     (status, json)
+}
+
+/// Sends a request with `headers` and returns its status, its headers and
+/// its raw body — the one helper that reads the avatar, whose answer is no
+/// JSON document.
+async fn send_raw(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    headers: &[(&str, &str)],
+) -> (StatusCode, Vec<(String, String)>, Vec<u8>) {
+    let mut request = Request::builder().method(method).uri(uri);
+    for (name, value) in headers {
+        request = request.header(*name, *value);
+    }
+    let response = app
+        .clone()
+        .oneshot(request.body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let status = response.status();
+    let response_headers = response
+        .headers()
+        .iter()
+        .map(|(name, value)| {
+            (
+                name.as_str().to_string(),
+                String::from_utf8_lossy(value.as_bytes()).to_string(),
+            )
+        })
+        .collect();
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap()
+        .to_vec();
+    (status, response_headers, body)
+}
+
+/// The value of `name` in `headers`, if the answer carried it.
+fn header_of<'a>(headers: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    headers
+        .iter()
+        .find(|(candidate, _)| candidate.eq_ignore_ascii_case(name))
+        .map(|(_, value)| value.as_str())
 }
 
 fn account_uri(account_id: &str, suffix: &str) -> String {
@@ -503,6 +650,7 @@ fn identity(name: &str) -> AccountIdentity {
         display_name: Some(name.to_string()),
         avatar_url: None,
         profile_url: None,
+        account_type: AccountType::User,
     }
 }
 
@@ -2021,4 +2169,237 @@ async fn an_add_with_an_unusable_body_is_refused_without_asking_or_echoing() {
 
     assert!(mock.seen().is_empty(), "none of these reached the platform");
     assert!(state.account_repo.list_accounts().await.unwrap().is_empty());
+}
+
+// ---------------------------------------------------------------------------
+// The avatar proxy
+// ---------------------------------------------------------------------------
+
+/// A router whose account routes reach the API stand-in, with an account
+/// added through them whose avatar lives at the avatar stand-in.
+struct AvatarFixture {
+    app: Router,
+    account_id: String,
+    avatar: MockAvatar,
+}
+
+/// Starts both stand-ins — the API reports `octocat` with `avatar_url` at
+/// the avatar stand-in's address — and adds the account through the
+/// routes, so the avatar answer of `avatar` is what the proxy fetches.
+async fn avatar_fixture(
+    avatar_status: u16,
+    avatar_headers: Vec<(&'static str, String)>,
+    avatar_body: &[u8],
+) -> AvatarFixture {
+    let avatar = MockAvatar::start(avatar_status, avatar_headers, avatar_body).await;
+    let mock = MockGithub::start(plan(
+        user_with_avatar(42, "octocat", "The Octocat", &avatar.base),
+        Vec::new(),
+        Vec::new(),
+    ))
+    .await;
+    let (app, _state) = api_at(&mock, 60_000).await;
+    let (status, account) = add(&app, "github", TOKEN).await;
+    assert_eq!(status, StatusCode::OK, "{account}");
+    assert_eq!(
+        account["avatar_url"], avatar.base,
+        "the stored avatar is the stand-in's address"
+    );
+    AvatarFixture {
+        app,
+        account_id: id_of(&account),
+        avatar,
+    }
+}
+
+#[tokio::test]
+async fn the_avatar_is_proxied_with_the_headers_the_platform_answered() {
+    ensure_no_proxy_covers_loopback();
+    let body: &[u8] = b"\x89PNG the avatar bytes of the octocat";
+    let headers = vec![
+        ("content-type", "image/png".to_string()),
+        ("cache-control", "public, max-age=604800".to_string()),
+        ("etag", "\"avatar-v1\"".to_string()),
+        ("last-modified", "Mon, 21 Dec 2026 08:00:00 GMT".to_string()),
+        ("expires", "Mon, 28 Dec 2026 08:00:00 GMT".to_string()),
+    ];
+    let expected = [
+        ("content-type", "image/png"),
+        ("cache-control", "public, max-age=604800"),
+        ("etag", "\"avatar-v1\""),
+        ("last-modified", "Mon, 21 Dec 2026 08:00:00 GMT"),
+        ("expires", "Mon, 28 Dec 2026 08:00:00 GMT"),
+    ];
+    let AvatarFixture {
+        app,
+        account_id,
+        avatar,
+    } = avatar_fixture(200, headers, body).await;
+
+    let (status, headers, proxied) =
+        send_raw(&app, "GET", &account_uri(&account_id, "/avatar"), &[]).await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(proxied, body.to_vec(), "the body comes through as it is");
+    for (name, value) in expected {
+        assert_eq!(
+            header_of(&headers, name),
+            Some(value),
+            "the {name} header passes through"
+        );
+    }
+    // The avatar request carries no token: the image host is public.
+    assert_eq!(avatar.seen(), vec![AvatarSeen::default()]);
+}
+
+#[tokio::test]
+async fn the_conditionals_of_the_browser_travel_along_and_a_304_comes_back() {
+    ensure_no_proxy_covers_loopback();
+    let headers = vec![
+        ("cache-control", "max-age=604800".to_string()),
+        ("etag", "\"avatar-v1\"".to_string()),
+    ];
+    let AvatarFixture {
+        app,
+        account_id,
+        avatar,
+    } = avatar_fixture(304, headers, b"").await;
+
+    let (status, headers, body) = send_raw(
+        &app,
+        "GET",
+        &account_uri(&account_id, "/avatar"),
+        &[
+            ("if-none-match", "\"avatar-v1\""),
+            ("if-modified-since", "Mon, 21 Dec 2026 08:00:00 GMT"),
+        ],
+    )
+    .await;
+
+    // The browser's conditionals reached the platform's image host...
+    assert_eq!(
+        avatar.seen(),
+        vec![AvatarSeen {
+            if_none_match: Some("\"avatar-v1\"".to_string()),
+            if_modified_since: Some("Mon, 21 Dec 2026 08:00:00 GMT".to_string()),
+            authorization: None,
+        }]
+    );
+    // ...and its not-modified answer comes back as a 304 that still carries
+    // the cache headers, so the browser keeps its copy.
+    assert_eq!(status, StatusCode::NOT_MODIFIED);
+    assert!(body.is_empty());
+    assert_eq!(header_of(&headers, "etag"), Some("\"avatar-v1\""));
+    assert_eq!(header_of(&headers, "cache-control"), Some("max-age=604800"));
+}
+
+#[tokio::test]
+async fn the_avatar_of_an_account_that_does_not_exist_is_not_found() {
+    let mock = MockGithub::start(plan(
+        user(42, "octocat", "The Octocat"),
+        Vec::new(),
+        Vec::new(),
+    ))
+    .await;
+    let (app, state) = api_at(&mock, 60_000).await;
+
+    let (status, json) = send(&app, "GET", "/api/platform-accounts/missing/avatar", None).await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND, "{json}");
+    assert_eq!(json["error_category"], "not_found");
+    assert!(
+        state.account_repo.list_accounts().await.unwrap().is_empty(),
+        "nothing was fetched for an account that does not exist"
+    );
+}
+
+#[tokio::test]
+async fn an_account_without_an_avatar_has_no_avatar_to_proxy() {
+    let mock = MockGithub::start(plan(
+        user(42, "octocat", "The Octocat"),
+        Vec::new(),
+        Vec::new(),
+    ))
+    .await;
+    let (app, state) = api_at(&mock, 60_000).await;
+    let account_id = stored_account(&state).await;
+
+    let (status, json) = send(&app, "GET", &account_uri(&account_id, "/avatar"), None).await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND, "{json}");
+    assert_eq!(json["error_category"], "not_found");
+}
+
+#[tokio::test]
+async fn a_platform_without_the_avatar_answers_not_found() {
+    ensure_no_proxy_covers_loopback();
+    let AvatarFixture {
+        app,
+        account_id,
+        avatar,
+    } = avatar_fixture(404, Vec::new(), b"").await;
+
+    let (status, json) = send(&app, "GET", &account_uri(&account_id, "/avatar"), None).await;
+
+    assert_eq!(status, StatusCode::NOT_FOUND, "{json}");
+    assert_eq!(json["error_category"], "not_found");
+    assert_eq!(
+        avatar.seen().len(),
+        1,
+        "the platform was asked, and it has no such avatar"
+    );
+}
+
+#[tokio::test]
+async fn a_failing_image_host_reads_as_an_unexpected_response() {
+    ensure_no_proxy_covers_loopback();
+    let AvatarFixture {
+        app,
+        account_id,
+        avatar,
+    } = avatar_fixture(500, Vec::new(), b"").await;
+
+    let (status, json) = send(&app, "GET", &account_uri(&account_id, "/avatar"), None).await;
+
+    assert_error(
+        status,
+        &json,
+        StatusCode::BAD_GATEWAY,
+        "server",
+        "account_unexpected_response",
+    );
+    assert_eq!(avatar.seen().len(), 1, "the platform was asked");
+}
+
+#[tokio::test]
+async fn an_image_host_that_cannot_be_reached_reads_as_upstream_unavailable() {
+    ensure_no_proxy_covers_loopback();
+    // An image host that no longer answers: its stand-in is stopped, so its
+    // address now refuses connections.
+    let dead_host = {
+        let avatar = MockAvatar::start(200, Vec::new(), b"").await;
+        let base = avatar.base.clone();
+        avatar.stop();
+        base
+    };
+
+    let mock = MockGithub::start(plan(
+        user_with_avatar(42, "octocat", "The Octocat", &dead_host),
+        Vec::new(),
+        Vec::new(),
+    ))
+    .await;
+    let (app, _state) = api_at(&mock, 60_000).await;
+    let (status, account) = add(&app, "github", TOKEN).await;
+    assert_eq!(status, StatusCode::OK, "{account}");
+
+    let (status, json) = send(&app, "GET", &account_uri(&id_of(&account), "/avatar"), None).await;
+
+    assert_error(
+        status,
+        &json,
+        StatusCode::BAD_GATEWAY,
+        "network",
+        "account_upstream_unavailable",
+    );
 }

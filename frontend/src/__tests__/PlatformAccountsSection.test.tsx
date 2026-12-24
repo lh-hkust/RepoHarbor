@@ -12,7 +12,11 @@ import type { PlatformAccount, Settings } from '../domain';
 import { getTranslator, translations } from '../i18n';
 import type { TranslationKey } from '../i18n';
 import { MockEventSource } from '../__mocks__/MockEventSource';
-import { PlatformAccountsSection } from '../components/PlatformAccountsSection';
+import {
+  AVATAR_FALLBACK_COLORS,
+  avatarFallbackColor,
+  PlatformAccountsSection,
+} from '../components/PlatformAccountsSection';
 import { SettingsView } from '../components/SettingsView';
 import { renderWithProviders, renderWithTheme } from '../test-utils';
 import { logger } from '../utils/logger';
@@ -63,6 +67,7 @@ function account(overrides: Partial<PlatformAccount> = {}): PlatformAccount {
     display_name: 'The Octocat',
     avatar_url: 'https://avatars.githubusercontent.com/u/583231',
     profile_url: 'https://github.com/octocat',
+    account_type: 'user',
     created_at: '2026-01-01T00:00:00Z',
     updated_at: '2026-01-01T00:00:00Z',
     last_verified_at: '2026-01-02T03:04:05Z',
@@ -466,7 +471,9 @@ describe('T3-A4: adding an account', () => {
     expect(within(row!).getByText('GitHub')).toBeInTheDocument();
     const image = container.querySelector('img');
     expect(image).not.toBeNull();
-    expect(image!.getAttribute('src')).toBe(account().avatar_url);
+    // The picture loads through the server-side proxy, not the platform's
+    // image host: the browser only ever talks to RepoHarbor.
+    expect(image!.getAttribute('src')).toBe('/api/platform-accounts/account-1/avatar');
     expect(onToast).toHaveBeenCalledTimes(1);
     expect(onToast).toHaveBeenCalledWith({ message: 'Account octocat added', type: 'success' });
   });
@@ -527,7 +534,7 @@ describe('T3-A4: adding an account', () => {
 
 describe('T3-A5: a failed add', () => {
   const upstreamCopy = en.errorCodeAccountUpstream;
-  const failures: Array<{ name: string; error: unknown; copy: string; keepsToken: boolean }> = [
+  const failures: Array<{ name: string; error: unknown; copy: string; keepsToken: boolean; link?: boolean }> = [
     {
       name: 'the platform rejected the token',
       error: new ApiRequestError('The platform rejected the access token', 'auth', 401, 'account_invalid_token'),
@@ -539,6 +546,8 @@ describe('T3-A5: a failed add', () => {
       error: new ApiRequestError('The access token is missing required permissions', 'auth', 403, 'account_insufficient_permissions'),
       copy: en.errorCodeAccountPermissions,
       keepsToken: false,
+      // Only this failure carries the link to the token creation page.
+      link: true,
     },
     {
       name: 'RepoHarbor cannot reach the platform',
@@ -572,7 +581,7 @@ describe('T3-A5: a failed add', () => {
     },
   ];
 
-  it.each(failures)('shows its own copy when $name', async ({ error, copy, keepsToken }) => {
+  it.each(failures)('shows its own copy when $name', async ({ error, copy, keepsToken, link }) => {
     const user = userEvent.setup();
     add().mockRejectedValue(error);
     const { onToast } = renderSection();
@@ -581,7 +590,9 @@ describe('T3-A5: a failed add', () => {
     await user.click(addButton());
 
     const alert = await screen.findByRole('alert');
-    expect(alert.textContent).toBe(copy);
+    // The permission failure ends with the link to a new token; every other
+    // failure stays the plain copy.
+    expect(alert.textContent).toBe(link ? copy + en.platformAccountTokenCreateLink : copy);
     expect(alert.textContent).not.toContain('{seconds}');
     // An unusable token is forgotten; any other token stays for another attempt.
     expect(tokenInput().value).toBe(keepsToken ? TOKEN : '');
@@ -592,7 +603,7 @@ describe('T3-A5: a failed add', () => {
     expect(onToast).not.toHaveBeenCalled();
   });
 
-  it('names both read permissions when the token lacks them', async () => {
+  it('names both read permissions when the token lacks them, and carries the link to a new token', async () => {
     const user = userEvent.setup();
     add().mockRejectedValue(
       new ApiRequestError('The access token is missing required permissions', 'auth', 403, 'account_insufficient_permissions'),
@@ -605,6 +616,10 @@ describe('T3-A5: a failed add', () => {
     const alert = await screen.findByRole('alert');
     expect(alert.textContent).toMatch(/Starring/);
     expect(alert.textContent).toMatch(/Watching/);
+    const link = within(alert).getByRole('link', { name: en.platformAccountTokenCreateLink });
+    expect(link).toHaveAttribute('href', 'https://github.com/settings/personal-access-tokens/new');
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
   });
 
   it('tells the two "cannot connect" cases apart', async () => {
@@ -892,14 +907,14 @@ describe('T3-A8: the token stays out of browser storage', () => {
 });
 
 describe('T3-A10: the avatar', () => {
-  it('loads the platform picture without a referrer and only when needed', async () => {
+  it('loads the picture through the server-side proxy, without a referrer and only when needed', async () => {
     listAccounts().mockResolvedValue([account()]);
     const { container } = renderSection();
     await screen.findByRole('link', { name: 'The Octocat' });
 
     const image = container.querySelector('img');
     expect(image).not.toBeNull();
-    expect(image!.getAttribute('src')).toBe(account().avatar_url);
+    expect(image!.getAttribute('src')).toBe('/api/platform-accounts/account-1/avatar');
     expect(image).toHaveAttribute('referrerpolicy', 'no-referrer');
     expect(image).toHaveAttribute('loading', 'lazy');
   });
@@ -928,10 +943,109 @@ describe('T3-A10: the avatar', () => {
 
   it('shows no link when the account has no profile page', async () => {
     listAccounts().mockResolvedValue([account({ profile_url: null })]);
-    renderSection();
+    const { container } = renderSection();
 
     expect(await screen.findByText('The Octocat')).toBeInTheDocument();
-    expect(screen.queryByRole('link')).not.toBeInTheDocument();
+    // The row of the account holds no link; the only link of the section is
+    // the token creation link of the form below it.
+    const row = container.querySelector('li');
+    expect(row).not.toBeNull();
+    expect(within(row!).queryByRole('link')).not.toBeInTheDocument();
+  });
+});
+
+describe('the fallback initial and its color (U-A5)', () => {
+  /** The HSL triplet of a palette color, as numbers. */
+  function hslOf(color: string): [number, number, number] {
+    const match = color.match(/^hsl\((\d+),\s*(\d+)%,\s*(\d+)%\)$/);
+    expect(match, color).not.toBeNull();
+    return [Number(match![1]), Number(match![2]), Number(match![3])];
+  }
+
+  /**
+   * The WCAG relative luminance of a palette color: its HSL triplet
+   * converted to sRGB channels and folded into the WCAG formula.
+   */
+  function luminanceOf(color: string): number {
+    const [hue, saturation, lightness] = hslOf(color);
+    const c = (saturation / 100) * (1 - Math.abs((2 * lightness) / 100 - 1));
+    const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+    const m = lightness / 100 - c / 2;
+    const [r, g, b] =
+      hue < 60 ? [c, x, 0] : hue < 120 ? [x, c, 0] : hue < 180 ? [0, c, x]
+      : hue < 240 ? [0, x, c] : hue < 300 ? [x, 0, c] : [c, 0, x];
+    const channel = (value: number): number => {
+      const srgb = value + m;
+      return srgb <= 0.03928 ? srgb / 12.92 : ((srgb + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b);
+  }
+
+  it('keeps every palette color at wcag aa contrast with the white initial', () => {
+    for (const color of AVATAR_FALLBACK_COLORS) {
+      // White is the letter the fallback draws, so the palette is judged
+      // against white: 4.5:1 is the AA bar the review held it to.
+      const contrast = 1.05 / (luminanceOf(color) + 0.05);
+      expect(contrast, color).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it('spreads twelve hues evenly, each at the saturation and lightness the repo pins for white text', () => {
+    expect(AVATAR_FALLBACK_COLORS).toHaveLength(12);
+    // The repo's standard for white text on a colored chip: HSL with
+    // S ≥ 40% and L ≤ 45% (the sidebar navigation rule).
+    AVATAR_FALLBACK_COLORS.forEach((color, index) => {
+      const [hue, saturation, lightness] = hslOf(color);
+      expect(hue, color).toBe(index * 30);
+      expect(saturation, color).toBeGreaterThanOrEqual(40);
+      expect(lightness, color).toBeLessThanOrEqual(45);
+    });
+  });
+
+  it('colors the initial circle of a login with one of the palette colors, by the login itself', async () => {
+    listAccounts().mockResolvedValue([
+      account({ id: 'a-1', avatar_url: null, login: 'hubot', display_name: null }),
+      account({ id: 'a-2', avatar_url: null, login: 'hubot', display_name: null }),
+    ]);
+    const { container } = renderSection();
+    await screen.findAllByText('hubot');
+
+    const avatars = container.querySelectorAll('.MuiAvatar-root');
+    expect(avatars).toHaveLength(2);
+    // Both circles of the same login wear the same color, and that color is
+    // one of the palette, not the single color every account used to share.
+    for (const avatar of avatars) {
+      expect(avatar).toHaveStyle({ backgroundColor: avatarFallbackColor('hubot') });
+      expect(AVATAR_FALLBACK_COLORS).toContain(avatarFallbackColor('hubot'));
+    }
+  });
+
+  it('colors the failed fallback the same way as the missing one', async () => {
+    listAccounts().mockResolvedValue([
+      account({ id: 'a-1', avatar_url: null, login: 'hubot', display_name: null }),
+      account({ id: 'a-2', avatar_url: 'https://avatars.example/failing', login: 'hubot', display_name: null }),
+    ]);
+    const { container } = renderSection();
+    await screen.findAllByText('hubot');
+    const failing = container.querySelector('img');
+
+    fireEvent.error(failing!);
+
+    const avatars = container.querySelectorAll('.MuiAvatar-root');
+    expect(avatars).toHaveLength(2);
+    expect(avatars[0]).toHaveStyle({ backgroundColor: avatarFallbackColor('hubot') });
+    expect(avatars[1]).toHaveStyle({ backgroundColor: avatarFallbackColor('hubot') });
+  });
+
+  it('keeps different logins apart by color, not by the one color of before', () => {
+    // Two logins whose hashes pick different colors: the palette holds
+    // enough colors that a small set of logins spreads over it.
+    const logins = ['octocat', 'hubot', 'torvalds', 'gaearon', 'sindresorhus', 'tj'];
+    const colors = new Set(logins.map(avatarFallbackColor));
+    expect(colors.size).toBeGreaterThan(1);
+    for (const login of logins) {
+      expect(AVATAR_FALLBACK_COLORS).toContain(avatarFallbackColor(login));
+    }
   });
 });
 
@@ -953,6 +1067,83 @@ describe('loading the accounts', () => {
   });
 });
 
+describe('the token guidance (U-A1)', () => {
+  const CREATE_URL = 'https://github.com/settings/personal-access-tokens/new';
+
+  it('links the way to a fine-grained token next to the hint, opening GitHub in a new tab', async () => {
+    renderSection();
+    await screen.findByLabelText(TOKEN_LABEL);
+
+    const link = screen.getByRole('link', { name: en.platformAccountTokenCreateLink });
+    expect(link).toHaveAttribute('href', CREATE_URL);
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
+  it('spells out the key steps in a small gray line under the link', async () => {
+    renderSection();
+    await screen.findByLabelText(TOKEN_LABEL);
+
+    const steps = screen.getByText(en.platformAccountTokenSteps);
+    expect(steps.textContent).toMatch(/Starring/);
+    expect(steps.textContent).toMatch(/Watching/);
+    // Small print: a caption, in the gray of the hint above it.
+    expect(steps.className).toContain('MuiTypography-caption');
+    expect(steps.className).not.toContain('MuiTypography-body1');
+    // The link sits between the hint above it and the steps below it.
+    const help = screen.getByText(en.platformAccountTokenHelp);
+    const link = screen.getByRole('link', { name: en.platformAccountTokenCreateLink });
+    expect(
+      help.compareDocumentPosition(link) & Node.DOCUMENT_POSITION_FOLLOWING,
+      'the link follows the hint',
+    ).toBeTruthy();
+    expect(
+      link.compareDocumentPosition(steps) & Node.DOCUMENT_POSITION_FOLLOWING,
+      'the steps follow the link',
+    ).toBeTruthy();
+  });
+});
+
+describe('the tags of an account row (U-A6 and U-A7)', () => {
+  it('tags the row with the platform of the account, once, next to the name', async () => {
+    listAccounts().mockResolvedValue([account()]);
+    renderSection();
+    const link = await screen.findByRole('link', { name: 'The Octocat' });
+    const row = link.closest('li');
+
+    expect(row).not.toBeNull();
+    const tag = within(row!).getByText('GitHub');
+    // The platform name is rendered as a chip, not as plain text.
+    expect(tag.closest('.MuiChip-root')).not.toBeNull();
+    // The platform name is the tag now, and no longer a part of the
+    // details line: it appears in the row exactly once.
+    expect(within(row!).getAllByText('GitHub')).toHaveLength(1);
+    // The tag sits beside the name, in the title area of the row.
+    expect(
+      link.compareDocumentPosition(tag) & Node.DOCUMENT_POSITION_FOLLOWING,
+      'the tag follows the name',
+    ).toBeTruthy();
+  });
+
+  it('tags the row with the account type: personal for a user account', async () => {
+    listAccounts().mockResolvedValue([account()]);
+    renderSection();
+    await screen.findByRole('link', { name: 'The Octocat' });
+
+    expect(screen.getByText(en.platformAccountTypeUser)).toBeInTheDocument();
+    expect(screen.queryByText(en.platformAccountTypeOrganization)).not.toBeInTheDocument();
+  });
+
+  it('tags the row with the account type: organization for an organization account', async () => {
+    listAccounts().mockResolvedValue([account({ account_type: 'organization' })]);
+    renderSection();
+    await screen.findByRole('link', { name: 'The Octocat' });
+
+    expect(screen.getByText(en.platformAccountTypeOrganization)).toBeInTheDocument();
+    expect(screen.queryByText(en.platformAccountTypeUser)).not.toBeInTheDocument();
+  });
+});
+
 describe('platformAccount* copy (contract §4.4)', () => {
   const SECTION_KEYS = [
     'platformAccountSectionTitle',
@@ -964,6 +1155,10 @@ describe('platformAccount* copy (contract §4.4)', () => {
     'platformAccountTokenLabel',
     'platformAccountTokenPlaceholder',
     'platformAccountTokenHelp',
+    'platformAccountTokenCreateLink',
+    'platformAccountTokenSteps',
+    'platformAccountTypeUser',
+    'platformAccountTypeOrganization',
     'platformAccountAddAndVerify',
     'platformAccountReverify',
     'platformAccountRemove',
