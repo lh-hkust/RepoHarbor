@@ -303,7 +303,7 @@
 
 ## 平台账号
 
-平台账号是 Git 托管平台上的一个身份，通过粘贴访问令牌添加。令牌保存在服务端，只会出现在 `POST /api/platform-accounts` 的请求体中：**这些接口的响应体都不含令牌**。
+平台账号是 Git 托管平台上的一个身份，通过粘贴访问令牌或经 GitHub 的 OAuth 登录添加。令牌保存在服务端，只会出现在 `POST /api/platform-accounts` 的请求体中：**这些接口的响应体都不含令牌**。
 
 | 方法 | 路径 | 说明 |
 |--------|------|------|
@@ -315,6 +315,8 @@
 | `POST` | `/api/platform-accounts/:id/lists/:kind/sync` | 读取列表 `kind`（`starred` 或 `watched`）的全部页面并整体替换其快照。返回 `PlatformAccountListStatus`。最多读取 100 页；读满第 100 页后平台仍声明有下一页时 `truncated` 为 `true`。整次同步的预算为 60 秒。任一页出错或预算耗尽都会使请求以错误结束，并保留原有快照 |
 | `GET` | `/api/platform-accounts/:id/repos?list=starred&dock_id=&q=&only_actionable=&offset=0&limit=100` | 列表 `kind` 快照的一页。`list` 必填；`dock_id`、`q`、`only_actionable`、`offset`（默认 0）、`limit`（默认 100，上限 500）可选。返回 `PlatformAccountRepoPage` |
 | `GET` | `/api/platform-accounts/:id/avatar` | 账号的头像，由服务端从平台图床取回——与所有账号请求一样经全局代理设置发出——浏览器无需直连平台的图床。平台响应的 `Content-Type` 与缓存头（`Cache-Control`、`ETag`、`Last-Modified`、`Expires`）原样透传，浏览器的 `If-None-Match` / `If-Modified-Since` 一并转发，已缓存的头像可能因此返回 `304`。账号或头像不存在时返回 `404`；其他平台失败按账号错误码返回 |
+| `POST` | `/api/platform-accounts/oauth/start` | 发起 GitHub 的 OAuth 登录（请求体：`{ "method": "web" }` 或 `{ "method": "device" }`）。`web` 返回 `{ "session_id": "...", "authorize_url": "https://github.com/login/oauth/authorize?..." }`——浏览器被送往的授权页，GitHub 完成授权后重定向回本服务的 `/oauth/callback`（面向用户的页面，不是 API）；服务器不在回调端口上时，`web` 改为返回 `{ "fallback_to_device": true }`。`device` 返回 `{ "session_id": "...", "user_code": "WDJB-MJHT", "verification_uri": "https://github.com/login/device", "expires_in": 900, "interval": 5 }`。会话有效期为 15 分钟。不支持的平台返回 `400 account_platform_unsupported` |
+| `POST` | `/api/platform-accounts/oauth/poll` | 查询登录会话的进展（请求体：`{ "session_id": "..." }`）。用户尚未完成授权时返回 `{ "status": "pending" }`；登录成功添加账号后返回 `{ "status": "success", "account": PlatformAccount }`——与粘贴令牌走同一条管线，响应不含令牌；超过会话有效期返回 `{ "status": "expired" }`；用户拒绝授权返回 `{ "status": "denied" }`；登录本身失败返回 `{ "status": "error", "message": "..." }`。响应不携带轮询用的 `interval`：客户端按 start 应答的节奏轮询（设备流的 `interval`）——默认 5 秒——服务器在会话内部因 `slow_down` 放慢的节奏对客户端不可见。会话不存在时返回 `404` |
 
 ### 平台账号接口的响应
 

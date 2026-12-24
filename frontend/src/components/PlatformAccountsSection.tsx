@@ -19,6 +19,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import GitHub from '@mui/icons-material/GitHub';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import type { PlatformAccount } from '../domain';
@@ -28,6 +29,7 @@ import { EmptyState } from './shared/EmptyState';
 import { getAccountErrorMessageKey, getAccountErrorRetrySeconds } from '../utils/accountErrors';
 import type { TranslateFn } from '../utils/errorMapping';
 import { platformDisplayName } from '../utils/format';
+import { OAuthLoginDialog } from './OAuthLoginDialog';
 
 export interface PlatformAccountsSectionProps {
   onToast: (toast: { message: string; type: ToastType }) => void;
@@ -302,6 +304,9 @@ export function PlatformAccountsSection({ onToast }: PlatformAccountsSectionProp
   const [token, setToken] = useState('');
   const [addFailure, setAddFailure] = useState<{ error: unknown } | null>(null);
   const [pendingRemoval, setPendingRemoval] = useState<PlatformAccount | null>(null);
+  // True while the OAuth login dialog runs: the login button waits for it,
+  // so a second login cannot be started on top of a running one.
+  const [oauthOpen, setOauthOpen] = useState(false);
 
   // With a single platform there is nothing to choose, so no selector asks.
   const platform = providers.length === 1 ? providers[0] : selectedPlatform;
@@ -361,6 +366,18 @@ export function PlatformAccountsSection({ onToast }: PlatformAccountsSectionProp
     } else {
       onToast({ message: accountErrorText(t, result.error), type: 'error' });
     }
+  };
+
+  // A finished OAuth login closes its dialog, refreshes the list and tells
+  // the account the same way a pasted token does: the two ways to an
+  // account end in the same words.
+  const handleOAuthFinished = (account: PlatformAccount): void => {
+    setOauthOpen(false);
+    void reload();
+    onToast({
+      message: t('platformAccountAdded').replace('{login}', () => account.login),
+      type: 'success',
+    });
   };
 
   return (
@@ -485,6 +502,21 @@ export function PlatformAccountsSection({ onToast }: PlatformAccountsSectionProp
                 >
                   {t('platformAccountAddAndVerify')}
                 </Button>
+                {/* The other way to an account, beside the pasted token:
+                    GitHub's own sign-in, marked by GitHub's own mark. While
+                    its dialog runs, the button waits, so a login is never
+                    started on top of a running one. */}
+                <Button
+                  type="button"
+                  variant="outlined"
+                  size="small"
+                  onClick={() => setOauthOpen(true)}
+                  disabled={oauthOpen}
+                  startIcon={<GitHub />}
+                  sx={{ py: 1 }}
+                >
+                  {t('platformAccountOAuthButton')}
+                </Button>
               </Box>
               <Typography id={tokenHelpId} variant="caption" color="text.secondary">
                 {t('platformAccountTokenHelp')}
@@ -533,6 +565,13 @@ export function PlatformAccountsSection({ onToast }: PlatformAccountsSectionProp
           </Button>
         </DialogActions>
       </Dialog>
+
+      {/* Mounted only while a login runs, so every login starts with a
+          clean state of its own. Cancel stops the polls and leaves the
+          session to the server's own expiry. */}
+      {oauthOpen && (
+        <OAuthLoginDialog onCancel={() => setOauthOpen(false)} onFinished={handleOAuthFinished} />
+      )}
     </Box>
   );
 }

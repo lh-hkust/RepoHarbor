@@ -875,3 +875,62 @@ export interface PlatformAccountRepoQuery {
   offset?: number;
   limit?: number;
 }
+
+/**
+ * The OAuth flow a login runs: `web` sends the browser to GitHub and waits
+ * for the callback, `device` has the user type a code on GitHub's device
+ * page.
+ */
+export type OAuthMethod = 'web' | 'device';
+
+/**
+ * The start answer of the web flow: the page GitHub asks the user to sign
+ * in on, opened in a new tab, and the session the polls ask about.
+ */
+export interface OAuthWebStart {
+  session_id: string;
+  authorize_url: string;
+}
+
+/**
+ * The start answer when the browser cannot be sent back to this server —
+ * it does not serve the callback port — so the login runs the device flow
+ * instead.
+ */
+export interface OAuthDeviceFallback {
+  fallback_to_device: true;
+}
+
+/**
+ * The start answer of the device flow: the code the user types on
+ * GitHub's device page (`user_code`, at `verification_uri`), where it
+ * works for `expires_in` seconds, and the `interval` the polls of the
+ * session keep.
+ */
+export interface OAuthDeviceStart {
+  session_id: string;
+  user_code: string;
+  verification_uri: string;
+  expires_in: number;
+  interval: number;
+}
+
+/** The answer of `POST /api/platform-accounts/oauth/start`, by the flow it started. */
+export type OAuthStartAnswer = OAuthWebStart | OAuthDeviceFallback | OAuthDeviceStart;
+
+/**
+ * Where an OAuth login session stands, as a poll answers it: `pending`
+ * while the user has not finished, `success` once the account is in,
+ * `expired` past the session's lifetime, `denied` when the user refused
+ * the authorization, `error` when the login itself failed.
+ */
+export type OAuthLoginStatus = 'pending' | 'success' | 'expired' | 'denied' | 'error';
+
+/** The answer of `POST /api/platform-accounts/oauth/poll`. */
+export interface OAuthPollAnswer {
+  status: OAuthLoginStatus;
+  /** `success`: the account the login added. */
+  account?: PlatformAccount;
+  /** `error`: why the login failed. */
+  message?: string;
+}

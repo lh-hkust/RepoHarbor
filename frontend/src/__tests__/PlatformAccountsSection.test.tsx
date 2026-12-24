@@ -38,6 +38,8 @@ vi.mock('../api', async (importOriginal) => {
       addPlatformAccount: vi.fn(),
       verifyPlatformAccount: vi.fn(),
       deletePlatformAccount: vi.fn(),
+      oauthStart: vi.fn(),
+      oauthPoll: vi.fn(),
     },
   };
 });
@@ -47,6 +49,8 @@ const listAccounts = () => vi.mocked(api.listPlatformAccounts);
 const add = () => vi.mocked(api.addPlatformAccount);
 const verify = () => vi.mocked(api.verifyPlatformAccount);
 const remove = () => vi.mocked(api.deletePlatformAccount);
+const oauthStart = () => vi.mocked(api.oauthStart);
+const oauthPoll = () => vi.mocked(api.oauthPoll);
 
 const en = translations.en;
 const TOKEN = 'ghp_a_private_token_for_the_tests';
@@ -57,6 +61,9 @@ const TOKEN_LABEL = en.platformAccountTokenLabel;
 const REVERIFY_BUTTON = en.platformAccountReverify;
 const REMOVE_BUTTON = en.platformAccountRemove;
 const REMOVE_CONFIRM = en.platformAccountRemoveConfirm;
+const OAUTH_BUTTON = en.platformAccountOAuthButton;
+const OAUTH_WAITING_WEB = en.platformAccountOAuthWaitingWeb;
+const OAUTH_AUTHORIZE_URL = 'https://github.com/login/oauth/authorize?client_id=Ov23li&state=f61c6d1e8f7c4d22a1b3c5d7e9f0a2b4';
 
 /** A platform account in the shape the API returns. */
 function account(overrides: Partial<PlatformAccount> = {}): PlatformAccount {
@@ -147,6 +154,8 @@ beforeEach(() => {
   add().mockReset();
   verify().mockReset();
   remove().mockReset();
+  oauthStart().mockReset();
+  oauthPoll().mockReset();
   listProviders().mockResolvedValue({ platforms: ['github'] });
   listAccounts().mockResolvedValue([]);
 });
@@ -1144,6 +1153,118 @@ describe('the tags of an account row (U-A6 and U-A7)', () => {
   });
 });
 
+describe('F-A1: the sign-in button', () => {
+  it('sits beside the add form, marked with GitHub\'s own mark, ready to run', async () => {
+    renderSection();
+
+    const button = (await screen.findByRole('button', { name: OAUTH_BUTTON })) as HTMLButtonElement;
+    // In the add form's row, next to the add button — never a submit of its own.
+    expect(button.closest('form')).not.toBeNull();
+    expect(button.type).toBe('button');
+    expect(screen.getByRole('button', { name: ADD_BUTTON })).toBeInTheDocument();
+    // GitHub's own mark on it.
+    expect(button.querySelector('svg')).not.toBeNull();
+    // Ready to run, unlike the add button that waits for a token.
+    expect(button).toBeEnabled();
+  });
+
+  it('offers no sign-in while no platform supports accounts', async () => {
+    listProviders().mockResolvedValue({ platforms: [] });
+    renderSection();
+
+    expect(await screen.findByText(en.platformAccountNoProviders)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: OAUTH_BUTTON })).not.toBeInTheDocument();
+  });
+});
+
+describe('F-A2 and F-A8: the sign-in behind the button', () => {
+  it('starts the browser flow, opens the authorization page and waits in a dialog that disables the button', async () => {
+    const user = userEvent.setup();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    oauthStart().mockResolvedValue({ session_id: 'oauth-1', authorize_url: OAUTH_AUTHORIZE_URL });
+    renderSection();
+
+    // Taken before the dialog opens: while it is up, the modal hides the
+    // section behind it from the role queries.
+    const button = await screen.findByRole('button', { name: OAUTH_BUTTON });
+    await user.click(button);
+    await waitFor(() => expect(oauthStart()).toHaveBeenCalledWith('web'));
+    expect(open).toHaveBeenCalledWith(OAUTH_AUTHORIZE_URL, '_blank', 'noopener,noreferrer');
+    // The waiting dialog is up, with Cancel, and its button waits with it.
+    expect(await screen.findByText(OAUTH_WAITING_WEB)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: en.cancel })).toBeInTheDocument();
+    expect(button).toBeDisabled();
+  });
+});
+
+describe('F-A3 and F-A9: a finished sign-in', () => {
+  it('closes the dialog, refreshes the list and tells the account like a pasted token does', async () => {
+    vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    const added = account({ id: 'account-2', login: 'hubot', display_name: 'Hubot' });
+    listAccounts().mockResolvedValueOnce([]).mockResolvedValue([added]);
+    oauthStart().mockResolvedValue({ session_id: 'oauth-1', authorize_url: OAUTH_AUTHORIZE_URL });
+    oauthPoll().mockResolvedValueOnce({ status: 'pending' }).mockResolvedValue({ status: 'success', account: added });
+    const onToast = vi.fn();
+    renderSection(onToast);
+
+    await user.click(await screen.findByRole('button', { name: OAUTH_BUTTON }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5_000);
+    });
+    // The authorization page opened for the login.
+    expect(open).toHaveBeenCalledWith(OAUTH_AUTHORIZE_URL, '_blank', 'noopener,noreferrer');
+    // The dialog closed and its button came back.
+    expect(screen.queryByText(OAUTH_WAITING_WEB)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: OAUTH_BUTTON })).toBeEnabled();
+    // The list was read again and holds the account, rendered the way a pasted one is.
+    expect(listAccounts()).toHaveBeenCalledTimes(2);
+    const row = screen.getByRole('link', { name: 'Hubot' });
+    expect(row).toHaveAttribute('href', added.profile_url);
+    expect(within(row.closest('li') as HTMLElement).getByText('GitHub')).toBeInTheDocument();
+    expect(within(row.closest('li') as HTMLElement).getByText(en.platformAccountTypeUser)).toBeInTheDocument();
+    // The account is told the same way a pasted token is.
+    expect(onToast).toHaveBeenCalledWith({ message: 'Account hubot added', type: 'success' });
+    // The polls stopped with the finish.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(10_000);
+    });
+    expect(oauthPoll()).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('F-A7: Cancel', () => {
+  it('stops the login, closes the dialog and leaves the session to the server', async () => {
+    vi.useFakeTimers();
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    oauthStart().mockResolvedValue({ session_id: 'oauth-1', authorize_url: OAUTH_AUTHORIZE_URL });
+    oauthPoll().mockResolvedValue({ status: 'pending' });
+    renderSection();
+
+    await user.click(await screen.findByRole('button', { name: OAUTH_BUTTON }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    // The authorization page opened for the login.
+    expect(open).toHaveBeenCalledWith(OAUTH_AUTHORIZE_URL, '_blank', 'noopener,noreferrer');
+    fireEvent.click(screen.getByRole('button', { name: en.cancel }));
+
+    // The dialog closed and its button came back.
+    expect(screen.queryByText(OAUTH_WAITING_WEB)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: OAUTH_BUTTON })).toBeEnabled();
+    // The session was left alone: nothing was polled, and nothing but the polls speaks for it.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(30_000);
+    });
+    expect(oauthPoll()).not.toHaveBeenCalled();
+  });
+});
+
 describe('platformAccount* copy (contract §4.4)', () => {
   const SECTION_KEYS = [
     'platformAccountSectionTitle',
@@ -1170,6 +1291,21 @@ describe('platformAccount* copy (contract §4.4)', () => {
     'platformAccountAdded',
     'platformAccountVerified',
     'platformAccountRemoved',
+    'platformAccountOAuthButton',
+    'platformAccountOAuthTitle',
+    'platformAccountOAuthStarting',
+    'platformAccountOAuthWaitingWeb',
+    'platformAccountOAuthAuthorizeAgain',
+    'platformAccountOAuthDeviceHint',
+    'platformAccountOAuthDeviceCode',
+    'platformAccountOAuthCopyCode',
+    'platformAccountOAuthCodeCopied',
+    'platformAccountOAuthCopyFailed',
+    'platformAccountOAuthOpenDevicePage',
+    'platformAccountOAuthWaitingDevice',
+    'platformAccountOAuthExpired',
+    'platformAccountOAuthDenied',
+    'platformAccountOAuthFailed',
   ];
   const sectionKeys = (): string[] => Object.keys(en).filter((key) => key.startsWith('platformAccount')).sort();
   const placeholders = (copy: string): string[] => [...copy.matchAll(/\{[a-zA-Z]+\}/g)].map((match) => match[0]).sort();

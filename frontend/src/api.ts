@@ -18,6 +18,7 @@ import type {
   DiskScanStatus,
   PlatformAccount, PlatformAccountListStatus,
   PlatformAccountRepoPage, PlatformAccountRepoQuery, AccountListKind,
+  OAuthMethod, OAuthStartAnswer, OAuthPollAnswer,
 } from './domain';
 import { logger } from './utils/logger';
 
@@ -281,6 +282,15 @@ export const api = {
     req<{ status: string }>(`/platform-accounts/${id}`, { method: 'DELETE', timeoutMs: 90_000 }),
   syncPlatformAccountList: (id: string, kind: AccountListKind) =>
     req<PlatformAccountListStatus>(`/platform-accounts/${id}/lists/${kind}/sync`, { method: 'POST', timeoutMs: 120_000 }),
+  // The OAuth login of a platform account: start opens one of the two flows
+  // GitHub offers — the browser flow, or the device flow when the server
+  // cannot take the browser back — and poll answers where the session
+  // stands. The server may wait on GitHub behind both, so both take the
+  // long timeout of an account request.
+  oauthStart: (method: OAuthMethod) =>
+    req<OAuthStartAnswer>('/platform-accounts/oauth/start', { method: 'POST', body: JSON.stringify({ method }), timeoutMs: 90_000 }),
+  oauthPoll: (sessionId: string) =>
+    req<OAuthPollAnswer>('/platform-accounts/oauth/poll', { method: 'POST', body: JSON.stringify({ session_id: sessionId }), timeoutMs: 90_000 }),
   // The URL of an account's avatar through the server-side proxy: what the
   // avatar image of an account row points at, so the picture loads through
   // the server's network path — the global proxy included — instead of the

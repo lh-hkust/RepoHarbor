@@ -5,6 +5,13 @@ import type {
   AccountRepoCounts,
   AccountRepoState,
   AccountType,
+  OAuthDeviceFallback,
+  OAuthDeviceStart,
+  OAuthLoginStatus,
+  OAuthMethod,
+  OAuthPollAnswer,
+  OAuthStartAnswer,
+  OAuthWebStart,
   PlatformAccount,
   PlatformAccountListStatus,
   PlatformAccountRepo,
@@ -279,6 +286,31 @@ describe('platform account types (contract §4.1)', () => {
       limit?: number;
     }>();
   });
+
+  it('shapes the OAuth start and poll answers exactly as contracted', () => {
+    expectTypeOf<OAuthMethod>().toEqualTypeOf<'web' | 'device'>();
+    expectTypeOf<OAuthWebStart>().toEqualTypeOf<{
+      session_id: string;
+      authorize_url: string;
+    }>();
+    expectTypeOf<OAuthDeviceFallback>().toEqualTypeOf<{
+      fallback_to_device: true;
+    }>();
+    expectTypeOf<OAuthDeviceStart>().toEqualTypeOf<{
+      session_id: string;
+      user_code: string;
+      verification_uri: string;
+      expires_in: number;
+      interval: number;
+    }>();
+    expectTypeOf<OAuthStartAnswer>().toEqualTypeOf<OAuthWebStart | OAuthDeviceFallback | OAuthDeviceStart>();
+    expectTypeOf<OAuthLoginStatus>().toEqualTypeOf<'pending' | 'success' | 'expired' | 'denied' | 'error'>();
+    expectTypeOf<OAuthPollAnswer>().toEqualTypeOf<{
+      status: OAuthLoginStatus;
+      account?: PlatformAccount;
+      message?: string;
+    }>();
+  });
 });
 
 describe('platform account endpoints (contract §4.2)', () => {
@@ -327,6 +359,27 @@ describe('platform account endpoints (contract §4.2)', () => {
       name: 'listPlatformAccountRepos (watched)',
       call: (api) => api.listPlatformAccountRepos('acc-1', 'watched'),
       url: '/api/platform-accounts/acc-1/repos?list=watched',
+    },
+    {
+      name: 'oauthStart (web)',
+      call: (api) => api.oauthStart('web'),
+      url: '/api/platform-accounts/oauth/start',
+      method: 'POST',
+      body: JSON.stringify({ method: 'web' }),
+    },
+    {
+      name: 'oauthStart (device)',
+      call: (api) => api.oauthStart('device'),
+      url: '/api/platform-accounts/oauth/start',
+      method: 'POST',
+      body: JSON.stringify({ method: 'device' }),
+    },
+    {
+      name: 'oauthPoll',
+      call: (api) => api.oauthPoll('sess-1'),
+      url: '/api/platform-accounts/oauth/poll',
+      method: 'POST',
+      body: JSON.stringify({ session_id: 'sess-1' }),
     },
   ];
 
