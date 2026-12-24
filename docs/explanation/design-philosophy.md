@@ -73,3 +73,18 @@ The server resolves the listen port in this order (highest priority first):
 4. Default: `8427`
 
 This allows multiple test sessions to run in parallel by specifying different ports via CLI or environment variable.
+
+## LAN Access Ports
+
+RepoHarbor uses two ports for two separate listening surfaces:
+
+- **8427** — the local control plane. Bound to `127.0.0.1` only. Serves the main API, the SPA, and the LAN owner control plane (`/api/lan/*`). This port never accepts non-loopback connections.
+- **8428** — the LAN listener. Bound to a user-selected network interface (or all interfaces with confirmation). HTTPS only, no HTTP downgrade. This port serves the same API as 8427, with the same permissions, plus the public pairing endpoints.
+
+### Design trade-offs
+
+- **Two ports, not one.** A single port would require either mixing the local control plane with the LAN surface (making the control plane reachable from the network) or adding authentication to every local request. Two ports keep the local control plane loopback-only by construction.
+- **8428 fails closed, never falls back.** If port 8428 is taken, the LAN listener does not start. It never moves to another port — that would break the out-of-band fingerprint verification and the firewall expectations. The local host on 8427 is unaffected.
+- **Self-signed CA, not system CA.** The first connection requires the user to confirm the self-signed certificate in the browser. The SHA-256 fingerprint is shown in the owner panel for out-of-band verification — this is the only defense against a first-connection man-in-the-middle. RepoHarbor does not install a system CA and does not use ACME or public certificates.
+- **Control plane admission triple.** The local control plane on 8427 has no authentication and no CSRF protection — CORS only blocks reading cross-origin responses, not writing. To prevent cross-site and DNS rebinding attacks on `/api/lan/*`, every control-plane request must carry `X-RepoHarbor-Control: 1` (forcing a CORS preflight), have a loopback `Host` literal, and a non-`cross-site` `Sec-Fetch-Site`. This is an intentional trade-off: the owner panel and debugging scripts must carry the custom header, but the control plane is protected without adding authentication to the entire local API.
+- **Remote = local (parity).** A paired LAN device has the same privileges as the local host administrator. This is a deliberate choice: restricting remote capabilities would create a separate permission model that drifts from the local one. The control plane (enable, disable, invite, approve, revoke, certificate management) is the only thing that is strictly local.

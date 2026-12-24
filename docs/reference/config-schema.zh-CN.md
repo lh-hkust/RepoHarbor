@@ -162,3 +162,53 @@ v3 配置在导入时自动迁移到 v4：
 - `type` 从 `sourcePath` 和 URL 结构推断
 - `llm.apiKey` 始终被丢弃
 - 新字段（`logRetentionDays`、`logRetentionCount` 等）使用默认值
+
+## LAN 配置（`lan-config.json`）
+
+局域网访问的配置存储在独立文件 `<data_dir>/lan-config.json` 中，不属于主配置 schema，也不包含在配置导出和备份中。文件使用 `#[serde(default)]`，缺失文件或缺失字段时默认为关闭 LAN。
+
+```json
+{
+  "enabled": false,
+  "bind_address": null,
+  "bind_all_interfaces": false,
+  "bind_all_confirmed_at": null,
+  "port": 8428,
+  "tls": {
+    "material_dir": "lan-tls",
+    "cert_fingerprint_sha256": null,
+    "generated_at": null,
+    "not_after": null,
+    "san": []
+  },
+  "pairing": {
+    "invite_ttl_secs": 300,
+    "pending_ttl_secs": 900,
+    "max_concurrent_invites": 1
+  },
+  "session": {
+    "absolute_ttl_secs": 604800,
+    "renewal_allowed": false
+  },
+  "rate_limit": {
+    "unauthenticated_per_minute_per_ip": 30,
+    "pairing_redeem_per_minute_per_ip": 5,
+    "pairing_status_per_minute_per_ip": 30,
+    "global_per_minute": 120,
+    "backoff_max_secs": 30
+  }
+}
+```
+
+### 校验规则
+
+- `enabled` 默认 `false`。显式设为 `true` 后跨进程重启保持。
+- `bind_address` 必须是非 loopback、非 link-local、非 multicast、非 unspecified 的 IP 字面量，且不带 zone id。
+- `port` 不得为 0，不得等于 `8427`。
+- `bind_all_interfaces=true` 要求 `bind_all_confirmed_at` 存在。
+- `tls.material_dir` 必须为 `"lan-tls"`（唯一支持的值；恢复出厂设置只删除 `<data_dir>/lan-tls`）。
+- `rate_limit.global_per_minute` 不得小于任一每 IP 限速。
+- `rate_limit.backoff_max_secs` 必须在 1–30 范围内。
+- `session.renewal_allowed` 必须为 `false`。
+
+非法配置失败关闭：LAN 监听器不启动，本机端口 8427 不受影响。

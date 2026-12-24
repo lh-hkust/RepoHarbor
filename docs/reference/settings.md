@@ -75,3 +75,59 @@ The **Sync** tab of the settings page has an **Accounts** section below the plat
 - **Difference from the platform token:** the platform token is the credential RepoHarbor itself uses to call the platform API, for example to mirror repositories, to check releases or to classify them. The token of an account belongs to that login alone and serves only to read its starred and watched lists. Neither token is used in place of the other.
 - **Not exported with the configuration:** accounts, their tokens and their saved lists are not part of the configuration export, so importing a configuration on another installation brings no account along.
 - **Deleted by a factory reset:** a factory reset deletes every account together with its token and its lists, and the backup taken before the reset does not contain them either. To keep using an account afterwards, add it again.
+
+## LAN Access Configuration
+
+LAN access has its own configuration file, `<data_dir>/lan-config.json`. It is **not part of `Settings`** — the `Settings` model is a flat string-to-string map, and LAN configuration is nested JSON. The `lan-config.json` file is also excluded from the configuration export and from `config-backup.json`.
+
+### Fields and defaults
+
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `enabled` | boolean | `false` | Whether LAN access is on. Stays `true` across process restarts once explicitly enabled. A failed start never changes this value. |
+| `bind_address` | string \| null | `null` | IP literal of the interface to bind (e.g. `192.168.1.5`). Required when `enabled` is `true` and `bind_all_interfaces` is `false`. |
+| `bind_all_interfaces` | boolean | `false` | Bind every interface instead of one address. Requires `bind_all_confirmed_at`. |
+| `bind_all_confirmed_at` | string (ISO-8601) \| null | `null` | When the owner confirmed binding every interface. Missing means "not confirmed". |
+| `port` | integer | `8428` | LAN listener port. Must differ from 8427. A collision fails closed. |
+| `tls.material_dir` | string | `"lan-tls"` | Directory of CA and server certificate, relative to `<data_dir>`. Only the default `lan-tls` is accepted. |
+| `tls.cert_fingerprint_sha256` | string \| null | `null` | SHA-256 of the server certificate, recorded at issue time. |
+| `tls.generated_at` | string (ISO-8601) \| null | `null` | When the current certificate was issued. |
+| `tls.not_after` | string (ISO-8601) \| null | `null` | When the current certificate expires. |
+| `tls.san` | array | `[]` | SAN entries at issue time. Each entry is `{"type":"ip"|"dns","value":"..."}`. |
+| `pairing.invite_ttl_secs` | integer | `300` | How long an invite code can be redeemed. |
+| `pairing.pending_ttl_secs` | integer | `900` | How long a not-yet-collected pairing record is kept. |
+| `pairing.max_concurrent_invites` | integer | `1` | Maximum valid invites at the same time. |
+| `session.absolute_ttl_secs` | integer | `604800` | Absolute session lifetime (7 days). Sessions never renew. |
+| `session.renewal_allowed` | boolean | `false` | Must stay `false`. Sessions never renew. |
+| `rate_limit.unauthenticated_per_minute_per_ip` | integer | `30` | Per-IP rate limit for unauthenticated non-public requests. |
+| `rate_limit.pairing_redeem_per_minute_per_ip` | integer | `5` | Per-IP rate limit for `POST /lan/pairing/redeem`. |
+| `rate_limit.pairing_status_per_minute_per_ip` | integer | `30` | Per-IP rate limit for `POST /lan/pairing/status`. |
+| `rate_limit.global_per_minute` | integer | `120` | Global rate limit ceiling for all rate-limited requests. Must be ≥ any per-IP limit. |
+| `rate_limit.backoff_max_secs` | integer | `30` | Maximum backoff for a failing IP. Range 1–30. No long lockout. |
+
+### Validation rules
+
+An invalid configuration fails closed: LAN does not start, `8427` is unaffected. The following are rejected:
+
+- `bind_address` is loopback, link-local IPv6 (`fe80::/10`), link-local IPv4 (`169.254.0.0/16`), multicast, unspecified (`0.0.0.0` or `::`), broadcast, or carries a zone id.
+- `port` is 0 or equals 8427.
+- `bind_all_interfaces` is `true` but `bind_all_confirmed_at` is missing.
+- `global_per_minute` is smaller than any per-IP limit.
+- `backoff_max_secs` is outside 1–30.
+- `session.renewal_allowed` is `true`.
+- `tls.material_dir` is not `"lan-tls"`.
+
+### CLI and environment variables
+
+- `--lan-access=on` — enables LAN and starts listening in this process. Requires `--lan-bind <addr>` or `--lan-bind-all` with `--lan-bind-all-confirm` (mutually exclusive).
+- `--lan-access=off` — disables LAN: writes `enabled: false` to `lan-config.json` and invalidates all sessions. Persists across restarts.
+- `--lan-bind <addr>` — sets the bind address.
+- `--lan-port <port>` — sets the LAN port.
+- `--lan-bind-all` — bind all interfaces (requires `--lan-bind-all-confirm`).
+- `REPOHARBOR_LAN_ACCESS=off` — forces LAN off for this process only. Does **not** rewrite `lan-config.json`; the next process without this variable resumes according to the persisted configuration. When this variable is in effect, `POST /api/lan/enable` returns `409 forced_off_by_env`.
+
+### Lifecycle behavior
+
+- **After a host pause**: LAN stops and all sessions are invalidated. After resume, LAN does **not** restart automatically — the owner must re-enable it.
+- **After a restart** (`POST /api/settings/restart` or normal restart): LAN **resumes automatically** if `enabled` was `true`. Paired devices **do not need to pair again** — sessions survive the restart.
+- **After a factory reset**: all LAN material is deleted. LAN is fully off. The owner must reconfigure and re-enable from scratch.

@@ -162,3 +162,53 @@ v3 configurations are automatically migrated to v4 on import:
 - `type` is inferred from `sourcePath` and URL structure
 - `llm.apiKey` is always discarded
 - Default values are applied for new fields (`logRetentionDays`, `logRetentionCount`, etc.)
+
+## LAN Configuration (`lan-config.json`)
+
+LAN access stores its configuration in a separate file, `<data_dir>/lan-config.json`. It is not part of the main configuration schema and is excluded from configuration export and backup. The file uses `#[serde(default)]`, so a missing file or missing fields default to a disabled LAN.
+
+```json
+{
+  "enabled": false,
+  "bind_address": null,
+  "bind_all_interfaces": false,
+  "bind_all_confirmed_at": null,
+  "port": 8428,
+  "tls": {
+    "material_dir": "lan-tls",
+    "cert_fingerprint_sha256": null,
+    "generated_at": null,
+    "not_after": null,
+    "san": []
+  },
+  "pairing": {
+    "invite_ttl_secs": 300,
+    "pending_ttl_secs": 900,
+    "max_concurrent_invites": 1
+  },
+  "session": {
+    "absolute_ttl_secs": 604800,
+    "renewal_allowed": false
+  },
+  "rate_limit": {
+    "unauthenticated_per_minute_per_ip": 30,
+    "pairing_redeem_per_minute_per_ip": 5,
+    "pairing_status_per_minute_per_ip": 30,
+    "global_per_minute": 120,
+    "backoff_max_secs": 30
+  }
+}
+```
+
+### Validation rules
+
+- `enabled` defaults to `false`. An explicit `true` persists across restarts.
+- `bind_address` must be a non-loopback, non-link-local, non-multicast, non-unspecified IP literal without a zone id.
+- `port` must be non-zero and must not equal `8427`.
+- `bind_all_interfaces=true` requires `bind_all_confirmed_at` to be present.
+- `tls.material_dir` must be `"lan-tls"` (the only supported value; a factory reset removes only `<data_dir>/lan-tls`).
+- `rate_limit.global_per_minute` must be ≥ every per-IP limit.
+- `rate_limit.backoff_max_secs` must be in the range 1–30.
+- `session.renewal_allowed` must be `false`.
+
+An invalid configuration fails closed: the LAN listener does not start, and the local host on port 8427 is unaffected.

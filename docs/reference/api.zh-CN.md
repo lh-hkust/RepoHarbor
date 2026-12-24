@@ -356,3 +356,75 @@
 | `POST` | `/api/items/:id/destinations` | 添加目标（遗留） |
 | `PATCH` | `/api/items/:id/destinations/:destId` | 更新目标（遗留） |
 | `DELETE` | `/api/items/:id/destinations/:destId` | 删除目标（遗留） |
+
+## 局域网访问
+
+局域网访问在端口 **8428** 上新增一个 HTTPS 监听器，提供与本机（`127.0.0.1:8427`）相同的 API 和相同的权限。**默认关闭**，需显式启用。
+
+### 响应头
+
+| 头 | 适用范围 | 说明 |
+|----|---------|------|
+| `X-RepoHarbor-Lan: 1` | LAN 监听器（8428）的每个响应 | 标记响应来自 LAN 管线。前端据此区分 LAN 的 401（跳转配对页）与本机的 401。 |
+
+### 请求头
+
+| 头 | 要求位置 | 说明 |
+|----|---------|------|
+| `X-RepoHarbor-Control: 1` | 8427 上的每个 `/api/lan/*` 请求 | 控制面的强制自定义头。跨站请求因此必然触发 CORS 预检，被 loopback CORS 策略挡下。 |
+| `X-Lan-Poll-Token: <token>` | 8428 上的 `POST /lan/pairing/status` | 携带兑换响应签发的 `poll_token`，也可放在请求体中。**不得**放在 query string 中。 |
+| `X-CSRF-Token: <token>` | 8428 上每个已认证的非幂等请求 | CSRF 令牌，从 `lan_csrf` cookie 读取。所有写操作必须携带。 |
+
+### Cookie
+
+| Cookie | 属性 | 说明 |
+|--------|------|------|
+| `lan_session` | `HttpOnly`、`Secure`、`SameSite=Strict`、`Path=/`、host-only | 会话令牌。配对批准时签发。绝对到期 7 天，不续期。 |
+| `lan_csrf` | `Secure`、`SameSite=Strict`、`Path=/`、host-only、**非** `HttpOnly` | CSRF 令牌。与 `lan_session` 一并签发。前端读取后填入 `X-CSRF-Token`。 |
+
+### 公开配对端点（8428，无需会话）
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/lan/pairing` | 服务端渲染的配对页（HTML，带 CSP）。不反射任何用户输入。 |
+| `GET` | `/lan/assets/pairing.js` | 配对页脚本。`/lan/assets/` 下只服务 `pairing.js` 和 `pairing.css`。 |
+| `GET` | `/lan/assets/pairing.css` | 配对页样式。 |
+| `POST` | `/lan/pairing/redeem` | 兑换邀请码。请求体：`{"invite":"<code>","device_name":"<name>"}`。返回 `202 {"state":"pending","poll_token":"..."}`。不签发会话。 |
+| `POST` | `/lan/pairing/status` | 轮询配对状态。需要 `X-Lan-Poll-Token` 头（或请求体字段）。返回 `200 {"state":"pending"}` 或 `200 {"state":"approved"}` + `Set-Cookie: lan_session` + `Set-Cookie: lan_csrf`，或 `200 {"state":"rejected"}`。 |
+
+8428 上其他路径在无有效会话时一律返回 `401 {"error":"unauthenticated"}`。
+
+### 控制面端点（8427，仅 loopback）
+
+控制面注册在本机（`127.0.0.1:8427`），**在 LAN 监听器（8428）上不可达**。每个 `/api/lan/*` 请求必须通过**准入三件套**：
+
+1. 存在 `X-RepoHarbor-Control: 1` 请求头。
+2. `Host` 为 loopback 字面量（`127.0.0.1`、`localhost` 或 `[::1]`），且 `Origin`（存在时）为 `http://127.0.0.1:<port>`、`http://localhost:<port>` 或 `http://[::1]:<port>`，端口匹配。
+3. `Sec-Fetch-Site` 不为 `cross-site`。
+
+| 方法 | 路径 | 说明 |
+|------|------|------|
+| `GET` | `/api/lan/settings` | 读取 LAN 配置。 |
+| `PUT` | `/api/lan/settings` | 写入 LAN 配置（绑定地址、端口、配对/会话/限速字段）。校验失败返回 `400 invalid_lan_config`。 |
+| `GET` | `/api/lan/status` | 运行状态：`enabled`、`listening`、`bind_address`、`bind_all_interfaces`、`port`、`stopped_by`、`last_error`、`last_error_at`、`san`、`cert_fingerprint_sha256`、`sessions_count`、`pending_count`。 |
+| `GET` | `/api/lan/interfaces` | 枚举本机非 loopback、非 link-local 的单播地址。每项含 `address`、`family`（`ipv4`/`ipv6`）和 `in_san`。 |
+| `POST` | `/api/lan/enable` | 启动 LAN 监听器。物料缺失时自动生成证书。端口冲突返回 `409 port_in_use`，证书错误返回 `409 cert_expired`/`cert_san_mismatch`/`cert_invalid`，环境变量强制关闭返回 `409 forced_off_by_env`。 |
+| `POST` | `/api/lan/disable` | 停止 LAN 监听器并作废全部会话。 |
+| `GET` | `/api/lan/cert/fingerprint` | 服务器证书 SHA-256 指纹（供带外核对）。 |
+| `GET` | `/api/lan/cert/ca` | 下载 CA 证书（PEM）。需要准入三件套。 |
+| `POST` | `/api/lan/cert/resign` | 重新签发 CA 和服务器证书，作废全部会话。 |
+| `POST` | `/api/lan/invites` | 生成邀请码（最多 1 个有效）。已存在返回 `409 invite_limit_reached`。 |
+| `GET` | `/api/lan/invites` | 列出当前有效邀请。 |
+| `DELETE` | `/api/lan/invites/:id` | 作废邀请。 |
+| `GET` | `/api/lan/pending` | 列出待批准的配对请求。每项含 `id`、`device_name`、`peer_ip`、`requested_at`、`expires_at`、`invite_seq`、`state`（`pending`/`approved`/`rejected`）和 `decided_at`。 |
+| `POST` | `/api/lan/pending/:id/approve` | 批准待批准请求。不创建会话——设备需轮询领取会话。 |
+| `POST` | `/api/lan/pending/:id/reject` | 拒绝待批准请求。 |
+| `GET` | `/api/lan/sessions` | 列出活跃会话。每项含 `id`、`device_name`、`authority`、`issued_at`、`expires_at`、`last_seen_at`。 |
+| `DELETE` | `/api/lan/sessions/:id` | 撤销单个会话。 |
+| `POST` | `/api/lan/sessions/revoke-all` | 撤销全部会话。 |
+
+LAN 上下文未安装或已封存（恢复出厂设置后）时，每个 `/api/lan/*` 端点返回 `503 {"error":"lan_unavailable"}`。
+
+### `/api/fs/open` 在 LAN 上的行为
+
+`/api/fs/open`（打开本机文件夹）对已认证的 LAN 会话可用。来源守卫接受携带 `LanAuthenticated` 扩展标记（由 LAN 管线在会话认证后注入）且 `Origin` 与 LAN authority 匹配的请求。loopback 上的行为不变。

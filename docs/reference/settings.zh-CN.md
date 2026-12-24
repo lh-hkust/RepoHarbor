@@ -75,3 +75,59 @@
 - **与平台令牌的区别：**平台令牌是 RepoHarbor 自身调用平台 API 时使用的凭据，例如用于镜像仓库、检查 Release 或分类仓库；账号的令牌只属于该登录名，只用于读取它的星标与关注列表。两者不能互相代替。
 - **不随配置导出：**账号、账号的令牌以及已保存的列表都不在配置导出的内容里，因此在其他安装上导入配置不会带来任何账号。
 - **恢复出厂设置会删除账号：**恢复出厂设置会删除全部账号及其令牌和列表，重置前所做的备份也不包含它们。之后如需继续使用，请重新添加账号。
+
+## 局域网访问配置
+
+局域网访问有独立的配置文件 `<data_dir>/lan-config.json`，**不进 `Settings`**——`Settings` 是扁平的字符串映射模型，LAN 配置是嵌套 JSON。`lan-config.json` 也不包含在配置导出和 `config-backup.json` 中。
+
+### 字段与默认值
+
+| 字段 | 类型 | 默认值 | 说明 |
+|------|------|--------|------|
+| `enabled` | 布尔 | `false` | 是否开启 LAN 访问。显式启用后跨进程重启保持为 `true`。启动失败不改写此值。 |
+| `bind_address` | 字符串 \| null | `null` | 绑定网卡的 IP 字面量（如 `192.168.1.5`）。`enabled` 为 `true` 且 `bind_all_interfaces` 为 `false` 时必填。 |
+| `bind_all_interfaces` | 布尔 | `false` | 绑定全部网卡。需要 `bind_all_confirmed_at`。 |
+| `bind_all_confirmed_at` | 字符串（ISO-8601）\| null | `null` | owner 确认绑定全部网卡的时间。缺失表示未确认。 |
+| `port` | 整数 | `8428` | LAN 监听端口。不得等于 8427。冲突失败关闭。 |
+| `tls.material_dir` | 字符串 | `"lan-tls"` | CA 与服务器证书目录，相对 `<data_dir>`。只接受默认值 `lan-tls`。 |
+| `tls.cert_fingerprint_sha256` | 字符串 \| null | `null` | 服务器证书的 SHA-256，签发时记录。 |
+| `tls.generated_at` | 字符串（ISO-8601）\| null | `null` | 当前证书签发时间。 |
+| `tls.not_after` | 字符串（ISO-8601）\| null | `null` | 当前证书到期时间。 |
+| `tls.san` | 数组 | `[]` | 签发时的 SAN 条目。每项为 `{"type":"ip"|"dns","value":"..."}`。 |
+| `pairing.invite_ttl_secs` | 整数 | `300` | 邀请码可兑换时长（秒）。 |
+| `pairing.pending_ttl_secs` | 整数 | `900` | 未取走的配对记录保留时长（秒）。 |
+| `pairing.max_concurrent_invites` | 整数 | `1` | 同时有效的邀请码上限。 |
+| `session.absolute_ttl_secs` | 整数 | `604800` | 会话绝对生存期（7 天）。会话不续期。 |
+| `session.renewal_allowed` | 布尔 | `false` | 必须为 `false`。会话不续期。 |
+| `rate_limit.unauthenticated_per_minute_per_ip` | 整数 | `30` | 未认证非公开请求的每 IP 每分钟限速。 |
+| `rate_limit.pairing_redeem_per_minute_per_ip` | 整数 | `5` | `POST /lan/pairing/redeem` 的每 IP 每分钟限速。 |
+| `rate_limit.pairing_status_per_minute_per_ip` | 整数 | `30` | `POST /lan/pairing/status` 的每 IP 每分钟限速。 |
+| `rate_limit.global_per_minute` | 整数 | `120` | 全部限速请求的全局每分钟上限。不得小于任一每 IP 限速。 |
+| `rate_limit.backoff_max_secs` | 整数 | `30` | 失败 IP 的最大退避秒数。范围 1–30。不做长时锁定。 |
+
+### 校验规则
+
+非法配置失败关闭：LAN 不启动，`8427` 不受影响。以下情况被拒绝：
+
+- `bind_address` 为 loopback、link-local IPv6（`fe80::/10`）、link-local IPv4（`169.254.0.0/16`）、multicast、unspecified（`0.0.0.0` 或 `::`）、broadcast 或带 zone id。
+- `port` 为 0 或等于 8427。
+- `bind_all_interfaces` 为 `true` 但 `bind_all_confirmed_at` 缺失。
+- `global_per_minute` 小于任一每 IP 限速。
+- `backoff_max_secs` 不在 1–30 范围内。
+- `session.renewal_allowed` 为 `true`。
+- `tls.material_dir` 不为 `"lan-tls"`。
+
+### CLI 与环境变量
+
+- `--lan-access=on` — 启用 LAN 并在本次启动时开始监听。需要 `--lan-bind <addr>` 或 `--lan-bind-all` 加 `--lan-bind-all-confirm`（二者互斥）。
+- `--lan-access=off` — 停用 LAN：把 `enabled` 写为 `false` 并作废全部会话。跨进程重启保持关闭。
+- `--lan-bind <addr>` — 设置绑定地址。
+- `--lan-port <port>` — 设置 LAN 端口。
+- `--lan-bind-all` — 绑定全部网卡（需要 `--lan-bind-all-confirm`）。
+- `REPOHARBOR_LAN_ACCESS=off` — 仅在本次进程运行期间强制关闭 LAN。**不改写** `lan-config.json`；下次不带该变量启动时按持久化配置自动恢复。该变量生效时 `POST /api/lan/enable` 返回 `409 forced_off_by_env`。
+
+### 生命周期行为
+
+- **宿主暂停之后**：LAN 停止并作废全部会话。恢复后 LAN **不自动重启**——owner 需显式重新启用。
+- **重启之后**（`POST /api/settings/restart` 或正常重启）：`enabled` 为 `true` 时 LAN **自动恢复**。已配对设备**无需重新配对**——会话在重启后仍然有效。
+- **恢复出厂设置之后**：所有 LAN 物料被删除。LAN 完全关闭。owner 需重新配置并从头启用。

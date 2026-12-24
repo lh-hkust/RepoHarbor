@@ -74,3 +74,27 @@
 ```json
 { "error": "The platform rejected the access token", "error_category": "auth", "status": 401, "error_code": "account_invalid_token" }
 ```
+
+## 局域网访问错误码
+
+局域网访问使用一组封闭的错误码。每个错误响应的响应体为 `{"error":"<code>"}`，并附带对应的 HTTP 状态码。
+
+| 错误码 | HTTP | 含义 |
+|--------|------|------|
+| `unauthenticated` | 401 | 无有效会话，或会话已过期、已撤销或绑定到其他 authority。LAN 监听器上无有效会话访问非公开路径时也返回此码。 |
+| `pairing_rejected` | 401 | 邀请码不存在、已兑换、已过期或已作废，或 `poll_token` 缺失、无效或已使用。统一响应体，不区分原因。 |
+| `forbidden` | 403 | 控制面在 LAN 上被访问，或 `Host`/`Origin`/`Sec-Fetch-Site`/CSRF 校验失败，或控制面准入三件套不满足。 |
+| `invalid_request` | 401 | 请求体非法：未知字段、设备名为空或超长、邀请码非规范 base32。 |
+| `invalid_lan_config` | 400 | LAN 配置违反校验规则。不报告具体规则。 |
+| `not_found` | 404 | 控制面资源不存在：邀请、配对请求或会话 ID 未知或已消失。 |
+| `lan_disabled` | 409 | LAN 未启用时调用了控制面动作。 |
+| `lan_unavailable` | 503 | LAN 上下文未安装或已封存（恢复出厂设置后）。每个 `/api/lan/*` 端点均返回此码。 |
+| `port_in_use` | 409 | LAN 端口（默认 8428）被占用。监听器绝不换到其他端口。 |
+| `cert_missing` | 409 | 证书物料缺失且无法生成。 |
+| `cert_expired` | 409 | 服务器证书已过期或尚未生效。通过 `POST /api/lan/cert/resign` 重新签发。 |
+| `cert_san_mismatch` | 409 | 绑定地址不在证书 SAN 中。通过 `POST /api/lan/cert/resign` 重新签发。 |
+| `cert_invalid` | 409 | 证书物料存在但不可用：文件损坏、私钥与证书不配对、CA 不是 CA、服务器证书不是由物料中的 CA 签发。通过 `POST /api/lan/cert/resign` 重新签发。 |
+| `forced_off_by_env` | 409 | 环境变量 `REPOHARBOR_LAN_ACCESS=off` 在本次进程中生效。需去掉该变量并重启进程后才能启用 LAN。 |
+| `invite_limit_reached` | 409 | 已存在有效邀请码，无法创建新邀请。 |
+| `rate_limited` | 429 | 限速命中。响应附带 `Retry-After` 头。 |
+| `tls_material_dir_unsupported` | 400 | `tls.material_dir` 不为 `"lan-tls"`。只支持默认目录。 |

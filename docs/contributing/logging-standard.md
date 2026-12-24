@@ -107,3 +107,47 @@ Every `error!` or `warn!` in a failure path must include:
 - User's `RUST_LOG` is always respected — no hardcoded overrides
 - Panic hook captures backtrace
 - Startup banner logs version, data directory, and effective log level
+
+## LAN Access Logging
+
+LAN access uses the `lan:` module prefix for all structured log entries.
+
+### Module prefix
+
+Every LAN log entry uses the `lan:` prefix, followed by a lowercase past-tense description:
+
+```
+lan: enabled lan listener
+lan: revoked session
+lan: rejected control plane request
+```
+
+### Secret fields
+
+The following fields must **never** appear in logs:
+
+- **Invite codes** — only the digest (SHA-256) is stored; the plaintext is never logged.
+- **`poll_token`** — only the hash is stored; the plaintext is never logged.
+- **Session tokens** — only the hash is stored; the plaintext is never logged.
+- **CSRF tokens** — never logged.
+- **Certificate private keys** — never logged, never exported.
+- **Platform tokens** — never logged.
+- **LLM API keys** — never logged.
+- **URLs with credentials** — run through `redact_credentials()` before logging.
+
+### Remote request audit
+
+Remote non-idempotent requests on the LAN listener record:
+
+- `session_id` — the session identifier (not a credential).
+- `peer_ip` — the socket peer address.
+- `method` — the HTTP method.
+- `path` — the request path (sanitized: control characters stripped).
+
+### Lifecycle and control-plane audit
+
+Lifecycle events (generate invite, approve, reject, revoke, revoke-all, enable, disable, resign, SAN drift, certificate expiry rejection, runtime stop trigger) are logged at `info!` or `warn!` level. Control-plane write operations and refused requests are also logged. Refused requests log only the method and path category, never the `Origin` or other header values (beyond the fact of refusal).
+
+### Sanitization
+
+All remote-supplied strings are sanitized (control characters and `\r\n` stripped) before being written to logs to prevent log injection. Audit functions (`sanitize_log_text`, `sanitize_path`, `sanitize_url`) are provided by the `lan::audit` module and must be used by all LAN code paths.

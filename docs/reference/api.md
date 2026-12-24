@@ -393,3 +393,75 @@ The failures that come from the platform carry an `error_code`, and so does the 
 | `POST` | `/api/items/:id/destinations` | Add a destination (legacy) |
 | `PATCH` | `/api/items/:id/destinations/:destId` | Update a destination (legacy) |
 | `DELETE` | `/api/items/:id/destinations/:destId` | Delete a destination (legacy) |
+
+## LAN Access
+
+LAN access adds a second HTTPS listener on port **8428** that serves the same API as the local host (`127.0.0.1:8427`), with the same permissions. It is **off by default** and must be explicitly enabled.
+
+### Response headers
+
+| Header | Scope | Description |
+|--------|-------|-------------|
+| `X-RepoHarbor-Lan: 1` | Every response from the LAN listener (8428) | Marks the response as coming from the LAN pipeline. The frontend uses it to distinguish a LAN 401 (redirect to pairing page) from a local 401. |
+
+### Request headers
+
+| Header | Where required | Description |
+|--------|----------------|-------------|
+| `X-RepoHarbor-Control: 1` | Every `/api/lan/*` request on 8427 | Mandatory custom header for the control plane. Forces a CORS preflight from cross-origin requests, which the loopback CORS policy blocks. |
+| `X-Lan-Poll-Token: <token>` | `POST /lan/pairing/status` on 8428 | Carries the `poll_token` that the redeem response issued. May also be sent in the request body. Must **not** be put in the query string. |
+| `X-CSRF-Token: <token>` | Every authenticated non-idempotent request on 8428 | The CSRF token, read from the `lan_csrf` cookie. Required for all state-changing operations. |
+
+### Cookies
+
+| Cookie | Attributes | Description |
+|--------|------------|-------------|
+| `lan_session` | `HttpOnly`, `Secure`, `SameSite=Strict`, `Path=/`, host-only | The session token. Issued when pairing is approved. Absolute expiry of 7 days, no renewal. |
+| `lan_csrf` | `Secure`, `SameSite=Strict`, `Path=/`, host-only, **not** `HttpOnly` | The CSRF token. Issued together with `lan_session`. Read by the frontend to populate `X-CSRF-Token`. |
+
+### Public pairing endpoints (8428, no session required)
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/lan/pairing` | Serves the server-rendered pairing page (HTML with CSP). Does not reflect any user input. |
+| `GET` | `/lan/assets/pairing.js` | Pairing page script. Only `pairing.js` and `pairing.css` are served under `/lan/assets/`. |
+| `GET` | `/lan/assets/pairing.css` | Pairing page stylesheet. |
+| `POST` | `/lan/pairing/redeem` | Redeem an invite code. Body: `{"invite":"<code>","device_name":"<name>"}`. Returns `202 {"state":"pending","poll_token":"..."}`. No session is issued. |
+| `POST` | `/lan/pairing/status` | Poll the pairing state. Requires `X-Lan-Poll-Token` header (or body field). Returns `200 {"state":"pending"}` or `200 {"state":"approved"}` + `Set-Cookie: lan_session` + `Set-Cookie: lan_csrf`, or `200 {"state":"rejected"}`. |
+
+All other paths on 8428 without a valid session return `401 {"error":"unauthenticated"}`.
+
+### Control plane endpoints (8427, loopback only)
+
+The control plane is registered on the local host (`127.0.0.1:8427`) and is **never reachable from the LAN listener (8428)**. Every `/api/lan/*` request must pass the **admission triple**:
+
+1. `X-RepoHarbor-Control: 1` header present.
+2. `Host` is a loopback literal (`127.0.0.1`, `localhost` or `[::1]`), and `Origin` (when present) is `http://127.0.0.1:<port>`, `http://localhost:<port>` or `http://[::1]:<port>` with matching port.
+3. `Sec-Fetch-Site` is not `cross-site`.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/lan/settings` | Read the LAN configuration. |
+| `PUT` | `/api/lan/settings` | Write the LAN configuration (bind address, port, pairing/session/rate-limit fields). Returns `400 invalid_lan_config` on validation failure. |
+| `GET` | `/api/lan/status` | Running state: `enabled`, `listening`, `bind_address`, `bind_all_interfaces`, `port`, `stopped_by`, `last_error`, `last_error_at`, `san`, `cert_fingerprint_sha256`, `sessions_count`, `pending_count`. |
+| `GET` | `/api/lan/interfaces` | Lists non-loopback, non-link-local unicast addresses of this machine. Each entry has `address`, `family` (`ipv4`/`ipv6`) and `in_san`. |
+| `POST` | `/api/lan/enable` | Start the LAN listener. Generates certificate material if missing. Returns `409` on port conflict (`port_in_use`), certificate errors (`cert_expired`, `cert_san_mismatch`, `cert_invalid`), `forced_off_by_env` or `invite_limit_reached` is not applicable here. |
+| `POST` | `/api/lan/disable` | Stop the LAN listener and invalidate all sessions. |
+| `GET` | `/api/lan/cert/fingerprint` | Server certificate SHA-256 fingerprint (for out-of-band verification). |
+| `GET` | `/api/lan/cert/ca` | Download the CA certificate (PEM). Requires the admission triple. |
+| `POST` | `/api/lan/cert/resign` | Re-issue the CA and server certificate, invalidating all sessions. |
+| `POST` | `/api/lan/invites` | Generate an invite code (at most 1 valid). Returns `409 invite_limit_reached` if one already exists. |
+| `GET` | `/api/lan/invites` | List currently valid invites. |
+| `DELETE` | `/api/lan/invites/:id` | Revoke an invite. |
+| `GET` | `/api/lan/pending` | List pending pairing requests. Each entry has `id`, `device_name`, `peer_ip`, `requested_at`, `expires_at`, `invite_seq`, `state` (`pending`/`approved`/`rejected`) and `decided_at`. |
+| `POST` | `/api/lan/pending/:id/approve` | Approve a pending request. Does not create a session — the device must poll to collect its session. |
+| `POST` | `/api/lan/pending/:id/reject` | Reject a pending request. |
+| `GET` | `/api/lan/sessions` | List active sessions. Each entry has `id`, `device_name`, `authority`, `issued_at`, `expires_at`, `last_seen_at`. |
+| `DELETE` | `/api/lan/sessions/:id` | Revoke a single session. |
+| `POST` | `/api/lan/sessions/revoke-all` | Revoke all sessions. |
+
+When the LAN context is not installed or is sealed (after a factory reset), every `/api/lan/*` endpoint returns `503 {"error":"lan_unavailable"}`.
+
+### `/api/fs/open` on LAN
+
+The `/api/fs/open` endpoint, which opens a local folder, is available to authenticated LAN sessions. The source guard accepts requests that carry the `LanAuthenticated` extension marker (injected by the LAN pipeline after session authentication) and whose `Origin` matches the LAN authority. On loopback, the behavior is unchanged.

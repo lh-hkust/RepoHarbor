@@ -74,3 +74,27 @@ Example — the platform rejected the token of a stored account:
 ```json
 { "error": "The platform rejected the access token", "error_category": "auth", "status": 401, "error_code": "account_invalid_token" }
 ```
+
+## LAN Access Error Codes
+
+LAN access uses a closed set of error codes. Every error response has the body `{"error":"<code>"}` with the corresponding HTTP status code.
+
+| Code | HTTP | Meaning |
+|------|------|---------|
+| `unauthenticated` | 401 | No valid session, or a session that is expired, revoked, or bound to another authority. Also returned on the LAN listener for any non-public path without a valid session. |
+| `pairing_rejected` | 401 | An invite code is unknown, consumed, expired or revoked, or a `poll_token` is missing, invalid or already used. All share one body — the reason is never told apart. |
+| `forbidden` | 403 | The control plane was reached over LAN, or a `Host`/`Origin`/`Sec-Fetch-Site`/CSRF check failed, or the control-plane admission triple was not satisfied. |
+| `invalid_request` | 400 | The request body is malformed: an unknown field, a device name that is empty or too long, or an invite code that is not canonical base32. |
+| `invalid_lan_config` | 400 | The LAN configuration violates a validation rule. The specific rule is not reported. |
+| `not_found` | 404 | A control-plane resource does not exist: an invite, a pairing request or a session id that is unknown or already gone. |
+| `lan_disabled` | 409 | A control-plane action was called while LAN access is off. |
+| `lan_unavailable` | 503 | The LAN context is not installed or is sealed (as after a factory reset). Every `/api/lan/*` endpoint answers this. |
+| `port_in_use` | 409 | The LAN port (default 8428) is taken. The listener never moves to another port. |
+| `cert_missing` | 409 | The certificate material is missing and could not be generated. |
+| `cert_expired` | 409 | The server certificate is expired or not yet valid. Reissue via `POST /api/lan/cert/resign`. |
+| `cert_san_mismatch` | 409 | The binding address is not covered by the certificate SAN. Reissue via `POST /api/lan/cert/resign`. |
+| `cert_invalid` | 409 | The certificate material exists but is unusable: files are corrupt, the private key does not match the certificate, the CA is not a CA, or the server certificate was not signed by the material's CA. Reissue via `POST /api/lan/cert/resign`. |
+| `forced_off_by_env` | 409 | `REPOHARBOR_LAN_ACCESS=off` is in effect for this process. Remove the variable and restart to enable LAN. |
+| `invite_limit_reached` | 409 | An invite is still valid, so no new one can be created. |
+| `rate_limited` | 429 | A rate limit was hit. The response carries a `Retry-After` header. |
+| `tls_material_dir_unsupported` | 400 | `tls.material_dir` is not `"lan-tls"`. Only the default directory is supported. |
