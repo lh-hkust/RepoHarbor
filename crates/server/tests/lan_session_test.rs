@@ -21,11 +21,11 @@ use repoharbor_server::lan::config::{
     LanConfig, LanPairingConfig, LanSanEntry, LanSanEntryType, LanSessionConfig,
 };
 use repoharbor_server::lan::pairing::{
-    constant_time_eq, normalize_invite_code, LanCredentialStore, PairingError, PollOutcome,
+    constant_time_eq, normalize_invite_code, LanCredentialStore, PairingError, RedeemedSession,
 };
 use repoharbor_server::lan::session::{
-    split_authority, AuthoritySet, CollectedSession, RevocationEvent, RevocationStreamError,
-    SessionEndReason, LAST_SEEN_PERSIST_SECS,
+    split_authority, AuthoritySet, RevocationEvent, RevocationStreamError, SessionEndReason,
+    LAST_SEEN_PERSIST_SECS,
 };
 use repoharbor_server::lan::state_store::{InvalidateReason, SessionInvalidator};
 use sha2::{Digest, Sha256};
@@ -102,26 +102,21 @@ fn sha256_hex(text: &str) -> String {
     format!("{:x}", Sha256::digest(text.as_bytes()))
 }
 
-/// Runs the whole pairing flow and returns the session it issued.
-fn issue(store: &LanCredentialStore, device: &str, now: DateTime<Utc>) -> CollectedSession {
+/// Redeems an invite and returns the session the redeem issued.
+fn issue(store: &LanCredentialStore, device: &str, now: DateTime<Utc>) -> RedeemedSession {
     let created = store
         .create_invite(&pairing(), now)
         .expect("an invite is created");
-    let redemption = store
-        .redeem(&pairing(), created.code.normalized(), device, PEER, now)
-        .expect("the invite is redeemed");
-    assert!(store
-        .approve(&redemption.pending_id, now)
-        .expect("the request exists"));
-    match store.poll(
-        &session(),
-        &authority(),
-        redemption.poll_token.expose(),
-        now,
-    ) {
-        Ok(PollOutcome::Approved(collected)) => *collected,
-        other => panic!("an approved request yields its session, got {other:?}"),
-    }
+    store
+        .redeem(
+            &session(),
+            &authority(),
+            created.code.normalized(),
+            device,
+            PEER,
+            now,
+        )
+        .expect("the invite is redeemed and the session is issued")
 }
 
 /// Authenticates `token` and asserts that it names no live session.
@@ -471,17 +466,17 @@ fn absolute_expiry_is_enforced() {
         renewal_allowed: false,
     };
     let created = store.create_invite(&pairing(), t0()).unwrap();
-    let redemption = store
-        .redeem(&pairing(), created.code.normalized(), "TV", PEER, t0())
+    let redeemed = store
+        .redeem(
+            &shorter,
+            &authority(),
+            created.code.normalized(),
+            "TV",
+            PEER,
+            t0(),
+        )
         .unwrap();
-    assert!(store.approve(&redemption.pending_id, t0()).unwrap());
-    let outcome = store
-        .poll(&shorter, &authority(), redemption.poll_token.expose(), t0())
-        .unwrap();
-    let PollOutcome::Approved(collected) = outcome else {
-        panic!("the approved request yields its session");
-    };
-    assert_eq!(collected.session.expires_at, seconds_later(t0(), 600));
+    assert_eq!(redeemed.session.expires_at, seconds_later(t0(), 600));
 }
 
 /// The source of the LAN modules that handle credentials.

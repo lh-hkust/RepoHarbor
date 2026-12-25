@@ -1,16 +1,29 @@
-//! The pairing flow: invite codes, `poll_token` values and the pending
-//! approvals that an invite turns into.
+//! The pairing flow: invite codes and the sessions they turn into.
 //!
 //! # The flow
 //!
 //! 1. The owner creates an invite on the local control plane. The code is
-//!    128 bits of randomness in base32; only its digest is kept.
-//! 2. A device redeems the code. It gets a `poll_token` and a pairing
-//!    request in the `pending` state. No session exists at this point.
-//! 3. The owner approves or rejects the request on the local control plane.
+//!    128 bits of randomness in base32; only its digest is kept. The owner
+//!    hands the code out as a share link,
+//!    `https://<address>:<port>/lan/pairing?invite=<code>`, which the
+//!    control plane returns with the invite.
+//! 2. A device redeems the code. The redeem approves the pairing itself
+//!    and issues the session in the same step: the tokens travel in the
+//!    `lan_session` and `lan_csrf` cookies of the redeem response, and no
+//!    second round trip exists. See [`LanCredentialStore::redeem`] for why
+//!    that is the owner's approval.
+//!
+//! # The legacy decision flow
+//!
+//! A `lan-state.json` written by an earlier version may hold a pairing
+//! request in the `pending` state, redeemed before an upgrade while it
+//! waited for the owner. That request still goes through the decision
+//! flow, unchanged:
+//!
+//! 1. The owner approves or rejects the request on the local control plane.
 //!    Approving changes the state of the request only: it still creates no
 //!    session.
-//! 4. The device polls with the `poll_token`. Once the request is approved,
+//! 2. The device polls with the `poll_token`. Once the request is approved,
 //!    the poll issues the session, hands out its token and the CSRF token,
 //!    and voids the `poll_token`. A second poll with the same `poll_token`
 //!    is refused: there is no grace period for a lost response.
@@ -68,7 +81,7 @@ use crate::lan::audit::{self, LifecycleEvent, SessionEndReason};
 use crate::lan::config::{LanPairingConfig, LanSessionConfig};
 use crate::lan::dto::LanErrorCode;
 use crate::lan::session::{
-    issue_session, AuthoritySet, CollectedSession, RevocationEvent, SessionRecord,
+    issue_session, AuthoritySet, CollectedSession, RevocationEvent, SessionRecord, SessionSummary,
 };
 use crate::lan::state_store::{LanStateStore, LanStateStoreError};
 
@@ -687,20 +700,20 @@ pub struct InviteSummary {
     pub expires_at: DateTime<Utc>,
 }
 
-/// The result of a redeem: a pairing request in the `pending` state and the
-/// `poll_token` that belongs to it.
+/// The session a redeem issued, with its tokens in plaintext.
+///
+/// This is the only moment the tokens exist as plaintext. The listener
+/// puts `session_token` into the `lan_session` cookie and `csrf_token`
+/// into the `lan_csrf` cookie, and drops this value afterwards. Neither
+/// token belongs into a response body or a log line.
 #[derive(Debug, Clone)]
-pub struct PendingRedemption {
-    /// Identifier of the pairing request.
-    pub pending_id: String,
-    /// Number of the invite that was redeemed.
-    pub invite_seq: u64,
-    /// When the request disappears, decided or not.
-    pub expires_at: DateTime<Utc>,
-    /// The `poll_token`. It belongs to this one request and can be used
-    /// once. Send it in the `X-Lan-Poll-Token` header or in the request
-    /// body, never in a URL.
-    pub poll_token: SecretString,
+pub struct RedeemedSession {
+    /// The session, without its hashes.
+    pub session: SessionSummary,
+    /// The session token, base64url without padding.
+    pub session_token: SecretString,
+    /// The CSRF token, base64url without padding.
+    pub csrf_token: SecretString,
 }
 
 /// A pairing request of the pending list.
@@ -1074,30 +1087,46 @@ impl LanCredentialStore {
         })
     }
 
-    /// Redeems an invite code.
+    /// Redeems an invite code and issues the session at once.
     ///
-    /// A valid code is consumed and turns into a pairing request in the
-    /// `pending` state, which lives for `pairing.pending_ttl_secs`. Every
-    /// refused code is the same [`PairingError::Rejected`]: unknown,
-    /// consumed, expired and revoked are not told apart. A code that is not
-    /// canonical base32 and a device name that is empty or too long are
+    /// A valid code is consumed, the pairing is approved by this very call
+    /// and the session is issued inside the same transaction, bound to
+    /// `authority` and limited by `session`. No pairing request waits
+    /// afterwards: the request that a redeem used to leave behind is
+    /// approved the moment it arrives and never persisted. Every refused
+    /// code is the same [`PairingError::Rejected`]: unknown, consumed,
+    /// expired and revoked are not told apart. A code that is not canonical
+    /// base32 and a device name that is empty or too long are
     /// [`PairingError::InvalidRequest`], which says nothing about any
     /// invite.
     ///
-    /// `peer_ip` is the socket address the request came from. It is shown to
-    /// the owner with the request; it never identifies the device.
+    /// `peer_ip` is the socket address the request came from. It is shown
+    /// to the owner in the audit log; it never identifies the device.
+    ///
+    /// # Why the redeem approves
+    ///
+    /// An invite is one-time, short-lived (`invite_ttl_secs`, 300 seconds
+    /// by default) and 128 bits of entropy, and the owner chooses who
+    /// receives the code by handing the share link to exactly that person.
+    /// Possession of the link is therefore the approval — the same trust a
+    /// URL with a token in it carries anywhere else — so the redeem
+    /// records a request that was approved as it arrived, and the session
+    /// follows immediately. A code is spent by the first redeem that
+    /// presents it, so a lost response cannot be replayed: the device
+    /// pairs again with a new link.
     pub fn redeem(
         &self,
-        pairing: &LanPairingConfig,
+        session: &LanSessionConfig,
+        authority: &AuthoritySet,
         code: &str,
         device_name: &str,
         peer_ip: IpAddr,
         now: DateTime<Utc>,
-    ) -> Result<PendingRedemption, PairingError> {
+    ) -> Result<RedeemedSession, PairingError> {
         let device_name = sanitize_device_name(device_name)?;
         let code = InviteCode::parse(code).map_err(PairingError::InvalidRequest)?;
-        if pairing.pending_ttl_secs == 0 {
-            return Err(PairingError::InvalidConfig("pairing.pending_ttl_secs"));
+        if session.absolute_ttl_secs == 0 {
+            return Err(PairingError::InvalidConfig("session.absolute_ttl_secs"));
         }
         self.transact(now, |state, effects| {
             let digest = code.digest_hex();
@@ -1109,34 +1138,40 @@ impl LanCredentialStore {
             // The code is spent before anything else happens, so a redeemed
             // code cannot be used again.
             let invite = state.invites.remove(position);
-            let poll_bytes = random_bytes(POLL_TOKEN_BYTES)?;
-            let poll_token = SecretString::new(encode_base64url_unpadded(&poll_bytes));
-            let record = PendingRecord {
-                id: Uuid::new_v4().to_string(),
-                invite_id: invite.id,
-                invite_seq: invite.seq,
-                device_name,
-                peer_ip: peer_ip.to_string(),
-                poll_token_hash: sha256_hex(poll_token.expose().as_bytes()),
-                state: PendingState::Pending,
-                requested_at: now,
-                expires_at: plus_seconds(now, pairing.pending_ttl_secs)?,
-                decided_at: None,
-            };
+            // The pairing id links the audit lines of this redemption. No
+            // pending record is written: nothing waits for a decision.
+            let pairing_id = Uuid::new_v4().to_string();
             effects.log(LifecycleEvent::PairingRequested {
-                pending_id: Cow::Owned(record.id.clone()),
-                invite_seq: record.invite_seq,
+                pending_id: Cow::Owned(pairing_id.clone()),
+                invite_seq: invite.seq,
                 peer_ip,
-                device_name: Cow::Owned(record.device_name.clone()),
+                device_name: Cow::Owned(device_name.clone()),
             });
-            let redemption = PendingRedemption {
-                pending_id: record.id.clone(),
-                invite_seq: record.invite_seq,
-                expires_at: record.expires_at,
-                poll_token,
-            };
-            state.pending.push(record);
-            Ok(redemption)
+            effects.log(LifecycleEvent::PairingApproved {
+                pending_id: Cow::Owned(pairing_id.clone()),
+                invite_seq: invite.seq,
+                device_name: Cow::Owned(device_name.clone()),
+            });
+            let (issued, session_token, csrf_token) = issue_session(
+                &mut state.sessions,
+                device_name,
+                invite.seq,
+                authority,
+                session,
+                now,
+            )?;
+            effects.log(LifecycleEvent::SessionIssued {
+                session_id: Cow::Owned(issued.id.clone()),
+                pending_id: Cow::Owned(pairing_id),
+                invite_seq: invite.seq,
+                device_name: Cow::Owned(issued.device_name.clone()),
+                expires_at: issued.expires_at,
+            });
+            Ok(RedeemedSession {
+                session: issued,
+                session_token,
+                csrf_token,
+            })
         })
     }
 
@@ -1144,7 +1179,9 @@ impl LanCredentialStore {
     ///
     /// A request is live until `pending_ttl_secs` after its redeem, whether
     /// or not the owner decided. An approved request stays listed until the
-    /// device collects the session or the time is over.
+    /// device collects the session or the time is over. Only a state file
+    /// of an earlier version holds these: a redeem now approves and issues
+    /// at once, so no request waits for a decision.
     pub fn list_pending(&self, now: DateTime<Utc>) -> Result<Vec<PendingRequest>, LanStoreError> {
         self.inspect(now, |state| {
             state

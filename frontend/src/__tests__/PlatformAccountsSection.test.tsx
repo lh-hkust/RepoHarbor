@@ -17,6 +17,40 @@ import {
   avatarFallbackColor,
   PlatformAccountsSection,
 } from '../components/PlatformAccountsSection';
+// The LAN owner panel mounts inside SettingsView and calls the LAN control
+// plane on its own. These tests are about the platform accounts section, so
+// the panel's endpoints answer safe defaults instead of a real fetch, which
+// jsdom cannot resolve for a relative URL anyway.
+vi.mock('../lan/lanApi', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../lan/lanApi')>();
+  return {
+    ...actual,
+    lanApi: {
+      ...actual.lanApi,
+      // Plain functions, not vi.fn with mockResolvedValue: the tests of
+      // these files reset all mocks between cases, which would strip a
+      // mock implementation and turn the answer into undefined.
+      getStatus: async () => ({
+        enabled: false,
+        listening: false,
+        bind_address: null,
+        bind_all_interfaces: false,
+        port: 8428,
+        stopped_by: null,
+        last_error: null,
+        last_error_at: null,
+        san: [],
+        cert_fingerprint_sha256: null,
+        sessions_count: 0,
+        pending_count: 0,
+      }),
+      getInterfaces: async () => ({ interfaces: [] }),
+      listPending: async () => ({ pending: [] }),
+      listSessions: async () => ({ sessions: [] }),
+    },
+  };
+});
+
 import { SettingsView } from '../components/SettingsView';
 import { renderWithProviders, renderWithTheme } from '../test-utils';
 import { logger } from '../utils/logger';

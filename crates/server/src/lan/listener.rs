@@ -539,10 +539,13 @@ pub fn serve_public_asset(path: &str) -> Option<Response<Body>> {
 /// Handles `POST /lan/pairing/redeem`.
 ///
 /// Reads the invite code and device name from the request body, redeems the
-/// code through the credential store, and returns `202` with the
-/// `poll_token` on success.
+/// code through the credential store — which approves the pairing and
+/// issues the session in one step — and returns `200` with the
+/// `lan_session` and `lan_csrf` cookies set. The body reports the
+/// `approved` state; the session tokens exist only in the cookies.
 pub async fn handle_redeem(
     store: Arc<LanCredentialStore>,
+    authority: &AuthoritySet,
     config: &crate::lan::config::LanConfig,
     peer: SocketAddr,
     body: axum::body::Bytes,
@@ -553,11 +556,13 @@ pub async fn handle_redeem(
         Err(_) => return lan_error_response(LanErrorCode::InvalidRequest),
     };
     let store_clone = Arc::clone(&store);
-    let pairing = config.pairing;
+    let session_config = config.session;
+    let authority_clone = authority.clone();
     let peer_ip = peer.ip();
     let result = tokio::task::spawn_blocking(move || {
         store_clone.redeem(
-            &pairing,
+            &session_config,
+            &authority_clone,
             &request.invite,
             &request.device_name,
             peer_ip,
@@ -566,19 +571,16 @@ pub async fn handle_redeem(
     })
     .await;
     match result {
-        Ok(Ok(redemption)) => {
-            let response = crate::lan::dto::RedeemResponse::pending(redemption.poll_token.expose());
-            let body = serde_json::to_vec(&response)
-                .unwrap_or_else(|_| b"{\"error\":\"invalid_request\"}".to_vec());
-            let mut resp = Response::new(Body::from(body));
-            *resp.status_mut() = StatusCode::ACCEPTED;
-            let headers = resp.headers_mut();
-            headers.insert(
-                header::CONTENT_TYPE,
-                HeaderValue::from_static("application/json"),
+        Ok(Ok(redeemed)) => {
+            let mut response =
+                json_response(StatusCode::OK, &crate::lan::dto::RedeemResponse::approved());
+            set_session_cookies(
+                &mut response,
+                redeemed.session_token.expose(),
+                redeemed.csrf_token.expose(),
+                config.session.absolute_ttl_secs,
             );
-            headers.insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
-            resp
+            response
         }
         Ok(Err(error)) => lan_error_response(error.error_code()),
         Err(_) => lan_error_response(LanErrorCode::LanUnavailable),
@@ -590,6 +592,8 @@ pub async fn handle_redeem(
 /// Reads the `poll_token` from the `X-Lan-Poll-Token` header or the request
 /// body, polls the credential store, and returns `200` with the state. When
 /// the state is `approved`, the session and CSRF cookies are set.
+/// The endpoint serves the legacy decision flow: a state file of an earlier
+/// version may hold a pending record that still waits for the owner.
 pub async fn handle_status(
     store: Arc<LanCredentialStore>,
     authority: &AuthoritySet,

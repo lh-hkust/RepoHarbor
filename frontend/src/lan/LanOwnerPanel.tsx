@@ -24,6 +24,17 @@ interface LanOwnerPanelProps {
   onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void;
 }
 
+/**
+ * The remaining validity of a share link, as `mm:ss`. An expired link
+ * reports `00:00`.
+ */
+function shareLinkRemaining(expiresAt: string, nowMs: number): string {
+  const remaining = Math.max(0, Math.floor((new Date(expiresAt).getTime() - nowMs) / 1000));
+  const minutes = Math.floor(remaining / 60);
+  const seconds = remaining % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
 export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
   const { t } = useConfig();
   const [status, setStatus] = useState<LanStatusResponse | null>(null);
@@ -33,6 +44,7 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
   const [invite, setInvite] = useState<CreateInviteResponse | null>(null);
   const [pending, setPending] = useState<PendingRequestSummary[]>([]);
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
+  const [nowMs, setNowMs] = useState(() => Date.now());
   const [bindAddress, setBindAddress] = useState<string>('');
   const [bindAll, setBindAll] = useState(false);
   const [port, setPort] = useState<number>(8428);
@@ -73,16 +85,21 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
     refresh();
   }, [refresh]);
 
+  // Ticks once a second while a share link is shown, so its remaining
+  // validity counts down.
+  useEffect(() => {
+    if (!invite) return;
+    const timer = setInterval(() => setNowMs(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [invite]);
+
   const handleEnable = async () => {
     setActionLoading(true);
     try {
       // One-click enable: the backend auto-selects a bind address when
       // none is configured, so no need to save settings first.
-      const res = await lanApi.enable();
+      await lanApi.enable();
       onToast({ message: t('lanEnabled'), type: 'success' });
-      if (res.cert_fingerprint_sha256) {
-        onToast({ message: t('lanCertFingerprint') + ': ' + res.cert_fingerprint_sha256.slice(0, 16) + '...', type: 'info' });
-      }
       await refresh();
     } catch (e) {
       const detail = (e as Error & { detail?: string }).detail;
@@ -124,14 +141,15 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
     setActionLoading(false);
   };
 
-  const handleCreateInvite = async () => {
+  const handleCreateShareLink = async () => {
     setActionLoading(true);
     try {
       const inv = await lanApi.createInvite();
       setInvite(inv);
-      onToast({ message: t('lanInviteCreated'), type: 'success' });
+      setNowMs(Date.now());
+      onToast({ message: t('lanShareLinkCreated'), type: 'success' });
     } catch (e) {
-      onToast({ message: t('lanInviteCreateFailed'), type: 'error' });
+      onToast({ message: t('lanShareLinkCreateFailed'), type: 'error' });
       logger.error('lan: invite create failed:', e);
     }
     setActionLoading(false);
@@ -260,25 +278,9 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
               {stoppedReasonText}
             </Alert>
           )}
-          {status.cert_fingerprint_sha256 && (
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mb: 1 }}>
-              <Typography variant="caption" color="text.secondary">
-                {t('lanCertFingerprint')}:
-              </Typography>
-              <Typography variant="caption" sx={{ fontFamily: 'monospace' }}>
-                {status.cert_fingerprint_sha256.slice(0, 32) + '...'}
-              </Typography>
-              <IconButton size="small" onClick={() => copyToClipboard(status.cert_fingerprint_sha256 || '')}>
-                <ContentCopyIcon fontSize="small" />
-              </IconButton>
-            </Box>
-          )}
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', mb: 1 }}>
             <Typography variant="caption" color="text.secondary">
               {t('lanSessionsCount')}: {status.sessions_count}
-            </Typography>
-            <Typography variant="caption" color="text.secondary">
-              {t('lanPendingCount')}: {status.pending_count}
             </Typography>
           </Box>
         </Box>
@@ -395,6 +397,43 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
                 </Box>
               </Box>
             )}
+            {pending.length > 0 && (
+              <Box sx={{ mt: 1.5 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
+                  {t('lanPendingList')}:
+                </Typography>
+                <Alert severity="info" sx={{ mb: 1 }}>
+                  {t('lanDeviceNameForgedHint')}
+                </Alert>
+                {pending.map(req => (
+                  <Box key={req.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1 }}>
+                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                        {req.device_name}
+                      </Typography>
+                      <Chip size="small" variant="outlined" label={req.peer_ip} />
+                      <Chip size="small" variant="outlined" label={'#' + req.invite_seq} />
+                      <Chip
+                        size="small"
+                        color={req.state === 'pending' ? 'warning' : req.state === 'approved' ? 'success' : 'error'}
+                        variant="outlined"
+                        label={req.state}
+                      />
+                      {req.state === 'pending' && (
+                        <>
+                          <Button size="small" variant="contained" color="success" onClick={() => handleApprove(req.id)}>
+                            {t('lanApprove')}
+                          </Button>
+                          <Button size="small" variant="outlined" color="error" onClick={() => handleReject(req.id)}>
+                            {t('lanReject')}
+                          </Button>
+                        </>
+                      )}
+                    </Box>
+                  </Box>
+                ))}
+              </Box>
+            )}
           </Box>
         </Collapse>
       </Box>
@@ -405,74 +444,41 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
 
       <Box sx={{ mb: 2 }}>
         <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanCertSection')}</Typography>
+        <Alert severity="info" sx={{ mb: 1 }}>
+          {t('lanCertWarningHint')}
+        </Alert>
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
           <Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={handleDownloadCa}>
             {t('lanDownloadCa')}
           </Button>
-          {status?.cert_fingerprint_sha256 && (
-            <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} onClick={() => copyToClipboard(status.cert_fingerprint_sha256 || '')}>
-              {t('lanCopyFingerprint')}
-            </Button>
-          )}
         </Box>
       </Box>
 
       <Divider sx={{ my: 2 }} />
       <Box sx={{ mb: 2 }}>
         <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanInvites')}</Typography>
-        <Button variant="outlined" size="small" onClick={handleCreateInvite} disabled={actionLoading}>
-          {t('lanCreateInvite')}
+        <Button variant="contained" size="small" onClick={handleCreateShareLink} disabled={actionLoading}>
+          {t('lanCreateShareLink')}
         </Button>
         {invite && (
-          <Box sx={{ mt: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-              {invite.code}
+          <Box sx={{ mt: 1, p: 1.5, bgcolor: 'action.hover', borderRadius: 1 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Typography variant="body2" sx={{ fontFamily: 'monospace', wordBreak: 'break-all', flex: 1 }}>
+                {invite.share_url ?? invite.code}
+              </Typography>
+              <IconButton size="small" onClick={() => copyToClipboard(invite.share_url ?? invite.code)}>
+                <ContentCopyIcon fontSize="small" />
+              </IconButton>
+            </Box>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              {t('lanShareLinkValidFor').replace('{time}', shareLinkRemaining(invite.expires_at, nowMs))}
             </Typography>
-            <IconButton size="small" onClick={() => copyToClipboard(invite.code)}>
-              <ContentCopyIcon fontSize="small" />
-            </IconButton>
+            <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              {t('lanShareLinkHint')}
+            </Typography>
           </Box>
         )}
       </Box>
-
-      {pending.length > 0 && (
-        <>
-          <Divider sx={{ my: 2 }} />
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanPendingList')}</Typography>
-            <Alert severity="info" sx={{ mb: 1 }}>
-              {t('lanDeviceNameForgedHint')}
-            </Alert>
-            {pending.map(req => (
-              <Box key={req.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                    {req.device_name}
-                  </Typography>
-                  <Chip size="small" variant="outlined" label={req.peer_ip} />
-                  <Chip size="small" variant="outlined" label={'#' + req.invite_seq} />
-                  <Chip
-                    size="small"
-                    color={req.state === 'pending' ? 'warning' : req.state === 'approved' ? 'success' : 'error'}
-                    variant="outlined"
-                    label={req.state}
-                  />
-                  {req.state === 'pending' && (
-                    <>
-                      <Button size="small" variant="contained" color="success" onClick={() => handleApprove(req.id)}>
-                        {t('lanApprove')}
-                      </Button>
-                      <Button size="small" variant="outlined" color="error" onClick={() => handleReject(req.id)}>
-                        {t('lanReject')}
-                      </Button>
-                    </>
-                  )}
-                </Box>
-              </Box>
-            ))}
-          </Box>
-        </>
-      )}
 
       {sessions.length > 0 && (
         <>

@@ -23,10 +23,11 @@
 //!
 //! # Secrets in responses
 //!
-//! Two responses carry a secret exactly once, when it is created:
-//! [`RedeemResponse`] carries the `poll_token` and the session issued at the
-//! end of the pairing flow carries the session and CSRF tokens. The pipeline
-//! puts the latter into cookies and keeps them out of every body it writes.
+//! One response carries a secret exactly once, when it is created:
+//! [`CreateInviteResponse`] carries the invite code and the share link that
+//! contains it. The session a redeem issues never appears in any body: the
+//! pipeline puts its tokens into cookies and keeps them out of every body
+//! it writes.
 
 use axum::http::StatusCode;
 use chrono::{DateTime, Utc};
@@ -335,39 +336,24 @@ impl fmt::Debug for RedeemRequest {
     }
 }
 
-/// The successful response of `POST /lan/pairing/redeem`: a `202` that
-/// reports the `pending` state.
+/// The successful response of `POST /lan/pairing/redeem`: a `200` that
+/// reports the `approved` state.
 ///
-/// No session is issued here. The `poll_token` is the only credential the
-/// response carries, and this field is the only place in any response body
-/// where a `poll_token` exists in plaintext: it belongs to the pairing
-/// device and is handed over exactly once. Its `Debug` output does not show
-/// it.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The redeem issues the session itself, and its tokens travel in the
+/// `Set-Cookie` headers of this response (`lan_session` and `lan_csrf`),
+/// never in the body. No `poll_token` exists in the share-link flow.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RedeemResponse {
-    /// Always [`PairingState::Pending`].
+    /// Always [`PairingState::Approved`].
     pub state: PairingState,
-
-    /// The opaque `poll_token`, base64url without padding.
-    pub poll_token: String,
 }
 
 impl RedeemResponse {
-    /// The `pending` response for a freshly issued `poll_token`.
-    pub fn pending(poll_token: impl Into<String>) -> Self {
+    /// The `approved` response of a redeem that issued a session.
+    pub const fn approved() -> Self {
         Self {
-            state: PairingState::Pending,
-            poll_token: poll_token.into(),
+            state: PairingState::Approved,
         }
-    }
-}
-
-impl fmt::Debug for RedeemResponse {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("RedeemResponse")
-            .field("state", &self.state)
-            .field("poll_token", &"[redacted]")
-            .finish()
     }
 }
 
@@ -378,13 +364,15 @@ impl fmt::Debug for RedeemResponse {
 /// strings end up in server logs, proxy logs, browser history and the
 /// `Referer` header. A token found in a query string has to be ignored by
 /// the pipeline; the request counts as one without a token.
+/// The endpoint serves the legacy decision flow: a state file of an earlier
+/// version may hold a pending record whose device holds this token.
 ///
 /// The type is for reading a request only. Its `Debug` output does not show
 /// the token.
 #[derive(Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct StatusPollRequest {
-    /// The `poll_token` the redeem response returned.
+    /// The `poll_token` of the legacy pairing request the device holds.
     pub poll_token: String,
 }
 
@@ -749,9 +737,10 @@ pub struct ResignCertificateResponse {
 
 /// The response of a successful `POST /api/lan/invites`.
 ///
-/// The code appears exactly once, here. Only its digest is stored, so no
-/// other response can show it again. The `Debug` output of this type does
-/// not show the code.
+/// The code appears exactly once, here, and inside the share link, which
+/// carries it to the device the owner sends it to. Only the digest is
+/// stored, so no other response can show either again. The `Debug` output
+/// of this type shows neither.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct CreateInviteResponse {
     /// The identifier of the invite, for `DELETE /api/lan/invites/{id}`.
@@ -766,6 +755,13 @@ pub struct CreateInviteResponse {
     /// characters in groups of five, separated by hyphens.
     pub code: String,
 
+    /// The share link of the invite: the pairing page URL with the code as
+    /// the `invite` query parameter, `None` when no LAN address is known.
+    /// A device that opens it is paired by the page itself. It is as
+    /// secret as the code inside it.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub share_url: Option<String>,
+
     /// When the code stops being redeemable.
     pub expires_at: DateTime<Utc>,
 }
@@ -777,6 +773,7 @@ impl fmt::Debug for CreateInviteResponse {
             .field("id", &self.id)
             .field("seq", &self.seq)
             .field("code", &"[redacted]")
+            .field("share_url", &"[redacted]")
             .field("expires_at", &self.expires_at)
             .finish()
     }

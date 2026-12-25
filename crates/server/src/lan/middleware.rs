@@ -359,10 +359,11 @@ async fn admit(
                 Some(PublicRoute::Redeem) => {
                     let store = Arc::clone(&pipeline.store);
                     let config = pipeline.config.clone();
+                    let authority = pipeline.authority.clone();
                     let body = axum::body::to_bytes(request.into_body(), 1024 * 1024)
                         .await
                         .unwrap_or_default();
-                    listener::handle_redeem(store, &config, peer, body).await
+                    listener::handle_redeem(store, &authority, &config, peer, body).await
                 }
                 Some(PublicRoute::Status) => {
                     let store = Arc::clone(&pipeline.store);

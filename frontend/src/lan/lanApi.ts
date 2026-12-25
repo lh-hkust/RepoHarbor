@@ -108,6 +108,8 @@ export interface CreateInviteResponse {
   id: string;
   seq: number;
   code: string;
+  /** The share link of the invite; absent when no LAN address is known. */
+  share_url?: string | null;
   expires_at: string;
 }
 

@@ -46,6 +46,12 @@ p {
     font-size: 0.9rem;
 }
 
+.hint {
+    font-size: 0.8rem;
+    color: #888;
+    margin-bottom: 1rem;
+}
+
 .form-group {
     margin-bottom: 1rem;
 }

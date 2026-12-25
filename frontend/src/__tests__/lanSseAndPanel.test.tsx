@@ -385,8 +385,14 @@ describe('LAN owner panel', () => {
     vi.stubGlobal('fetch', fetchSpy);
 
     const { LanOwnerPanel } = await import('../lan/LanOwnerPanel');
-    const { render, screen } = await import('@testing-library/react');
+    const { render, screen, fireEvent } = await import('@testing-library/react');
     const { container } = render(<LanOwnerPanel onToast={() => {}} />);
+
+    // The pending list lives in the advanced settings now: open them.
+    await vi.waitFor(() => {
+      expect(screen.getByText('lanAdvancedSettings')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText('lanAdvancedSettings'));
 
     await vi.waitFor(() => {
       const nameEl = screen.getByText(deviceName);
@@ -394,5 +400,62 @@ describe('LAN owner panel', () => {
     });
 
     expect(container.querySelectorAll('script').length).toBe(0);
+  });
+
+  it('lan_owner_panel_share_link: create invite renders the share link and its hint', async () => {
+    const shareUrl =
+      'https://192.168.1.5:8428/lan/pairing?invite=ABCDE-FGHIJ-KLMNO-PQRST-UVWXY';
+    const fetchSpy = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/api/lan/status')) {
+        return Promise.resolve(new Response(JSON.stringify({
+          enabled: true,
+          listening: true,
+          bind_address: '192.168.1.5',
+          bind_all_interfaces: false,
+          port: 8428,
+          stopped_by: null,
+          last_error: null,
+          last_error_at: null,
+          san: [],
+          cert_fingerprint_sha256: null,
+          sessions_count: 0,
+          pending_count: 0,
+        }), { status: 200 }));
+      }
+      if (url.includes('/api/lan/interfaces')) {
+        return Promise.resolve(new Response(JSON.stringify({ interfaces: [] }), { status: 200 }));
+      }
+      if (url.includes('/api/lan/invites') && init?.method === 'POST') {
+        return Promise.resolve(new Response(JSON.stringify({
+          id: 'invite-1',
+          seq: 1,
+          code: 'ABCDE-FGHIJ-KLMNO-PQRST-UVWXY',
+          share_url: shareUrl,
+          expires_at: new Date(Date.now() + 300_000).toISOString(),
+        }), { status: 200 }));
+      }
+      if (url.includes('/api/lan/pending')) {
+        return Promise.resolve(new Response(JSON.stringify({ pending: [] }), { status: 200 }));
+      }
+      if (url.includes('/api/lan/sessions')) {
+        return Promise.resolve(new Response(JSON.stringify({ sessions: [] }), { status: 200 }));
+      }
+      return Promise.resolve(new Response('{}', { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+
+    const { LanOwnerPanel } = await import('../lan/LanOwnerPanel');
+    const { render, screen, fireEvent } = await import('@testing-library/react');
+    render(<LanOwnerPanel onToast={() => {}} />);
+
+    await vi.waitFor(() => {
+      expect(screen.getByText('lanCreateShareLink')).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByText('lanCreateShareLink'));
+
+    await vi.waitFor(() => {
+      expect(screen.getByText(shareUrl)).toBeInTheDocument();
+    });
+    expect(screen.getByText('lanShareLinkHint')).toBeInTheDocument();
   });
 });

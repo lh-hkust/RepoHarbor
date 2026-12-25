@@ -17,13 +17,13 @@ use tower::ServiceExt;
 
 use repoharbor_server::lan::config::{LanConfig, LanSanEntry, LanSanEntryType};
 use repoharbor_server::lan::dto::{
-    CSRF_COOKIE, LAN_RESPONSE_HEADER, PAIRING_PAGE_PATH, PAIRING_REDEEM_PATH, PAIRING_STATUS_PATH,
-    SESSION_COOKIE,
+    CSRF_COOKIE, LAN_RESPONSE_HEADER, PAIRING_PAGE_PATH, PAIRING_REDEEM_PATH, SESSION_COOKIE,
 };
 use repoharbor_server::lan::listener::{self, ConnectionRegistry};
 use repoharbor_server::lan::middleware::{lan_chain, LanPipeline};
 use repoharbor_server::lan::pairing::LanCredentialStore;
 use repoharbor_server::lan::session::AuthoritySet;
+use sha2::Digest;
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -102,7 +102,8 @@ impl TestSetup {
         request
     }
 
-    /// Creates an invite, redeems it, approves it, and polls to get a session.
+    /// Creates an invite and redeems it: the redeem approves the pairing
+    /// and issues the session at once.
     /// Returns (session_token, csrf_token, session_id).
     fn create_session(&self) -> (String, String, String) {
         let config = LanConfig::default();
@@ -110,35 +111,20 @@ impl TestSetup {
             .store
             .create_invite(&config.pairing, Utc::now())
             .unwrap();
-        let redemption = self
+        let redeemed = self
             .store
             .redeem(
-                &config.pairing,
+                &config.session,
+                self.pipeline.authority(),
                 invite.code.normalized(),
                 "test-device",
                 "127.0.0.1".parse().unwrap(),
                 Utc::now(),
             )
             .unwrap();
-        self.store
-            .approve(&redemption.pending_id, Utc::now())
-            .unwrap();
-        let outcome = self
-            .store
-            .poll(
-                &config.session,
-                self.pipeline.authority(),
-                redemption.poll_token.expose(),
-                Utc::now(),
-            )
-            .unwrap();
-        let collected = match outcome {
-            repoharbor_server::lan::pairing::PollOutcome::Approved(c) => c,
-            _ => panic!("expected approved"),
-        };
-        let session_id = collected.session.id.clone();
-        let session_token = collected.session_token.expose().to_string();
-        let csrf_token = collected.csrf_token.expose().to_string();
+        let session_id = redeemed.session.id.clone();
+        let session_token = redeemed.session_token.expose().to_string();
+        let csrf_token = redeemed.csrf_token.expose().to_string();
         (session_token, csrf_token, session_id)
     }
 
@@ -541,40 +527,29 @@ async fn csrf_is_constant_time() {
 #[tokio::test]
 async fn cookie_attributes_are_strict() {
     let setup = TestSetup::new();
-    let _ = setup.create_session();
 
-    // Build a status response to check cookies.
     let config = LanConfig::default();
     let invite = setup
         .store
         .create_invite(&config.pairing, Utc::now())
         .unwrap();
-    let redemption = setup
-        .store
-        .redeem(
-            &config.pairing,
-            invite.code.normalized(),
-            "test",
-            "127.0.0.1".parse().unwrap(),
-            Utc::now(),
-        )
-        .unwrap();
-    setup
-        .store
-        .approve(&redemption.pending_id, Utc::now())
-        .unwrap();
 
-    let response = listener::handle_status(
+    let response = listener::handle_redeem(
         Arc::clone(&setup.store),
         setup.pipeline.authority(),
         &config,
-        &axum::http::HeaderMap::new(),
+        "127.0.0.1:54321".parse().unwrap(),
         Bytes::from(
-            format!(r#"{{"poll_token":"{}"}}"#, redemption.poll_token.expose()).into_bytes(),
+            serde_json::to_vec(&serde_json::json!({
+                "invite": invite.code.normalized(),
+                "device_name": "test",
+            }))
+            .unwrap(),
         ),
     )
     .await;
 
+    assert_eq!(response.status(), StatusCode::OK);
     let cookies: Vec<&str> = response
         .headers()
         .get_all(header::SET_COOKIE)
@@ -634,28 +609,18 @@ async fn cookie_path_is_root() {
         .store
         .create_invite(&config.pairing, Utc::now())
         .unwrap();
-    let redemption = setup
-        .store
-        .redeem(
-            &config.pairing,
-            invite.code.normalized(),
-            "test",
-            "127.0.0.1".parse().unwrap(),
-            Utc::now(),
-        )
-        .unwrap();
-    setup
-        .store
-        .approve(&redemption.pending_id, Utc::now())
-        .unwrap();
 
-    let response = listener::handle_status(
+    let response = listener::handle_redeem(
         Arc::clone(&setup.store),
         setup.pipeline.authority(),
         &config,
-        &axum::http::HeaderMap::new(),
+        "127.0.0.1:54321".parse().unwrap(),
         Bytes::from(
-            format!(r#"{{"poll_token":"{}"}}"#, redemption.poll_token.expose()).into_bytes(),
+            serde_json::to_vec(&serde_json::json!({
+                "invite": invite.code.normalized(),
+                "device_name": "test",
+            }))
+            .unwrap(),
         ),
     )
     .await;
@@ -677,28 +642,18 @@ async fn cookie_is_host_only() {
         .store
         .create_invite(&config.pairing, Utc::now())
         .unwrap();
-    let redemption = setup
-        .store
-        .redeem(
-            &config.pairing,
-            invite.code.normalized(),
-            "test",
-            "127.0.0.1".parse().unwrap(),
-            Utc::now(),
-        )
-        .unwrap();
-    setup
-        .store
-        .approve(&redemption.pending_id, Utc::now())
-        .unwrap();
 
-    let response = listener::handle_status(
+    let response = listener::handle_redeem(
         Arc::clone(&setup.store),
         setup.pipeline.authority(),
         &config,
-        &axum::http::HeaderMap::new(),
+        "127.0.0.1:54321".parse().unwrap(),
         Bytes::from(
-            format!(r#"{{"poll_token":"{}"}}"#, redemption.poll_token.expose()).into_bytes(),
+            serde_json::to_vec(&serde_json::json!({
+                "invite": invite.code.normalized(),
+                "device_name": "test",
+            }))
+            .unwrap(),
         ),
     )
     .await;
@@ -950,18 +905,79 @@ async fn oversized_body_is_rejected() {
 }
 
 #[tokio::test]
+async fn status_still_collects_a_legacy_pending_request() {
+    // A state file of an earlier version may hold a pairing request that
+    // waits for the owner. The status endpoint still serves it: the owner
+    // approves, the device polls, the session arrives in the cookies.
+    let temp = tempfile::tempdir().unwrap();
+    let poll_token = "legacy-poll-token-of-the-previous-version";
+    let digest = format!("{:x}", sha2::Sha256::digest(poll_token.as_bytes()));
+    let now = Utc::now();
+    let state = serde_json::json!({
+        "next_invite_seq": 2,
+        "invites": [],
+        "pending": [{
+            "id": "legacy-pending-1",
+            "invite_id": "legacy-invite-1",
+            "invite_seq": 1,
+            "device_name": "test-device",
+            "peer_ip": "127.0.0.1",
+            "poll_token_hash": digest,
+            "state": "pending",
+            "requested_at": now,
+            "expires_at": now + chrono::TimeDelta::seconds(900),
+            "decided_at": null,
+        }],
+        "sessions": [],
+    });
+    std::fs::write(temp.path().join("lan-state.json"), state.to_string()).unwrap();
+    let store = Arc::new(LanCredentialStore::load(temp.path(), now).unwrap());
+    let config = LanConfig::default();
+    let authority = AuthoritySet::new(
+        [LanSanEntry {
+            kind: LanSanEntryType::Ip,
+            value: "127.0.0.1".to_string(),
+        }],
+        8428,
+    );
+
+    store.approve("legacy-pending-1", Utc::now()).unwrap();
+
+    let response = listener::handle_status(
+        Arc::clone(&store),
+        &authority,
+        &config,
+        &axum::http::HeaderMap::new(),
+        Bytes::from(format!(r#"{{"poll_token":"{poll_token}"}}"#).into_bytes()),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let cookies: Vec<&str> = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap())
+        .collect();
+    assert_eq!(cookies.len(), 2, "the poll sets both cookies");
+}
+
+#[tokio::test]
 async fn pairing_flow_end_to_end() {
     let setup = TestSetup::new();
     let router = setup.test_router();
     let config = LanConfig::default();
 
-    // Step 1: Create an invite (directly via store).
+    // Step 1: Create an invite (directly via store, as the owner panel does
+    // through the control plane).
     let invite = setup
         .store
         .create_invite(&config.pairing, Utc::now())
         .unwrap();
 
-    // Step 2: Redeem the invite code → 202 + poll_token.
+    // Step 2: Redeem the invite code → 200 + approved body + the two
+    // session cookies. No approval step exists anymore: the redeem
+    // approves the pairing and issues the session itself.
     let redeem_body = serde_json::json!({
         "invite": invite.code.normalized(),
         "device_name": "test-device"
@@ -977,42 +993,21 @@ async fn pairing_flow_end_to_end() {
         HeaderValue::from_static("same-origin"),
     );
     let response = send(router.clone(), request).await;
-    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert_eq!(response.status(), StatusCode::OK);
+    let cookies: Vec<String> = response
+        .headers()
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .map(|v| v.to_str().unwrap().to_string())
+        .collect();
     let body = body_text(response).await;
     let redeem_response: repoharbor_server::lan::dto::RedeemResponse =
         serde_json::from_str(&body).unwrap();
     assert_eq!(
         redeem_response.state,
-        repoharbor_server::lan::dto::PairingState::Pending
+        repoharbor_server::lan::dto::PairingState::Approved
     );
-    let poll_token = redeem_response.poll_token;
 
-    // Step 3: Approve (directly via store).
-    let pending = setup.store.list_pending(Utc::now()).unwrap();
-    let pending_id = &pending[0].id;
-    setup.store.approve(pending_id, Utc::now()).unwrap();
-
-    // Step 4: Poll status → 200 + two Set-Cookie headers.
-    let status_body = serde_json::json!({"poll_token": poll_token});
-    let mut request = setup.request(Method::POST, PAIRING_STATUS_PATH);
-    *request.body_mut() = Body::from(serde_json::to_vec(&status_body).unwrap());
-    request.headers_mut().insert(
-        header::ORIGIN,
-        HeaderValue::from_static("https://127.0.0.1:8428"),
-    );
-    request.headers_mut().insert(
-        HeaderName::from_static("sec-fetch-site"),
-        HeaderValue::from_static("same-origin"),
-    );
-    let response = send(router, request).await;
-    assert_eq!(response.status(), StatusCode::OK);
-
-    let cookies: Vec<&str> = response
-        .headers()
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .map(|v| v.to_str().unwrap())
-        .collect();
     assert_eq!(cookies.len(), 2, "should have 2 Set-Cookie headers");
     assert!(
         cookies.iter().any(|c| c.starts_with(SESSION_COOKIE)),
@@ -1022,6 +1017,46 @@ async fn pairing_flow_end_to_end() {
         cookies.iter().any(|c| c.starts_with(CSRF_COOKIE)),
         "should have CSRF cookie"
     );
+
+    // Step 3: the session works. An authenticated request now passes with
+    // the cookies the redeem set.
+    let session_cookie = &cookies
+        .iter()
+        .find(|c| c.starts_with(SESSION_COOKIE))
+        .unwrap();
+    let csrf_cookie = &cookies.iter().find(|c| c.starts_with(CSRF_COOKIE)).unwrap();
+    let session_token = session_cookie
+        .split(';')
+        .next()
+        .unwrap()
+        .trim_start_matches(&format!("{SESSION_COOKIE}="));
+    let csrf_token = csrf_cookie
+        .split(';')
+        .next()
+        .unwrap()
+        .trim_start_matches(&format!("{CSRF_COOKIE}="));
+    let mut request = setup.authenticated_request_with_tokens(
+        Method::GET,
+        "/api/health",
+        session_token,
+        csrf_token,
+    );
+    request.headers_mut().insert(
+        header::ORIGIN,
+        HeaderValue::from_static("https://127.0.0.1:8428"),
+    );
+    request.headers_mut().insert(
+        HeaderName::from_static("sec-fetch-site"),
+        HeaderValue::from_static("same-origin"),
+    );
+    let response = send(router, request).await;
+    assert_eq!(
+        response.status(),
+        StatusCode::OK,
+        "the paired session works"
+    );
+    let text = body_text(response).await;
+    assert_eq!(text, "ok");
 }
 
 #[tokio::test]

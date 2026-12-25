@@ -23,6 +23,7 @@ use std::fmt;
 use std::io::{ErrorKind, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use serde::de::DeserializeOwned;
 use serde::Serialize;
@@ -39,6 +40,50 @@ const FILE_MODE: u32 = 0o600;
 
 /// Separates temporary file names of concurrent writers in this process.
 static TEMP_FILE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// How many times a file operation is retried while it fails with an error
+/// that names a transient lock. Antivirus software and the search indexer
+/// of Windows open a freshly written file for a moment; an open or a
+/// rename that hits that moment fails with a sharing violation or access
+/// denied, and succeeds a few milliseconds later.
+const LOCK_RETRIES: usize = 5;
+
+/// How long to wait between the retries of a locked file operation.
+const LOCK_RETRY_WAIT: Duration = Duration::from_millis(25);
+
+/// Whether `error` names a transient lock on a file, held for a moment by
+/// antivirus software or the search indexer.
+///
+/// Windows reports a lock as `ERROR_SHARING_VIOLATION` (32), which std
+/// does not map to an [`ErrorKind`], or as `ERROR_ACCESS_DENIED` (5),
+/// which maps to [`ErrorKind::PermissionDenied`]. Access denied is not
+/// always a lock, but on these store paths it is: the file belongs to this
+/// process and was written by it a moment ago.
+fn is_transient_lock(error: &std::io::Error) -> bool {
+    error.kind() == ErrorKind::PermissionDenied || error.raw_os_error() == Some(32)
+}
+
+/// Runs `op` and retries it while it fails with a transient lock error.
+///
+/// Every other error is returned at once. Retrying keeps the store correct
+/// on a machine whose protection software looks at the state file at the
+/// wrong moment, without hiding a real failure: the last error is returned
+/// when the retries are exhausted.
+fn retry_while_locked<T>(mut op: impl FnMut() -> std::io::Result<T>) -> std::io::Result<T> {
+    let mut attempt = 0;
+    loop {
+        match op() {
+            Ok(value) => return Ok(value),
+            Err(error) => {
+                if attempt + 1 >= LOCK_RETRIES || !is_transient_lock(&error) {
+                    return Err(error);
+                }
+                attempt += 1;
+                std::thread::sleep(LOCK_RETRY_WAIT);
+            }
+        }
+    }
+}
 
 /// Why a LAN state file could not be read or replaced.
 ///
@@ -91,6 +136,10 @@ impl std::error::Error for LanStateStoreError {
 /// `path`, is synced, and replaces `path` with a rename. On POSIX the target
 /// ends up with mode `0600`.
 ///
+/// An open or a rename that fails because antivirus software or the search
+/// indexer holds a lock for a moment is retried briefly; the whole write is
+/// small enough that the scan of it is over within the retries.
+///
 /// Any failure leaves `path` as it was and removes the temporary file; the
 /// error is returned and the caller fails closed.
 pub fn atomic_write_json<T: Serialize + ?Sized>(
@@ -123,7 +172,9 @@ pub fn atomic_write_json<T: Serialize + ?Sized>(
             use std::os::unix::fs::OpenOptionsExt;
             options.mode(FILE_MODE);
         }
-        let mut file = options.open(&temp_path)?;
+        // A protection tool may hold a lock on the moment the temporary
+        // file appears or the rename lands; both are retried.
+        let mut file = retry_while_locked(|| options.open(&temp_path))?;
         file.write_all(payload.as_bytes())?;
         file.sync_all()?;
         drop(file);
@@ -135,7 +186,7 @@ pub fn atomic_write_json<T: Serialize + ?Sized>(
             use std::os::unix::fs::PermissionsExt;
             std::fs::set_permissions(&temp_path, std::fs::Permissions::from_mode(FILE_MODE))?;
         }
-        std::fs::rename(&temp_path, path)
+        retry_while_locked(|| std::fs::rename(&temp_path, path))
     };
     if let Err(error) = write() {
         if let Err(cleanup_error) = std::fs::remove_file(&temp_path) {
@@ -159,7 +210,7 @@ pub fn atomic_write_json<T: Serialize + ?Sized>(
 pub fn read_json_or_default<T: DeserializeOwned + Default>(
     path: &Path,
 ) -> Result<T, LanStateStoreError> {
-    match std::fs::read_to_string(path) {
+    match retry_while_locked(|| std::fs::read_to_string(path)) {
         Ok(text) => serde_json::from_str(&text).map_err(LanStateStoreError::Corrupt),
         Err(error) if error.kind() == ErrorKind::NotFound => Ok(T::default()),
         Err(error) => Err(LanStateStoreError::Io(error)),
@@ -217,7 +268,7 @@ impl LanStateStore {
     /// The factory-reset hook of task T2.4 uses this to remove the pairing
     /// and session records together with the rest of the LAN material.
     pub fn remove(&self) -> Result<(), LanStateStoreError> {
-        match std::fs::remove_file(&self.path) {
+        match retry_while_locked(|| std::fs::remove_file(&self.path)) {
             Ok(()) => Ok(()),
             Err(error) if error.kind() == ErrorKind::NotFound => Ok(()),
             Err(error) => Err(LanStateStoreError::Io(error)),

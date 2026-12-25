@@ -127,13 +127,14 @@ async fn revoked_session_fails_next_request() {
     let authority = test_authority();
     let config = repoharbor_server::lan::config::LanConfig::default();
 
-    // Create an invite and redeem it to set up a pairing flow.
+    // Create an invite and redeem it: the redeem issues the session at
+    // once, so pairing is complete with no approval and no poll.
     let invite = store.create_invite(&config.pairing, Utc::now()).unwrap();
 
-    // Redeem the invite code.
-    let redemption = store
+    let redeemed = store
         .redeem(
-            &config.pairing,
+            &config.session,
+            &authority,
             invite.code.normalized(),
             "test-device",
             "127.0.0.1".parse().unwrap(),
@@ -141,27 +142,9 @@ async fn revoked_session_fails_next_request() {
         )
         .unwrap();
 
-    // Approve the pairing request.
-    store.approve(&redemption.pending_id, Utc::now()).unwrap();
-
-    // Poll to get the session.
-    let outcome = store
-        .poll(
-            &config.session,
-            &authority,
-            redemption.poll_token.expose(),
-            Utc::now(),
-        )
-        .unwrap();
-
-    let collected = match outcome {
-        repoharbor_server::lan::pairing::PollOutcome::Approved(c) => c,
-        _ => panic!("expected approved"),
-    };
-
     // Authenticate with the session token.
     let authenticated = store
-        .authenticate(collected.session_token.expose(), Utc::now())
+        .authenticate(redeemed.session_token.expose(), Utc::now())
         .unwrap();
     assert!(authenticated.is_some());
     let session_id = authenticated.as_ref().unwrap().id.clone();
@@ -172,7 +155,7 @@ async fn revoked_session_fails_next_request() {
 
     // The next authentication should fail.
     let authenticated = store
-        .authenticate(collected.session_token.expose(), Utc::now())
+        .authenticate(redeemed.session_token.expose(), Utc::now())
         .unwrap();
     assert!(authenticated.is_none());
 }

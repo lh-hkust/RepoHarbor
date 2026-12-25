@@ -1,11 +1,15 @@
 // RepoHarbor LAN Pairing Page
 //
-// Flow: enter invite code → POST /lan/pairing/redeem → save poll_token in
-// memory → poll POST /lan/pairing/status (X-Lan-Poll-Token header) → on
-// "approved", navigate to the main application.
+// Share-link flow: the owner shares a URL of the form
+// https://<host>:<port>/lan/pairing?invite=<code>. Opening the link lands
+// here; the script reads the invite parameter and redeems it
+// automatically. A successful redeem is approved by the server, which sets
+// the `lan_session` and `lan_csrf` cookies in its response; the page then
+// navigates to the main application.
 //
-// The poll_token is kept in memory only: it is never put into a URL,
-// localStorage or sessionStorage.
+// Without an invite parameter the manual form stays: a device can still
+// type a code it received by hand. The redeem response carries no secret:
+// the session tokens exist only in the cookies the server sets.
 
 (function () {
     'use strict';
@@ -15,8 +19,6 @@
     var deviceNameInput = document.getElementById('device-name');
     var submitBtn = document.getElementById('submit-btn');
     var statusDiv = document.getElementById('status');
-    var pollToken = null;
-    var pollTimer = null;
 
     function showStatus(message, type) {
         statusDiv.textContent = message;
@@ -36,6 +38,14 @@
 
     function getOrigin() {
         return window.location.origin;
+    }
+
+    // A device name for the automatic redeem: the platform of the browser
+    // the link was opened in, which is all the page knows without asking.
+    function defaultDeviceName() {
+        var data = navigator.userAgentData;
+        var platform = (data && data.platform) || navigator.platform || 'Unknown';
+        return (platform + ' browser').slice(0, 64);
     }
 
     function redeem(inviteCode, deviceName) {
@@ -61,74 +71,33 @@
                     throw new Error('pairing_rejected');
                 });
             }
+            // The cookies of the response are the session; the body only
+            // reports the state.
             return response.json();
         });
     }
 
-    function pollStatus(token) {
-        var body = JSON.stringify({ poll_token: token });
+    function pair(inviteCode, deviceName) {
+        setDisabled(true);
+        showStatus('Pairing...', 'pending');
 
-        return fetch(getOrigin() + '/lan/pairing/status', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-Lan-Poll-Token': token,
-                'Origin': getOrigin(),
-                'Sec-Fetch-Site': 'same-origin'
-            },
-            credentials: 'same-origin',
-            body: body
-        }).then(function (response) {
-            if (!response.ok) {
-                return response.json().then(function (data) {
-                    throw new Error(data.error || 'pairing_rejected');
-                }, function () {
-                    throw new Error('pairing_rejected');
-                });
+        redeem(inviteCode, deviceName).then(function (data) {
+            if (data.state === 'approved') {
+                showStatus('Paired! Redirecting...', 'success');
+                // The redeem response set the session cookies; the SPA
+                // loads from the same origin.
+                setTimeout(function () {
+                    window.location.href = getOrigin() + '/';
+                }, 500);
+            } else {
+                throw new Error(data.state || 'unexpected_state');
             }
-            return response.json();
+        }).catch(function (error) {
+            showStatus('Pairing failed: ' + error.message, 'error');
+            // The form stays as the fallback: the user can fix the device
+            // name, or paste a code from a new link.
+            setDisabled(false);
         });
-    }
-
-    function startPolling(token) {
-        pollToken = token;
-        var pollInterval = 3000; // 3 seconds
-
-        function poll() {
-            pollStatus(token).then(function (data) {
-                if (data.state === 'approved') {
-                    showStatus('Paired! Redirecting...', 'success');
-                    stopPolling();
-                    // Navigate to the main application. The cookies are
-                    // already set; the SPA loads from the same origin.
-                    setTimeout(function () {
-                        window.location.href = getOrigin() + '/';
-                    }, 500);
-                } else if (data.state === 'rejected') {
-                    showStatus('Pairing rejected by the owner. Please try again.', 'error');
-                    stopPolling();
-                    setDisabled(false);
-                } else {
-                    // Still pending; continue polling.
-                    showStatus('Waiting for owner approval...', 'pending');
-                }
-            }).catch(function (error) {
-                showStatus('Pairing failed: ' + error.message, 'error');
-                stopPolling();
-                setDisabled(false);
-            });
-        }
-
-        poll();
-        pollTimer = setInterval(poll, pollInterval);
-    }
-
-    function stopPolling() {
-        if (pollTimer) {
-            clearInterval(pollTimer);
-            pollTimer = null;
-        }
-        pollToken = null;
     }
 
     form.addEventListener('submit', function (e) {
@@ -147,19 +116,17 @@
             return;
         }
 
-        setDisabled(true);
-        showStatus('Redeeming invite code...', 'pending');
-
-        redeem(inviteCode, deviceName).then(function (data) {
-            if (data.poll_token) {
-                showStatus('Waiting for owner approval...', 'pending');
-                startPolling(data.poll_token);
-            } else {
-                throw new Error('No poll token received');
-            }
-        }).catch(function (error) {
-            showStatus('Pairing failed: ' + error.message, 'error');
-            setDisabled(false);
-        });
+        pair(inviteCode, deviceName);
     });
+
+    // Share-link entry: an ?invite= parameter is filled in and redeemed at
+    // once, without waiting for the user.
+    var inviteParam = new URLSearchParams(window.location.search).get('invite');
+    if (inviteParam) {
+        var code = inviteParam.trim();
+        inviteInput.value = code;
+        var device = defaultDeviceName();
+        deviceNameInput.value = device;
+        pair(code, device);
+    }
 })();

@@ -8,23 +8,31 @@
 //! recomputed here with `sha2`, independently of the store.
 //!
 //! No test here installs the process-wide store and none opens a socket.
+//!
+//! The redeem itself approves the pairing and issues the session, so the
+//! share-link flow needs no decision and no poll. The `poll_token` and the
+//! pending records of the decision flow remain covered: a `lan-state.json`
+//! of an earlier version can still hold a request that waits for the
+//! owner, and the tests write exactly that state by hand.
 
-use std::net::{IpAddr, Ipv4Addr};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::path::Path;
 
 use chrono::{DateTime, TimeDelta, Utc};
 use repoharbor_server::lan::config::{
-    LanPairingConfig, LanSanEntry, LanSanEntryType, LanSessionConfig,
+    LanConfig, LanPairingConfig, LanSanEntry, LanSanEntryType, LanSessionConfig,
 };
 use repoharbor_server::lan::dto::{CreateInviteResponse, PendingRequestSummary};
 use repoharbor_server::lan::dto::{
     LanErrorBody, LanErrorCode, LanSettingsResponse, PairingState, RedeemRequest, RedeemResponse,
-    StatusPollRequest, UpdateLanSettingsRequest,
+    StatusPollRequest, UpdateLanSettingsRequest, CSRF_COOKIE, SESSION_COOKIE,
 };
+use repoharbor_server::lan::listener;
+use repoharbor_server::lan::owner;
 use repoharbor_server::lan::pairing::{
     sanitize_device_name, DeviceNameError, InviteCode, LanCredentialStore, LanStoreError,
-    PairingError, PendingRedemption, PendingState, PollOutcome, DEVICE_NAME_MAX_CHARS,
-    INVITE_CODE_CHARS, POLL_TOKEN_CHARS,
+    PairingError, PendingState, PollOutcome, RedeemedSession, DEVICE_NAME_MAX_CHARS,
+    INVITE_CODE_CHARS,
 };
 use repoharbor_server::lan::session::AuthoritySet;
 use sha2::{Digest, Sha256};
@@ -109,16 +117,16 @@ fn invite(
         .expect("an invite is created")
 }
 
-/// Redeems the code of `invite` from [`PEER`] as `device`, and asserts that
-/// it turned into a pending pairing request.
+/// Redeems the code from [`PEER`] as `device`, and asserts that it issued a
+/// session at once.
 fn redeem(
     store: &LanCredentialStore,
     code: &str,
     device: &str,
     now: DateTime<Utc>,
-) -> PendingRedemption {
+) -> RedeemedSession {
     store
-        .redeem(&pairing(), code, device, PEER, now)
+        .redeem(&session(), &authority(), code, device, PEER, now)
         .expect("a valid invite is redeemed")
 }
 
@@ -130,14 +138,52 @@ fn assert_rejected<T: std::fmt::Debug>(result: Result<T, PairingError>) {
     }
 }
 
-/// Creates an invite, redeems it and approves the request.
-fn approved_request(store: &LanCredentialStore, now: DateTime<Utc>) -> PendingRedemption {
-    let created = invite(store, now);
-    let redemption = redeem(store, created.code.normalized(), "TV", now);
-    assert!(store
-        .approve(&redemption.pending_id, now)
-        .expect("the request exists"));
-    redemption
+/// A pairing request that waits for the owner, as a state file of an
+/// earlier version holds it: written by hand, then loaded.
+///
+/// The device that redeemed it keeps the `poll_token`; the owner decides
+/// through `approve` or `reject`.
+struct LegacyPending {
+    /// The store over the hand-written state.
+    store: LanCredentialStore,
+    /// The `poll_token` the waiting device holds.
+    poll_token: String,
+    /// The identifier of the pairing request.
+    pending_id: String,
+    /// The directory of the state file.
+    dir: std::path::PathBuf,
+}
+
+/// Writes a state file with one pairing request in the `pending` state —
+/// a redeem of the previous version, still waiting for the owner — and
+/// loads the store over it.
+fn legacy_pending(dir: &Path) -> LegacyPending {
+    let poll_token = "legacy-poll-token-of-the-previous-version";
+    let state = serde_json::json!({
+        "next_invite_seq": 2,
+        "invites": [],
+        "pending": [{
+            "id": "legacy-pending-1",
+            "invite_id": "legacy-invite-1",
+            "invite_seq": 1,
+            "device_name": "TV",
+            "peer_ip": PEER.to_string(),
+            "poll_token_hash": sha256_hex(poll_token),
+            "state": "pending",
+            "requested_at": t0(),
+            "expires_at": seconds_later(t0(), 900),
+            "decided_at": null,
+        }],
+        "sessions": [],
+    });
+    std::fs::write(dir.join("lan-state.json"), state.to_string())
+        .expect("the hand-written state is saved");
+    LegacyPending {
+        store: LanCredentialStore::load(dir, t0()).expect("the hand-written state file loads"),
+        poll_token: poll_token.to_string(),
+        pending_id: "legacy-pending-1".to_string(),
+        dir: dir.to_path_buf(),
+    }
 }
 
 /// The base32 value of one character of the RFC 4648 alphabet.
@@ -250,13 +296,27 @@ fn invite_is_single_use() {
     let created = invite(&store, t0());
     let code = created.code.normalized().to_string();
 
-    let first = store.redeem(&pairing(), &code, "TV", PEER, t0());
+    let first = store.redeem(&session(), &authority(), &code, "TV", PEER, t0());
     assert!(first.is_ok(), "the first redeem of a code succeeds");
 
-    let second = store.redeem(&pairing(), &code, "TV", PEER, seconds_later(t0(), 1));
+    let second = store.redeem(
+        &session(),
+        &authority(),
+        &code,
+        "TV",
+        PEER,
+        seconds_later(t0(), 1),
+    );
 
     // The refusal says no more than the refusal of a code that never existed.
-    let unknown = store.redeem(&pairing(), UNKNOWN_CODE, "TV", PEER, seconds_later(t0(), 1));
+    let unknown = store.redeem(
+        &session(),
+        &authority(),
+        UNKNOWN_CODE,
+        "TV",
+        PEER,
+        seconds_later(t0(), 1),
+    );
     assert_eq!(
         second.as_ref().err().map(PairingError::error_code),
         unknown.as_ref().err().map(PairingError::error_code)
@@ -265,11 +325,12 @@ fn invite_is_single_use() {
     assert_rejected(unknown);
 
     let counts = store.counts(seconds_later(t0(), 1)).unwrap();
+    assert_eq!(counts.sessions, 1, "the code produced exactly one session");
     assert_eq!(
-        counts.pending, 1,
-        "the code produced exactly one pairing request"
+        (counts.invites, counts.pending),
+        (0, 0),
+        "a redeemed invite is gone and nothing waits for a decision"
     );
-    assert_eq!(counts.invites, 0, "a redeemed invite is gone");
 }
 
 #[test]
@@ -284,14 +345,25 @@ fn expired_invite_is_rejected() {
         .unwrap()
         .iter()
         .any(|invite| invite.id == first.id));
-    let redemption = redeem(&store, first.code.normalized(), "TV", last_valid);
-    assert_eq!(redemption.invite_seq, first.seq);
+    redeem(&store, first.code.normalized(), "TV", last_valid);
+    assert_eq!(
+        state_json(dir.path())["sessions"][0]["invite_seq"],
+        first.seq,
+        "the session names the invite it came from"
+    );
 
     // The second invite lives for the full 300 seconds and no longer.
     let created_at = seconds_later(t0(), 1);
     let second = invite(&store, created_at);
     let expired_at = seconds_later(created_at, 300);
-    assert_rejected(store.redeem(&pairing(), second.code.normalized(), "TV", PEER, expired_at));
+    assert_rejected(store.redeem(
+        &session(),
+        &authority(),
+        second.code.normalized(),
+        "TV",
+        PEER,
+        expired_at,
+    ));
     assert!(
         store.list_invites(expired_at).unwrap().is_empty(),
         "an expired invite is no longer listed"
@@ -347,79 +419,91 @@ fn only_one_valid_invite() {
 }
 
 #[test]
-fn redeem_returns_pending_without_session() {
+fn redeem_auto_approves_and_returns_session() {
     let dir = tempfile::tempdir().unwrap();
     let store = new_store(dir.path());
     let created = invite(&store, t0());
 
-    let redemption = redeem(&store, created.code.normalized(), "TV", t0());
+    let redeemed = redeem(&store, created.code.normalized(), "TV", t0());
 
-    assert_eq!(redemption.invite_seq, created.seq);
-    assert_eq!(redemption.expires_at, seconds_later(t0(), 900));
-    let token = redemption.poll_token.expose();
+    // The session exists at once, with its tokens in plaintext here and
+    // nowhere else.
+    assert_eq!(redeemed.session.device_name, "TV");
+    assert_eq!(redeemed.session.expires_at, seconds_later(t0(), 604_800));
+    assert_eq!(
+        state_json(dir.path())["sessions"][0]["invite_seq"],
+        created.seq
+    );
+    let token = redeemed.session_token.expose();
     assert_eq!(
         token.len(),
-        POLL_TOKEN_CHARS,
-        "the poll_token has 256 bits in base64url"
+        43,
+        "the session token has 256 bits in base64url without padding"
     );
     assert!(
         token
             .bytes()
             .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_'),
-        "the poll_token is base64url without padding"
+        "the session token is base64url without padding"
     );
 
-    let listed = store.list_pending(t0()).unwrap();
-    assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].state, PendingState::Pending);
-    assert_eq!(
-        listed[0].peer_ip,
-        PEER.to_string(),
-        "the owner sees where the request came from"
+    // The session token works: the store authenticates it.
+    let authenticated = store.authenticate(token, t0()).unwrap();
+    assert!(
+        authenticated.is_some(),
+        "the session of the redeem is a live session"
     );
 
-    // Redeeming issues no session, in memory or in the file.
-    assert!(store.list_sessions(t0()).unwrap().is_empty());
+    // Nothing waits for a decision, in memory or in the file.
+    assert!(store.list_pending(t0()).unwrap().is_empty());
+    let counts = store.counts(t0()).unwrap();
+    assert_eq!((counts.invites, counts.pending, counts.sessions), (0, 0, 1));
+
+    // The state file holds the session by its hashes; no token is in it.
     let state = state_json(dir.path());
-    assert_eq!(state["sessions"], serde_json::json!([]));
+    assert_eq!(state["pending"], serde_json::json!([]));
+    assert_eq!(state["sessions"].as_array().unwrap().len(), 1);
     let text = state_text(dir.path());
     assert!(
-        !text.contains("\"token_hash\""),
-        "no session hash is stored yet"
+        !text.contains(token),
+        "the session token is not in the file"
     );
-    assert!(!text.contains("csrf_token_hash"));
-    let counts = store.counts(t0()).unwrap();
-    assert_eq!((counts.invites, counts.pending, counts.sessions), (0, 1, 0));
+    assert!(
+        !text.contains(redeemed.csrf_token.expose()),
+        "the CSRF token is not in the file"
+    );
+    assert!(
+        text.contains(&sha256_hex(token)),
+        "the hash of the session token is in the file"
+    );
 
-    // The redeem response is the 202 pending body of the contract.
-    let response = RedeemResponse::pending(token);
-    assert_eq!(response.state, PairingState::Pending);
+    // The redeem response is the 200 approved body of the contract.
+    let response = RedeemResponse::approved();
+    assert_eq!(response.state, PairingState::Approved);
     assert_eq!(
-        serde_json::to_value(&response).unwrap(),
-        serde_json::json!({"state": "pending", "poll_token": token})
+        serde_json::to_value(response).unwrap(),
+        serde_json::json!({"state": "approved"})
     );
 }
 
 #[test]
 fn poll_token_stores_only_hash() {
+    // A pending record of the legacy decision flow, written by hand, still
+    // stores only the hash of its `poll_token`.
     let dir = tempfile::tempdir().unwrap();
-    let store = new_store(dir.path());
-    let created = invite(&store, t0());
+    let legacy = legacy_pending(dir.path());
 
-    let redemption = redeem(&store, created.code.normalized(), "TV", t0());
-    let token = redemption.poll_token.expose().to_string();
-
-    let text = state_text(dir.path());
+    let text = state_text(&legacy.dir);
     assert!(
-        !text.contains(&token),
+        !text.contains(&legacy.poll_token),
         "the poll_token must not be in the state file"
     );
-    let digest = sha256_hex(&token);
+    let digest = sha256_hex(&legacy.poll_token);
     assert!(
         text.contains(&digest),
         "the hash of the poll_token must be in the state file"
     );
-    let state = state_json(dir.path());
+    let state = state_json(&legacy.dir);
     assert_eq!(state["pending"][0]["poll_token_hash"], digest);
     assert_eq!(state["pending"][0]["device_name"], "TV");
     assert_eq!(state["pending"][0]["state"], "pending");
@@ -427,22 +511,26 @@ fn poll_token_stores_only_hash() {
 
 #[test]
 fn status_requires_poll_token() {
+    // The legacy decision flow: a request that waits, and is then approved.
     let dir = tempfile::tempdir().unwrap();
-    let store = new_store(dir.path());
-    let redemption = approved_request(&store, t0());
-    let token = redemption.poll_token.expose();
+    let legacy = legacy_pending(dir.path());
+    let token = &legacy.poll_token;
 
     // Without the token nobody learns that the request was approved.
     let now = seconds_later(t0(), 1);
     for missing in ["", " ", "not-a-token", UNKNOWN_CODE] {
-        let result = store.poll(&session(), &authority(), missing, now);
+        let result = legacy.store.poll(&session(), &authority(), missing, now);
         assert_rejected(result);
     }
-    let other = store.redeem(&pairing(), UNKNOWN_CODE, "TV", PEER, now);
+    let other = legacy
+        .store
+        .redeem(&session(), &authority(), UNKNOWN_CODE, "TV", PEER, now);
     assert_rejected(other);
 
-    // With the token the approved request is collected.
-    let outcome = store
+    // The owner approves; with the token the approved request is collected.
+    assert!(legacy.store.approve(&legacy.pending_id, now).unwrap());
+    let outcome = legacy
+        .store
         .poll(&session(), &authority(), token, now)
         .expect("the poll_token is valid once");
     assert!(
@@ -452,13 +540,13 @@ fn status_requires_poll_token() {
 
     // Before the owner decides, the token reports pending and nothing else does.
     let dir = tempfile::tempdir().unwrap();
-    let store = new_store(dir.path());
-    let created = invite(&store, t0());
-    let waiting = redeem(&store, created.code.normalized(), "TV", t0());
+    let waiting = legacy_pending(dir.path());
     let now = seconds_later(t0(), 1);
-    assert_rejected(store.poll(&session(), &authority(), "", now));
+    assert_rejected(waiting.store.poll(&session(), &authority(), "", now));
     assert!(matches!(
-        store.poll(&session(), &authority(), waiting.poll_token.expose(), now),
+        waiting
+            .store
+            .poll(&session(), &authority(), &waiting.poll_token, now),
         Ok(PollOutcome::Pending)
     ));
 }
@@ -466,11 +554,13 @@ fn status_requires_poll_token() {
 #[test]
 fn poll_token_is_single_use() {
     let dir = tempfile::tempdir().unwrap();
-    let store = new_store(dir.path());
-    let redemption = approved_request(&store, t0());
-    let token = redemption.poll_token.expose().to_string();
+    let legacy = legacy_pending(dir.path());
+    let token = legacy.poll_token.clone();
+    let pending_id = legacy.pending_id.clone();
+    let store = legacy.store;
     let now = seconds_later(t0(), 1);
 
+    assert!(store.approve(&pending_id, now).unwrap());
     let first = store.poll(&session(), &authority(), &token, now);
     assert!(matches!(first, Ok(PollOutcome::Approved(_))));
 
@@ -480,9 +570,7 @@ fn poll_token_is_single_use() {
 
     let listed = store.list_pending(seconds_later(t0(), 2)).unwrap();
     assert!(
-        !listed
-            .iter()
-            .any(|request| request.id == redemption.pending_id),
+        !listed.iter().any(|request| request.id == pending_id),
         "a collected request is gone"
     );
     let counts = store.counts(seconds_later(t0(), 2)).unwrap();
@@ -495,15 +583,14 @@ fn poll_token_is_single_use() {
 
 #[test]
 fn status_without_token_never_sets_cookie() {
+    // A legacy request that at first waits for a decision and is then
+    // approved.
     let dir = tempfile::tempdir().unwrap();
-    let store = new_store(dir.path());
-
-    // A request that at first waits for a decision and is then approved.
-    let created = invite(&store, t0());
-    let waiting = redeem(&store, created.code.normalized(), "TV", t0());
-    let valid = waiting.poll_token.expose().to_string();
+    let legacy = legacy_pending(dir.path());
+    let valid = legacy.poll_token.clone();
+    let store = legacy.store;
     assert!(store
-        .approve(&waiting.pending_id, seconds_later(t0(), 1))
+        .approve(&legacy.pending_id, seconds_later(t0(), 1))
         .unwrap());
 
     let stages: [(DateTime<Utc>, &str); 2] =
@@ -532,8 +619,9 @@ fn status_without_token_never_sets_cookie() {
     // A store whose approved request was never polled with the right token
     // holds no session at all.
     let dir = tempfile::tempdir().unwrap();
-    let store = new_store(dir.path());
-    approved_request(&store, t0());
+    let legacy = legacy_pending(dir.path());
+    let store = legacy.store;
+    assert!(store.approve(&legacy.pending_id, t0()).unwrap());
     for token in ["", " ", "wrong", UNKNOWN_CODE] {
         assert_rejected(store.poll(&session(), &authority(), token, seconds_later(t0(), 1)));
     }
@@ -547,9 +635,11 @@ fn status_without_token_never_sets_cookie() {
 #[test]
 fn approved_pending_record_expires_without_session() {
     let dir = tempfile::tempdir().unwrap();
-    let store = new_store(dir.path());
-    let redemption = approved_request(&store, t0());
-    let token = redemption.poll_token.expose().to_string();
+    let legacy = legacy_pending(dir.path());
+    let store = legacy.store;
+    let token = legacy.poll_token.clone();
+    let pending_id = legacy.pending_id.clone();
+    assert!(store.approve(&pending_id, t0()).unwrap());
 
     // The approved request lives for pending_ttl_secs, like every request.
     let last_valid = seconds_later(t0(), 899);
@@ -569,7 +659,7 @@ fn approved_pending_record_expires_without_session() {
             .list_pending(gone)
             .unwrap()
             .iter()
-            .all(|request| request.id != redemption.pending_id),
+            .all(|request| request.id != pending_id),
         "the expired request is lazily removed"
     );
     assert!(store.list_sessions(gone).unwrap().is_empty());
@@ -579,15 +669,11 @@ fn approved_pending_record_expires_without_session() {
 
     // Collected in time, the same request does produce its session.
     let dir = tempfile::tempdir().unwrap();
-    let store = new_store(dir.path());
-    let other = approved_request(&store, t0());
+    let other = legacy_pending(dir.path());
+    let store = other.store;
+    assert!(store.approve(&other.pending_id, t0()).unwrap());
     assert!(matches!(
-        store.poll(
-            &session(),
-            &authority(),
-            other.poll_token.expose(),
-            last_valid
-        ),
+        store.poll(&session(), &authority(), &other.poll_token, last_valid),
         Ok(PollOutcome::Approved(_))
     ));
 }
@@ -622,11 +708,11 @@ fn invalid_invite_variants_are_indistinguishable() {
         } else {
             now
         };
-        let error = match store.redeem(&pairing(), code, "TV", PEER, at) {
+        let error = match store.redeem(&session(), &authority(), code, "TV", PEER, at) {
             Err(error) => error,
             Ok(redemption) => panic!(
                 "the {name} invite was redeemed as {:?}",
-                redemption.pending_id
+                redemption.session.id
             ),
         };
         // One variant, without any payload: there is nothing to tell apart.
@@ -648,11 +734,18 @@ fn invalid_invite_variants_are_indistinguishable() {
     }
 
     // No variant left a trace: the pending list and the file are as they were.
-    assert!(store
-        .list_pending(now)
-        .unwrap()
-        .iter()
-        .all(|request| request.invite_seq == 1));
+    assert!(store.list_pending(now).unwrap().is_empty());
+    let sessions = store.list_sessions(now).unwrap();
+    assert_eq!(
+        sessions.len(),
+        1,
+        "only the earlier redeem issued a session"
+    );
+    assert_eq!(
+        state_json(dir.path())["sessions"][0]["invite_seq"],
+        1,
+        "the session belongs to the invite the successful redeem consumed"
+    );
     assert_eq!(state_text(dir.path()), before);
 }
 
@@ -699,26 +792,34 @@ fn device_name_is_sanitized() {
     let dir = tempfile::tempdir().unwrap();
     let store = new_store(dir.path());
     let created = invite(&store, t0());
-    redeem(
+    let redeemed = redeem(
         &store,
         created.code.normalized(),
         "Bed\r\nroom\u{200b} TV",
         t0(),
     );
+    assert_eq!(redeemed.session.device_name, "Bedroom TV");
     assert_eq!(
-        store.list_pending(t0()).unwrap()[0].device_name,
+        store.list_sessions(t0()).unwrap()[0].device_name,
         "Bedroom TV"
     );
 
     let second = store.create_invite(&pairing(), t0()).unwrap();
     let error = store
-        .redeem(&pairing(), second.code.normalized(), "  \r\n ", PEER, t0())
+        .redeem(
+            &session(),
+            &authority(),
+            second.code.normalized(),
+            "  \r\n ",
+            PEER,
+            t0(),
+        )
         .expect_err("an empty device name is an invalid request");
     assert!(matches!(error, PairingError::InvalidRequest(_)));
     assert_eq!(error.error_code(), LanErrorCode::InvalidRequest);
     // The refused request did not consume the invite.
     assert_eq!(store.counts(t0()).unwrap().invites, 1);
-    assert_eq!(store.list_pending(t0()).unwrap().len(), 1);
+    assert_eq!(store.counts(t0()).unwrap().sessions, 1);
 }
 
 #[test]
@@ -755,7 +856,7 @@ fn non_canonical_invite_code_is_invalid_request() {
     let store = new_store(dir.path());
     let created = invite(&store, t0());
     let error = store
-        .redeem(&pairing(), "1NVITE", "TV", PEER, t0())
+        .redeem(&session(), &authority(), "1NVITE", "TV", PEER, t0())
         .expect_err("a malformed code is refused");
     assert!(matches!(error, PairingError::InvalidRequest(_)));
     assert_eq!(
@@ -766,8 +867,11 @@ fn non_canonical_invite_code_is_invalid_request() {
     assert_eq!(store.list_invites(t0()).unwrap()[0].id, created.id);
 
     // Spacing inside the normalized code does not make it another code.
-    let same = redeem(&store, &created.code.display(), "TV", t0());
-    assert_eq!(same.invite_seq, created.seq);
+    redeem(&store, &created.code.display(), "TV", t0());
+    assert_eq!(
+        state_json(dir.path())["sessions"][0]["invite_seq"],
+        created.seq
+    );
 }
 
 #[test]
@@ -842,6 +946,14 @@ fn pairing_contracts_have_the_documented_json_shape() {
     let status: StatusPollRequest = serde_json::from_str(r#"{"poll_token":"abc"}"#).unwrap();
     assert_eq!(status.poll_token, "abc");
 
+    // The redeem response is the approved body; the session tokens travel
+    // in cookies, never here.
+    let redeem = RedeemResponse::approved();
+    assert_eq!(
+        serde_json::to_value(redeem).unwrap(),
+        serde_json::json!({"state": "approved"})
+    );
+
     let status = repoharbor_server::lan::dto::StatusPollResponse::new(PairingState::Rejected);
     assert_eq!(
         serde_json::to_value(status).unwrap(),
@@ -889,13 +1001,14 @@ fn pairing_contracts_have_the_documented_json_shape() {
 fn dto_debug_output_hides_secrets() {
     let redeem: RedeemRequest =
         serde_json::from_str(r#"{"invite":"INVITE_SENTINEL","device_name":"TV"}"#).unwrap();
-    let response = RedeemResponse::pending("POLL_TOKEN_SENTINEL");
+    let response = RedeemResponse::approved();
     let status: StatusPollRequest =
         serde_json::from_str(r#"{"poll_token":"POLL_TOKEN_SENTINEL"}"#).unwrap();
     let invite = CreateInviteResponse {
         id: "invite-1".to_string(),
         seq: 1,
         code: "INVITE_SENTINEL".to_string(),
+        share_url: Some("https://192.168.1.5:8428/lan/pairing?invite=INVITE_SENTINEL".to_string()),
         expires_at: t0(),
     };
 
@@ -912,16 +1025,17 @@ fn dto_debug_output_hides_secrets() {
     // What is not a secret stays visible.
     assert!(printed.contains("device_name: \"TV\""), "{printed}");
     assert!(printed.contains("\"invite-1\""), "{printed}");
-    assert!(printed.contains("state: Pending"), "{printed}");
+    assert!(printed.contains("state: Approved"), "{printed}");
 
     // On the wire the plaintext appears exactly where it belongs: in the one
-    // response field that hands it over, and nowhere else.
-    assert!(serde_json::to_string(&response)
-        .unwrap()
-        .contains("POLL_TOKEN_SENTINEL"));
-    assert!(serde_json::to_string(&invite)
-        .unwrap()
-        .contains("INVITE_SENTINEL"));
+    // response that hands it over — code and share link, once — and nowhere
+    // else.
+    let wire = serde_json::to_string(&invite).unwrap();
+    assert_eq!(wire.matches("INVITE_SENTINEL").count(), 2, "{wire}");
+    assert_eq!(
+        serde_json::to_string(&response).unwrap(),
+        r#"{"state":"approved"}"#
+    );
 }
 
 #[test]
@@ -955,9 +1069,9 @@ fn pending_summary_carries_state_and_decision_time() {
 
     // The store reports the same two facts about a real request.
     let dir = tempfile::tempdir().unwrap();
-    let store = new_store(dir.path());
-    let created = invite(&store, t0());
-    let redemption = redeem(&store, created.code.normalized(), "TV", t0());
+    let legacy = legacy_pending(dir.path());
+    let store = &legacy.store;
+    let pending_id = legacy.pending_id.clone();
     let listed = store.list_pending(t0()).unwrap();
     assert_eq!(
         (listed[0].state, listed[0].decided_at),
@@ -965,7 +1079,7 @@ fn pending_summary_carries_state_and_decision_time() {
     );
 
     let decided_at = seconds_later(t0(), 7);
-    assert!(store.approve(&redemption.pending_id, decided_at).unwrap());
+    assert!(store.approve(&pending_id, decided_at).unwrap());
     let listed = store.list_pending(decided_at).unwrap();
     assert_eq!(
         listed.len(),
@@ -978,4 +1092,94 @@ fn pending_summary_carries_state_and_decision_time() {
     // Only requests that wait for a decision count as pending.
     let counts = store.counts(decided_at).unwrap();
     assert_eq!(counts.pending, 0);
+}
+
+#[test]
+fn share_url_contains_invite_code() {
+    // The share link the owner hands out is the pairing page with the
+    // invite code as the `invite` query parameter.
+    let code = "ABCDE-FGHIJ-KLMNO-PQRST-UVWXY";
+    let link = owner::share_link(Some("https://192.168.1.5:8428"), code);
+    assert_eq!(
+        link.as_deref(),
+        Some("https://192.168.1.5:8428/lan/pairing?invite=ABCDE-FGHIJ-KLMNO-PQRST-UVWXY")
+    );
+
+    // Without an access URL there is no link; the owner shares the code by
+    // hand.
+    assert_eq!(owner::share_link(None, code), None);
+
+    // The response DTO carries the link next to the code, once.
+    let response = CreateInviteResponse {
+        id: "invite-1".to_string(),
+        seq: 1,
+        code: code.to_string(),
+        share_url: link,
+        expires_at: t0(),
+    };
+    let value = serde_json::to_value(&response).unwrap();
+    assert_eq!(
+        value["share_url"],
+        "https://192.168.1.5:8428/lan/pairing?invite=ABCDE-FGHIJ-KLMNO-PQRST-UVWXY"
+    );
+    assert_eq!(value["code"], code);
+
+    // A response without a link skips the field instead of writing null.
+    let without_link = CreateInviteResponse {
+        share_url: None,
+        ..response
+    };
+    assert!(serde_json::to_value(&without_link)
+        .unwrap()
+        .get("share_url")
+        .is_none());
+}
+
+#[tokio::test]
+async fn redeem_sets_session_cookies() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+    // The handler reads the real clock, so the invite has to be valid at
+    // the real now, not at the test's frozen one.
+    let created = store
+        .create_invite(&pairing(), Utc::now())
+        .expect("an invite is created");
+    let authority = authority();
+    let peer: SocketAddr = "192.168.1.20:51000".parse().unwrap();
+
+    let response = listener::handle_redeem(
+        std::sync::Arc::new(store),
+        &authority,
+        &LanConfig::default(),
+        peer,
+        axum::body::Bytes::from(
+            serde_json::to_vec(&serde_json::json!({
+                "invite": created.code.normalized(),
+                "device_name": "TV",
+            }))
+            .unwrap(),
+        ),
+    )
+    .await;
+
+    // The redeem answers 200 approved, and the session travels in the two
+    // cookies of the response, never in the body.
+    assert_eq!(response.status(), axum::http::StatusCode::OK);
+    let cookies: Vec<&str> = response
+        .headers()
+        .get_all(axum::http::header::SET_COOKIE)
+        .iter()
+        .map(|value| value.to_str().unwrap())
+        .collect();
+    assert_eq!(cookies.len(), 2, "the redeem sets both cookies");
+    let session_cookie = cookies
+        .iter()
+        .find(|cookie| cookie.starts_with(SESSION_COOKIE))
+        .expect("the session cookie is set");
+    assert!(session_cookie.contains("HttpOnly"), "{session_cookie}");
+    assert!(session_cookie.contains("Secure"), "{session_cookie}");
+    assert!(
+        cookies.iter().any(|cookie| cookie.starts_with(CSRF_COOKIE)),
+        "the CSRF cookie is set"
+    );
 }

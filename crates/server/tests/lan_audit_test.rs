@@ -353,7 +353,8 @@ fn no_secrets_in_logs() {
         secrets.push(created.code.display());
         // The code goes around one more time as a value in a refused request.
         let _unused = store.redeem(
-            &LanPairingConfig::default(),
+            &LanSessionConfig::default(),
+            &authority(),
             "INVITE_SENTINEL",
             "TV",
             PEER,
@@ -362,55 +363,37 @@ fn no_secrets_in_logs() {
 
         let redeemed = store
             .redeem(
-                &LanPairingConfig::default(),
+                &LanSessionConfig::default(),
+                &authority(),
                 created.code.normalized(),
                 "TV",
                 PEER,
                 t0(),
             )
             .unwrap();
-        let poll_token = redeemed.poll_token.expose().to_string();
-        secrets.push(poll_token.clone());
-        // A wrong token for the status endpoint, once before and once after approval.
-        let _unused = store.poll(
-            &LanSessionConfig::default(),
-            &authority(),
-            "POLL_TOKEN_SENTINEL",
-            t0(),
-        );
-        assert!(store.approve(&redeemed.pending_id, t0()).unwrap());
-        let _unused = store.poll(
-            &LanSessionConfig::default(),
-            &authority(),
-            "POLL_TOKEN_SENTINEL",
-            t0(),
-        );
-
-        let collected = match store.poll(
-            &LanSessionConfig::default(),
-            &authority(),
-            &poll_token,
-            t0(),
-        ) {
-            Ok(repoharbor_server::lan::pairing::PollOutcome::Approved(collected)) => *collected,
-            other => panic!("the approved request yields its session, got {other:?}"),
-        };
-        let session_token = collected.session_token.expose().to_string();
-        let csrf_token = collected.csrf_token.expose().to_string();
+        let session_token = redeemed.session_token.expose().to_string();
+        let csrf_token = redeemed.csrf_token.expose().to_string();
         secrets.push(session_token.clone());
         secrets.push(csrf_token.clone());
+        // A wrong token for the status endpoint of the legacy flow.
+        let _unused = store.poll(
+            &LanSessionConfig::default(),
+            &authority(),
+            "POLL_TOKEN_SENTINEL",
+            t0(),
+        );
         // A wrong session token for the authentication path.
         let _unused = store.authenticate("SESSION_SENTINEL", t0());
 
         assert!(store.authenticate(&session_token, t0()).unwrap().is_some());
-        assert!(store.revoke_session(&collected.session.id, t0()).unwrap());
+        assert!(store.revoke_session(&redeemed.session.id, t0()).unwrap());
         let _unused = store.revoke_all(InvalidateReason::HostPaused, t0());
 
         // Other kinds of secret pass through the log helpers as request
         // data: a query string, a URL with credentials and an error text.
         audit::remote_request(
             PEER,
-            Some(&collected.session.id),
+            Some(&redeemed.session.id),
             "PATCH",
             "/api/platforms/1?token=PLATFORM_TOKEN_SENTINEL&api_key=LLM_KEY_SENTINEL&key=KEY_SENTINEL",
         );

@@ -35,7 +35,7 @@ use crate::lan::dto::{
     SessionListResponse, CA_MEDIA_TYPE, CONTROL_HEADER, OWNER_CERT_CA_PATH,
     OWNER_CERT_FINGERPRINT_PATH, OWNER_CERT_RESIGN_PATH, OWNER_DISABLE_PATH, OWNER_ENABLE_PATH,
     OWNER_INTERFACES_PATH, OWNER_INVITES_PATH, OWNER_PENDING_PATH, OWNER_SESSIONS_PATH,
-    OWNER_SETTINGS_PATH, OWNER_STATUS_PATH,
+    OWNER_SETTINGS_PATH, OWNER_STATUS_PATH, PAIRING_PAGE_PATH,
 };
 use crate::lan::pairing;
 use crate::lan::pairing::PendingState;
@@ -292,6 +292,18 @@ fn access_url_for(
         bind_address.map(|s| s.to_string())
     };
     addr.map(|a| format!("https://{}:{}", a, port))
+}
+
+/// Builds the share link of an invite: the access URL of the LAN listener,
+/// the pairing page path, and the invite code as the `invite` query
+/// parameter. A device that opens the link lands on the pairing page,
+/// which redeems the code automatically and is paired at once.
+///
+/// `None` when the access URL is `None`, which happens when no LAN address
+/// is known; the owner then hands out the code by hand.
+#[must_use]
+pub fn share_link(access_url: Option<&str>, code: &str) -> Option<String> {
+    access_url.map(|base| format!("{base}{PAIRING_PAGE_PATH}?invite={code}"))
 }
 
 async fn get_settings() -> Response {
@@ -728,11 +740,26 @@ async fn create_invite() -> Response {
         Err(resp) => return resp,
     };
 
-    let pairing_config = match ctx.config.load() {
-        Ok(config) => config.pairing,
+    let config = match ctx.config.load() {
+        Ok(config) => config,
         Err(_) => return lan_error(LanErrorCode::LanUnavailable),
     };
 
+    // The share link needs the address and port the listener is known by:
+    // the running port while it listens, the configured one otherwise.
+    let port = ctx
+        .runtime
+        .status()
+        .listen_addr
+        .map(|addr| addr.port())
+        .unwrap_or(config.port);
+    let access_url = access_url_for(
+        config.bind_address.as_deref(),
+        config.bind_all_interfaces,
+        port,
+    );
+
+    let pairing_config = config.pairing;
     let store_clone = store.clone();
     let result =
         tokio::task::spawn_blocking(move || store_clone.create_invite(&pairing_config, Utc::now()))
@@ -741,10 +768,12 @@ async fn create_invite() -> Response {
     match result {
         Ok(Ok(created)) => {
             audit::control_plane_write("POST", OWNER_INVITES_PATH);
+            let code = created.code.display();
             let response = CreateInviteResponse {
                 id: created.id,
                 seq: created.seq,
-                code: created.code.display(),
+                code: code.clone(),
+                share_url: share_link(access_url.as_deref(), &code),
                 expires_at: created.expires_at,
             };
             json_response(StatusCode::OK, &response)
