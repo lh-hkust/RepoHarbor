@@ -165,7 +165,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
 
   // T4.6: shared batch runner (real per-item results, real retry, delayed
   // dialog for quick reversible batches).
-  const { batchProgress, batchRunning, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
+  const { batchProgress, batchRunning, runBatch, retryBatchFailed, closeBatchProgress, cancel } = useBatchOperations({ onToast, t });
 
   const selectedItems = useMemo(
     () => filteredItems.filter(item => selectedIds.has(item.id)),
@@ -710,6 +710,7 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
         failed={batchProgress.failed}
         onRetry={retryBatchFailed}
         onClose={closeBatchProgress}
+        onCancel={cancel}
       />
     </PageContainer>
   );

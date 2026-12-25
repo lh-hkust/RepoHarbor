@@ -132,7 +132,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     }
   }, [dockId, refresh, onToast, t]);
 
-  const { batchProgress, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
+  const { batchProgress, runBatch, retryBatchFailed, closeBatchProgress, cancel } = useBatchOperations({ onToast, t });
 
   const itemLookup = useMemo(
     () => createSyncItemLookup(repositories, docks),
@@ -989,6 +989,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         failed={batchProgress.failed}
         onRetry={retryBatchFailed}
         onClose={closeBatchProgress}
+        onCancel={cancel}
       />
       {/* Fix 9: batch move sync items dialog */}
       {showBatchMoveSyncItems && (

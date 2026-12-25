@@ -159,7 +159,7 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   // T4.5 (US-15): batch toolbar state for the global repositories page.
   // Selection previously dead-ended with no actions at all.
-  const { batchProgress, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
+  const { batchProgress, runBatch, retryBatchFailed, closeBatchProgress, cancel } = useBatchOperations({ onToast, t });
   const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
   // T14 (Wave D-B): repositories proposed for removal from their docks.
   const [removeFromDockRepos, setRemoveFromDockRepos] = useState<RepositoryListItem[]>([]);
@@ -1314,6 +1314,7 @@ selectedRepoIds={selectedRepoIds}
         failed={batchProgress.failed}
         onRetry={retryBatchFailed}
         onClose={closeBatchProgress}
+        onCancel={cancel}
       />
       {ops.checksumMismatches && (
         // ER-06: no onClose — the dialog cannot be dismissed via ESC or

@@ -157,7 +157,7 @@ export function SyncItemListView({
 
   // T4.6: shared batch runner replaces the duplicated inline handlers
   // (same pattern as the management view and dock detail view).
-  const { batchProgress, batchRunning, runBatch, retryBatchFailed, closeBatchProgress } = useBatchOperations({ onToast, t });
+  const { batchProgress, batchRunning, runBatch, retryBatchFailed, closeBatchProgress, cancel } = useBatchOperations({ onToast, t });
 
   const getSyncItemName = useCallback((item: SyncItem) => {
     const repoName = itemLookup.getRepoFullName(item.repo_id);
@@ -391,6 +391,7 @@ export function SyncItemListView({
         failed={batchProgress.failed}
         onRetry={retryBatchFailed}
         onClose={closeBatchProgress}
+        onCancel={cancel}
       />
     </>
   );
