@@ -22,6 +22,14 @@ pub struct Model {
     pub created_at: String,
     pub updated_at: String,
     pub last_verified_at: Option<String>,
+    /// When the OAuth access token expires, as an ISO-8601 UTC timestamp.
+    /// `None` for classic OAuth apps whose tokens never expire. Stored for
+    /// a future automatic-refresh step; not yet used at runtime.
+    pub oauth_expires_at: Option<String>,
+    /// A refresh token for obtaining a new access token. `None` when the
+    /// token endpoint did not issue one. Stored for a future
+    /// automatic-refresh step; not yet used at runtime.
+    pub oauth_refresh_token: Option<SecretString>,
 }
 
 /// Prints every column except the token, which appears as `***`.
@@ -40,6 +48,11 @@ impl std::fmt::Debug for Model {
             .field("created_at", &self.created_at)
             .field("updated_at", &self.updated_at)
             .field("last_verified_at", &self.last_verified_at)
+            .field("oauth_expires_at", &self.oauth_expires_at)
+            .field(
+                "oauth_refresh_token",
+                &self.oauth_refresh_token.as_ref().map(|_| "***"),
+            )
             .finish()
     }
 }

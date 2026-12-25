@@ -267,8 +267,9 @@ impl PlatformAccountRepository for PlatformAccountsRepo {
             DatabaseBackend::Sqlite,
             r#"INSERT INTO platform_accounts
                 (id, platform, remote_id, login, display_name, avatar_url, profile_url,
-                 account_type, token, created_at, updated_at, last_verified_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                 account_type, token, created_at, updated_at, last_verified_at,
+                 oauth_expires_at, oauth_refresh_token)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(platform, remote_id) DO UPDATE SET
                 login = excluded.login,
                 display_name = excluded.display_name,
@@ -277,7 +278,9 @@ impl PlatformAccountRepository for PlatformAccountsRepo {
                 account_type = excluded.account_type,
                 token = excluded.token,
                 updated_at = excluded.updated_at,
-                last_verified_at = excluded.last_verified_at"#,
+                last_verified_at = excluded.last_verified_at,
+                oauth_expires_at = excluded.oauth_expires_at,
+                oauth_refresh_token = excluded.oauth_refresh_token"#,
             [
                 id.into(),
                 input.platform.as_str().into(),
@@ -291,6 +294,12 @@ impl PlatformAccountRepository for PlatformAccountsRepo {
                 now.as_str().into(),
                 now.as_str().into(),
                 now.as_str().into(),
+                input.oauth_expires_at.as_deref().into(),
+                input
+                    .oauth_refresh_token
+                    .as_ref()
+                    .map(|s| s.expose())
+                    .into(),
             ],
         );
         self.db.execute_raw(stmt).await?;

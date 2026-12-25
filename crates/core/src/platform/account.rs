@@ -327,6 +327,12 @@ pub struct PlatformAccountUpsert {
     /// Whether the account is a personal login or an organization.
     pub account_type: AccountType,
     pub token: SecretString,
+    /// When the access token expires, as an ISO-8601 UTC timestamp. `None`
+    /// when the token never expires (classic OAuth apps).
+    pub oauth_expires_at: Option<String>,
+    /// A refresh token for obtaining a new access token. `None` when the
+    /// token endpoint did not issue one.
+    pub oauth_refresh_token: Option<SecretString>,
 }
 
 impl PlatformAccountUpsert {
@@ -341,7 +347,22 @@ impl PlatformAccountUpsert {
             profile_url: identity.profile_url,
             account_type: identity.account_type,
             token: SecretString::new(token),
+            oauth_expires_at: None,
+            oauth_refresh_token: None,
         }
+    }
+
+    /// Sets the OAuth token expiry timestamp and refresh token carried over
+    /// from the token exchange response. Both `None` for classic OAuth apps
+    /// whose tokens never expire.
+    pub fn with_oauth_refresh(
+        mut self,
+        expires_at: Option<String>,
+        refresh_token: Option<String>,
+    ) -> Self {
+        self.oauth_expires_at = expires_at;
+        self.oauth_refresh_token = refresh_token.map(SecretString::new);
+        self
     }
 
     /// The stored token, for server-side use only.
@@ -361,6 +382,11 @@ impl std::fmt::Debug for PlatformAccountUpsert {
             .field("profile_url", &self.profile_url)
             .field("account_type", &self.account_type)
             .field("token", &"***")
+            .field("oauth_expires_at", &self.oauth_expires_at)
+            .field(
+                "oauth_refresh_token",
+                &self.oauth_refresh_token.as_ref().map(|_| "***"),
+            )
             .finish()
     }
 }

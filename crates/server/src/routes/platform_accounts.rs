@@ -1068,8 +1068,8 @@ async fn device_poll(
     device_code: &str,
 ) -> Result<Json<serde_json::Value>, ApiError> {
     match oauth::poll_device_token(state, device_code).await {
-        Ok(oauth::DeviceTokenPoll::Token(token)) => {
-            match store_oauth_account(state, &token).await {
+        Ok(oauth::DeviceTokenPoll::Token(token_response)) => {
+            match store_oauth_account(state, &token_response).await {
                 Ok(account) => {
                     oauth::remove_session(session_id);
                     Ok(Json(
@@ -1180,7 +1180,7 @@ pub async fn oauth_callback(
     };
     let outcome: Result<PlatformAccount, String> =
         match oauth::exchange_web_code(&state, code).await {
-            Ok(token) => store_oauth_account(&state, &token)
+            Ok(token_response) => store_oauth_account(&state, &token_response)
                 .await
                 .map_err(|error| oauth_login_failed_reason(&error)),
             Err(error) => {
@@ -1210,14 +1210,28 @@ pub async fn oauth_callback(
 }
 
 /// Verifies the OAuth token and stores the account it belongs to — the
-/// same pipeline a pasted token goes through, lock included.
-async fn store_oauth_account(state: &AppState, token: &str) -> Result<PlatformAccount, ApiError> {
+/// same pipeline a pasted token goes through, lock included. The token
+/// response's `expires_in` and `refresh_token`, when present, are stored
+/// alongside the account for a future automatic-refresh step.
+async fn store_oauth_account(
+    state: &AppState,
+    token_response: &oauth::TokenResponse,
+) -> Result<PlatformAccount, ApiError> {
     let _serialized = acquire_ops_lock(state, None).await?;
     let provider = account_provider(state, "github", None)?;
+    let token = token_response.access_token.as_str();
     let identity = verify_token(provider.as_ref(), token, "oauth", None).await?;
+    let oauth_expires_at = token_response.expires_in.and_then(|secs| {
+        chrono::Utc::now()
+            .checked_add_signed(chrono::Duration::seconds(secs as i64))
+            .map(|t| t.format("%Y-%m-%d %H:%M:%S").to_string())
+    });
     let account = state
         .account_repo
-        .upsert_account(&PlatformAccountUpsert::new("github", token, identity))
+        .upsert_account(
+            &PlatformAccountUpsert::new("github", token, identity)
+                .with_oauth_refresh(oauth_expires_at, token_response.refresh_token.clone()),
+        )
         .await?;
     tracing::info!(
         account_id = %account.id,

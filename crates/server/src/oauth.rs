@@ -205,13 +205,23 @@ pub fn pending_web_session_by_state(state: &str) -> Option<String> {
 }
 
 /// Sets the status of the session `id`, as the browser callback ended it.
+///
+/// The transition is conditional: a terminal status (`Success`, `Error`,
+/// `Denied`, `Expired`) is only written when the session is still
+/// `Pending`. Once a session reaches a terminal state a concurrent
+/// callback — the same state read twice, or a late poll arriving after the
+/// callback — cannot overwrite it. `Pending` is always accepted: the
+/// callback and the poll both write it as a keep-alive before the real
+/// answer arrives, and overwriting one `Pending` with another is harmless.
 pub fn set_session_status(id: &str, status: OAuthStatus) {
     if let Some(session) = SESSIONS
         .write()
         .unwrap_or_else(|poisoned| poisoned.into_inner())
         .get_mut(id)
     {
-        session.status = status;
+        if session.status == OAuthStatus::Pending || status == OAuthStatus::Pending {
+            session.status = status;
+        }
     }
 }
 
@@ -309,6 +319,13 @@ pub fn read_for_poll(id: &str) -> Option<PollRead> {
 
 /// The authorize URL the browser is sent to: the app, the callback, and
 /// this session's CSRF state.
+///
+/// Constraint: starting 2027-02-01 GitHub will reject `redirect_uri`
+/// values that contain a URL fragment (the `#section` part). The callback
+/// URL (`GITHUB_OAUTH_CALLBACK_URL`) currently carries no fragment, so the
+/// web flow is safe today. This note exists so that any future change to
+/// the callback URL — or a wrapper that appends a fragment — is caught
+/// before it breaks the login.
 pub fn authorize_url(state: &str) -> String {
     format!(
         "{AUTHORIZE_URL}?client_id={GITHUB_OAUTH_CLIENT_ID}&redirect_uri={GITHUB_OAUTH_CALLBACK_URL}&state={state}"
@@ -371,11 +388,39 @@ impl std::fmt::Debug for DeviceCode {
     }
 }
 
+/// The token and its lifetime, as GitHub's token endpoint returned them.
+///
+/// `expires_in` and `refresh_token` are `None` when the endpoint did not
+/// include them — classic OAuth apps whose tokens never expire carry none
+/// of either. They are stored verbatim so a future automatic-refresh step
+/// can use them without re-deriving them.
+///
+/// [`std::fmt::Debug`] never shows `access_token` or `refresh_token`.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TokenResponse {
+    pub access_token: String,
+    /// Seconds until the access token expires, when the endpoint said so.
+    pub expires_in: Option<u64>,
+    /// A refresh token for obtaining a new access token, when the endpoint
+    /// issued one.
+    pub refresh_token: Option<String>,
+}
+
+impl std::fmt::Debug for TokenResponse {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TokenResponse")
+            .field("access_token", &"***")
+            .field("expires_in", &self.expires_in)
+            .field("refresh_token", &self.refresh_token.as_ref().map(|_| "***"))
+            .finish()
+    }
+}
+
 /// The answer of one poll of the device token endpoint.
 #[derive(Clone, PartialEq, Eq)]
 pub enum DeviceTokenPoll {
     /// The access token arrived.
-    Token(String),
+    Token(TokenResponse),
     /// The user has not approved yet.
     AuthorizationPending,
     /// Poll less often.
@@ -389,7 +434,15 @@ pub enum DeviceTokenPoll {
 impl std::fmt::Debug for DeviceTokenPoll {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
-            DeviceTokenPoll::Token(_) => f.write_str("Token(***)"),
+            DeviceTokenPoll::Token(response) => f
+                .debug_struct("Token")
+                .field("access_token", &"***")
+                .field("expires_in", &response.expires_in)
+                .field(
+                    "refresh_token",
+                    &response.refresh_token.as_ref().map(|_| "***"),
+                )
+                .finish(),
             DeviceTokenPoll::AuthorizationPending => f.write_str("AuthorizationPending"),
             DeviceTokenPoll::SlowDown => f.write_str("SlowDown"),
             DeviceTokenPoll::ExpiredToken => f.write_str("ExpiredToken"),
@@ -412,8 +465,12 @@ pub async fn request_device_code(state: &AppState) -> Result<DeviceCode, OAuthHt
     })
 }
 
-/// Exchanges the code of the web flow for the access token.
-pub async fn exchange_web_code(state: &AppState, code: &str) -> Result<String, OAuthHttpError> {
+/// Exchanges the code of the web flow for the access token, together with
+/// its expiry and refresh token when GitHub's token endpoint included them.
+pub async fn exchange_web_code(
+    state: &AppState,
+    code: &str,
+) -> Result<TokenResponse, OAuthHttpError> {
     let form = [
         ("client_id", GITHUB_OAUTH_CLIENT_ID),
         ("client_secret", GITHUB_OAUTH_CLIENT_SECRET),
@@ -422,7 +479,7 @@ pub async fn exchange_web_code(state: &AppState, code: &str) -> Result<String, O
         ("redirect_uri", GITHUB_OAUTH_CALLBACK_URL),
     ];
     let document = oauth_post(state, "login/oauth/access_token", &form).await?;
-    access_token_of(&document).ok_or(OAuthHttpError::Refused)
+    parse_token_response(&document).ok_or(OAuthHttpError::Refused)
 }
 
 /// Asks GitHub about the device code: approved, refused, or still
@@ -437,8 +494,8 @@ pub async fn poll_device_token(
         ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
     ];
     let document = oauth_post(state, "login/oauth/access_token", &form).await?;
-    if let Some(token) = access_token_of(&document) {
-        return Ok(DeviceTokenPoll::Token(token));
+    if let Some(response) = parse_token_response(&document) {
+        return Ok(DeviceTokenPoll::Token(response));
     }
     match document.get("error").and_then(Value::as_str) {
         Some("authorization_pending") => Ok(DeviceTokenPoll::AuthorizationPending),
@@ -551,6 +608,27 @@ fn access_token_of(document: &Value) -> Option<String> {
         .and_then(Value::as_str)
         .filter(|token| !token.is_empty())
         .map(str::to_string)
+}
+
+/// Parses the token exchange response into a [`TokenResponse`]: the
+/// access token, its lifetime in seconds, and the refresh token (when the
+/// endpoint issued one). `expires_in` and `refresh_token` are `None` when
+/// the response omits them — classic OAuth apps whose tokens never expire
+/// carry neither. Returns `None` when the response has no usable access
+/// token.
+fn parse_token_response(document: &Value) -> Option<TokenResponse> {
+    let access_token = access_token_of(document)?;
+    let expires_in = document.get("expires_in").and_then(Value::as_u64);
+    let refresh_token = document
+        .get("refresh_token")
+        .and_then(Value::as_str)
+        .filter(|token| !token.is_empty())
+        .map(str::to_string);
+    Some(TokenResponse {
+        access_token,
+        expires_in,
+        refresh_token,
+    })
 }
 
 /// A non-empty string field of the answer.
@@ -702,5 +780,144 @@ mod tests {
 
         remove_session(&web_id);
         remove_session(&device_id);
+    }
+
+    /// A terminal status written once cannot be overwritten by a later
+    /// concurrent callback: `Success` stays `Success` even when an `Error`
+    /// arrives afterwards. This is the PollRead concurrency guard.
+    #[test]
+    fn a_terminal_status_cannot_be_overwritten() {
+        let (id, _state) = start_web_session();
+
+        // Success is terminal: once it is written, a later Error from a
+        // concurrent callback or a stale poll must not overwrite it.
+        set_session_status(&id, OAuthStatus::Pending);
+        assert!(
+            matches!(read_for_poll(&id), Some(PollRead::Live { status, .. }) if *status == OAuthStatus::Pending)
+        );
+
+        // Write Success, then try to overwrite with Error.
+        set_session_status(
+            &id,
+            OAuthStatus::Success(PlatformAccount {
+                id: "test-lp10".to_string(),
+                platform: "github".to_string(),
+                login: "octocat".to_string(),
+                display_name: None,
+                avatar_url: None,
+                profile_url: None,
+                account_type: repoharbor_core::platform::account::AccountType::User,
+                created_at: "2026-12-25 00:00:00".to_string(),
+                updated_at: "2026-12-25 00:00:00".to_string(),
+                last_verified_at: None,
+                lists: vec![],
+            }),
+        );
+        set_session_status(&id, OAuthStatus::Error("concurrent error".to_string()));
+
+        match read_for_poll(&id) {
+            Some(PollRead::Live { status, .. }) => {
+                assert!(
+                    matches!(*status, OAuthStatus::Success(_)),
+                    "Success must survive a concurrent Error, got {status:?}"
+                );
+            }
+            other => panic!("the session is still live: {other:?}"),
+        }
+
+        // Denied and Expired are terminal too.
+        let (id2, _) = start_web_session();
+        set_session_status(&id2, OAuthStatus::Denied);
+        set_session_status(&id2, OAuthStatus::Error("late error".to_string()));
+        match read_for_poll(&id2) {
+            Some(PollRead::Live { status, .. }) => {
+                assert!(
+                    *status == OAuthStatus::Denied,
+                    "Denied must survive a concurrent Error, got {status:?}"
+                );
+            }
+            other => panic!("the session is still live: {other:?}"),
+        }
+
+        // Pending can always overwrite Pending (a keep-alive write).
+        let (id3, _) = start_web_session();
+        set_session_status(&id3, OAuthStatus::Pending);
+        set_session_status(&id3, OAuthStatus::Pending);
+        assert!(
+            matches!(read_for_poll(&id3), Some(PollRead::Live { status, .. }) if *status == OAuthStatus::Pending),
+            "Pending stays Pending"
+        );
+
+        remove_session(&id);
+        remove_session(&id2);
+        remove_session(&id3);
+    }
+
+    /// `parse_token_response` extracts the access token, the expiry, and the
+    /// refresh token from a GitHub token exchange response. Fields the
+    /// response omits — as classic OAuth apps omit `expires_in` and
+    /// `refresh_token` — read as `None`.
+    #[test]
+    fn parse_token_response_extracts_all_optional_fields() {
+        // A full response: access token, expiry, and refresh token.
+        let doc = serde_json::json!({
+            "access_token": "gho_full_token",
+            "expires_in": 28800,
+            "refresh_token": "ghr_refresh",
+            "token_type": "bearer",
+            "scope": "repo"
+        });
+        let parsed = parse_token_response(&doc).expect("a full response parses");
+        assert_eq!(parsed.access_token, "gho_full_token");
+        assert_eq!(parsed.expires_in, Some(28800));
+        assert_eq!(parsed.refresh_token.as_deref(), Some("ghr_refresh"));
+
+        // A classic OAuth app response: token only, no expiry, no refresh.
+        let doc = serde_json::json!({
+            "access_token": "ghp_classic_token",
+            "token_type": "bearer",
+            "scope": "repo"
+        });
+        let parsed = parse_token_response(&doc).expect("a classic response parses");
+        assert_eq!(parsed.access_token, "ghp_classic_token");
+        assert!(parsed.expires_in.is_none(), "classic tokens never expire");
+        assert!(
+            parsed.refresh_token.is_none(),
+            "classic tokens carry no refresh token"
+        );
+
+        // No access token: the response is a refusal, not a token response.
+        let doc = serde_json::json!({"error": "bad_verification_code"});
+        assert!(parse_token_response(&doc).is_none());
+
+        // An empty access token is the same as no token.
+        let doc = serde_json::json!({"access_token": ""});
+        assert!(parse_token_response(&doc).is_none());
+
+        // An empty refresh token is treated as absent.
+        let doc = serde_json::json!({"access_token": "gho_token", "refresh_token": ""});
+        let parsed = parse_token_response(&doc).expect("a token without refresh parses");
+        assert!(
+            parsed.refresh_token.is_none(),
+            "an empty refresh token is absent"
+        );
+
+        // Debug output never leaks the tokens.
+        let doc = serde_json::json!({
+            "access_token": "gho_secret",
+            "refresh_token": "ghr_secret",
+            "expires_in": 3600
+        });
+        let parsed = parse_token_response(&doc).unwrap();
+        let debug = format!("{parsed:?}");
+        assert!(
+            !debug.contains("gho_secret"),
+            "debug leaks access_token: {debug}"
+        );
+        assert!(
+            !debug.contains("ghr_secret"),
+            "debug leaks refresh_token: {debug}"
+        );
+        assert!(debug.contains("3600"), "debug shows expires_in: {debug}");
     }
 }

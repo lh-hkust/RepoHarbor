@@ -630,6 +630,8 @@ async fn test_platform_account_tables_follow_the_contract() {
             text("updated_at", 0),
             nullable_text("last_verified_at"),
             column("account_type", "TEXT", true, Some("'user'"), 0),
+            nullable_text("oauth_expires_at"),
+            nullable_text("oauth_refresh_token"),
         ]
     );
 
@@ -867,4 +869,78 @@ async fn test_platform_accounts_migration_leaves_existing_rows_untouched() {
     assert_eq!(count_rows(&db, "platform_tokens").await, 1);
     assert_eq!(count_rows(&db, "git_repositories").await, 1);
     assert_eq!(count_rows(&db, "settings").await, settings_before);
+}
+
+#[tokio::test]
+async fn test_oauth_refresh_migration_adds_and_removes_columns() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    // Both columns are nullable and start absent before the migration — but
+    // the migrator already applied it, so verify presence and nullability.
+    assert!(
+        has_column(&db, "platform_accounts", "oauth_expires_at").await,
+        "up must add oauth_expires_at"
+    );
+    assert!(
+        has_column(&db, "platform_accounts", "oauth_refresh_token").await,
+        "up must add oauth_refresh_token"
+    );
+    for col in ["oauth_expires_at", "oauth_refresh_token"] {
+        let info = table_columns(&db, "platform_accounts")
+            .await
+            .into_iter()
+            .find(|c| c.name == col)
+            .expect("the column");
+        assert_eq!(info.sql_type, "TEXT");
+        assert_eq!(info.not_null, 0, "{col} is nullable");
+    }
+
+    // A row with the new columns set survives a down-up round trip.
+    db.execute_unprepared(
+        "INSERT INTO platform_accounts (id, platform, remote_id, login, account_type, token, created_at, updated_at, oauth_expires_at, oauth_refresh_token) \
+         VALUES ('acct-refresh', 'github', 42, 'octocat', 'user', 't', '2026-12-25 00:00:00', '2026-12-25 00:00:00', '2026-12-25 08:00:00', 'ghr_refresh')",
+    )
+    .await
+    .unwrap();
+
+    let manager = sea_orm_migration::SchemaManager::new(&db);
+    repoharbor_core::db::migration::M20261225OauthRefresh
+        .down(&manager)
+        .await
+        .unwrap();
+    assert!(
+        !has_column(&db, "platform_accounts", "oauth_expires_at").await,
+        "down must drop oauth_expires_at"
+    );
+    assert!(
+        !has_column(&db, "platform_accounts", "oauth_refresh_token").await,
+        "down must drop oauth_refresh_token"
+    );
+    // The row survives — the columns were nullable.
+    assert_eq!(
+        count_rows(&db, "platform_accounts").await,
+        1,
+        "the row must survive the columns' removal"
+    );
+
+    repoharbor_core::db::migration::M20261225OauthRefresh
+        .up(&manager)
+        .await
+        .unwrap();
+    assert!(
+        has_column(&db, "platform_accounts", "oauth_expires_at").await,
+        "up must restore oauth_expires_at"
+    );
+    assert!(
+        has_column(&db, "platform_accounts", "oauth_refresh_token").await,
+        "up must restore oauth_refresh_token"
+    );
+    // The restored columns come back as NULL — the values the down step
+    // dropped do not return with them.
+    assert_eq!(
+        count_rows(&db, "platform_accounts").await,
+        1,
+        "the row must survive the round trip"
+    );
 }
