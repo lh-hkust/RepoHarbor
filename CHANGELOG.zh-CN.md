@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-25
+
 ### 新增
 
 - 账号：「账号」区块添加表单旁新增「使用 GitHub 登录」按钮，发起 GitHub 的 OAuth 登录——浏览器被送往 GitHub 授权页，等待对话框每 5 秒轮询一次登录进展。服务器无法接收浏览器回调（不在回调端口上）时，登录自动回退为 GitHub 设备码流程，以大字体显示可复制的设备码，并打开输入该码的页面。登录完成后与粘贴令牌完全一致地添加账号——同一管线、同一渲染、同一提示文案。授权被拒绝、超时或失败时对话框内给出提示并可重试；点「取消」停止轮询，会话留给服务器自行过期。轮询按固定 5 秒节奏进行——轮询响应不含自身的 `interval` 字段，服务器在会话内部因 slow_down 放慢的节奏前端不可见——设备流在 start 应答携带间隔时沿用该间隔（同为 5 秒）
@@ -808,7 +810,8 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...v1.4.0

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-25
+
 ### Added
 
 - Accounts: a "Sign in with GitHub" button beside the add form starts GitHub's OAuth sign-in — the browser is sent to GitHub's authorization page and a waiting dialog follows the login, polling the server every five seconds. When the server cannot take the browser back (it does not serve the callback port), the login falls back to GitHub's device flow by itself and shows the device code in a large, copyable form, opening the page to type it at. A finished sign-in adds the account exactly like a pasted token — the same pipeline, the same row, the same words. A refused, timed-out or failed login says so in the dialog with a retry; canceling stops the polls and leaves the session to the server's own expiry. The polls run at the fixed five-second pace — the poll answers carry no `interval` of their own, so a slow-down the server heeded stays out of sight — taking the device flow's start interval (five seconds as well) where it carries one
@@ -889,7 +891,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...HEAD
+[1.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.3.0...v1.4.0
