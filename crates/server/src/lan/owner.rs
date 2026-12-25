@@ -264,6 +264,36 @@ fn require_store() -> Result<std::sync::Arc<pairing::LanCredentialStore>, Respon
 // Endpoints
 // ---------------------------------------------------------------------------
 
+/// Auto-selects the best bind address for one-click LAN enable.
+///
+/// Calls [`tls::enumerate_local_addresses`] and returns the first IPv4
+/// address. IPv4 is preferred over IPv6 because most LANs use IPv4 and it is
+/// easier for users to type. `enumerate_local_addresses` already excludes
+/// loopback and link-local addresses.
+fn auto_select_bind_address() -> Option<String> {
+    let addresses = tls::enumerate_local_addresses();
+    addresses
+        .into_iter()
+        .find(|addr| matches!(addr, IpAddr::V4(_)))
+        .map(|addr| addr.to_string())
+}
+
+/// Builds the access URL (`https://<address>:<port>`) a remote device should
+/// visit. When `bind_all_interfaces` is `true`, the recommended auto-selected
+/// address is used so the user still has a concrete URL to share.
+fn access_url_for(
+    bind_address: Option<&str>,
+    bind_all_interfaces: bool,
+    port: u16,
+) -> Option<String> {
+    let addr = if bind_all_interfaces {
+        auto_select_bind_address()
+    } else {
+        bind_address.map(|s| s.to_string())
+    };
+    addr.map(|a| format!("https://{}:{}", a, port))
+}
+
 async fn get_settings() -> Response {
     let ctx = match require_context() {
         Ok(ctx) => ctx,
@@ -367,6 +397,15 @@ async fn get_status() -> Response {
         cert_fingerprint_sha256: config.tls.cert_fingerprint_sha256.clone(),
         sessions_count: counts.0,
         pending_count: counts.1,
+        access_url: if runtime_status.listening {
+            access_url_for(
+                config.bind_address.as_deref(),
+                config.bind_all_interfaces,
+                port,
+            )
+        } else {
+            None
+        },
     };
 
     json_response(StatusCode::OK, &response)
@@ -385,23 +424,29 @@ async fn get_interfaces() -> Response {
 
     let addresses = tls::enumerate_local_addresses();
     let san_values: Vec<String> = config.tls.san.iter().map(|e| e.value.clone()).collect();
+    let recommended = auto_select_bind_address();
 
     let interfaces: Vec<LanInterface> = addresses
         .into_iter()
         .map(|addr| {
+            let addr_str = addr.to_string();
             let family = match addr {
                 IpAddr::V4(_) => LanAddressFamily::Ipv4,
                 IpAddr::V6(_) => LanAddressFamily::Ipv6,
             };
             LanInterface {
-                address: addr.to_string(),
+                address: addr_str.clone(),
                 family,
-                in_san: san_values.contains(&addr.to_string()),
+                in_san: san_values.contains(&addr_str),
+                recommended: recommended.as_ref() == Some(&addr_str),
             }
         })
         .collect();
 
-    let response = LanInterfacesResponse { interfaces };
+    let response = LanInterfacesResponse {
+        interfaces,
+        recommended,
+    };
     json_response(StatusCode::OK, &response)
 }
 
@@ -427,17 +472,23 @@ async fn enable_lan() -> Response {
         };
 
         if !config.enabled {
-            // Validate BEFORE flipping the flag: if no bind target is
-            // configured, tell the user to pick an interface address (or
-            // confirm binding all interfaces) instead of silently failing
-            // after `enabled` is already `true`.
+            // Auto-select a bind address when none is configured so the user
+            // can enable LAN access with one click, without first picking an
+            // interface address in the settings form.
             let has_bind_target = config.bind_address.is_some() || config.bind_all_interfaces;
             if !has_bind_target {
-                return lan_error_with_detail(
-                    LanErrorCode::InvalidLanConfig,
-                    "No bind target configured. Save a bind address or confirm \
-                     binding all interfaces before enabling LAN access.",
-                );
+                match auto_select_bind_address() {
+                    Some(addr) => {
+                        config.bind_address = Some(addr);
+                    }
+                    None => {
+                        return lan_error_with_detail(
+                            LanErrorCode::InvalidLanConfig,
+                            "No network interface address available. \
+                             Set a bind address manually in advanced settings.",
+                        );
+                    }
+                }
             }
             config.enabled = true;
             if config.validate().is_err() {
@@ -473,11 +524,24 @@ async fn enable_lan() -> Response {
             }
         }
 
-        // Read the fingerprint for the response while we hold the lock.
-        ctx.config
-            .load()
-            .ok()
-            .and_then(|c| c.tls.cert_fingerprint_sha256)
+        // Read the fingerprint and bind target for the response while we
+        // hold the lock.
+        let config_after = ctx.config.load().ok();
+        let cert_fp = config_after
+            .as_ref()
+            .and_then(|c| c.tls.cert_fingerprint_sha256.clone());
+        let bind_address_for_url = config_after.as_ref().and_then(|c| c.bind_address.clone());
+        let bind_all_for_url = config_after
+            .as_ref()
+            .map(|c| c.bind_all_interfaces)
+            .unwrap_or(false);
+        let port_for_url = config_after.map(|c| c.port).unwrap_or(config.port);
+        (
+            cert_fp,
+            bind_address_for_url,
+            bind_all_for_url,
+            port_for_url,
+        )
     };
 
     // Start the listener (lock released).
@@ -489,7 +553,12 @@ async fn enable_lan() -> Response {
             let response = EnableLanResponse {
                 listening: status.listening,
                 listen_addr: status.listen_addr,
-                cert_fingerprint_sha256: cert_fp_for_response,
+                cert_fingerprint_sha256: cert_fp_for_response.0,
+                access_url: access_url_for(
+                    cert_fp_for_response.1.as_deref(),
+                    cert_fp_for_response.2,
+                    cert_fp_for_response.3,
+                ),
             };
             json_response(StatusCode::OK, &response)
         }

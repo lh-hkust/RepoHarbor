@@ -2017,6 +2017,10 @@ export const translations = {
     lanRevokeAllConfirmText: 'This will invalidate all active sessions. Devices will need to pair again.',
     lanCaDownloaded: 'CA certificate downloaded',
     lanCaDownloadFailed: 'Failed to download CA certificate',
+    lanAccessUrlLabel: 'Access URL',
+    lanAccessUrlHint: 'Open this address on a remote device to pair. Accept the self-signed certificate warning.',
+    lanAdvancedSettings: 'Advanced settings',
+    lanAdvancedSettingsHint: 'Manually select a network interface, change the port, or bind all interfaces.',
   },
 
   zh: {
@@ -4025,6 +4029,10 @@ export const translations = {
     lanRevokeAllConfirmText: '这将使所有活跃会话失效。设备需要重新配对。',
     lanCaDownloaded: 'CA 证书已下载',
     lanCaDownloadFailed: '下载 CA 证书失败',
+    lanAccessUrlLabel: '访问地址',
+    lanAccessUrlHint: '在远程设备上打开此地址进行配对。请接受自签名证书警告。',
+    lanAdvancedSettings: '高级设置',
+    lanAdvancedSettingsHint: '手动选择网络接口、修改端口或绑定全部网卡。',
   },
 } as const;
 

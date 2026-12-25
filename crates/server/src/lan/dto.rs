@@ -638,6 +638,12 @@ pub struct LanStatusResponse {
     /// `pending` state are counted: an approved request that the device has
     /// not collected yet is not part of this number.
     pub pending_count: usize,
+
+    /// The URL a remote device should visit to pair, when the listener is
+    /// running. It is `https://<address>:<port>`, computed from the effective
+    /// bind address and the port.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub access_url: Option<String>,
 }
 
 /// The address family of a bindable address.
@@ -663,6 +669,12 @@ pub struct LanInterface {
     /// An address it does not cover needs a `cert/resign` before it can be
     /// bound.
     pub in_san: bool,
+
+    /// Whether this is the address the backend would auto-select for
+    /// one-click enable. The frontend highlights it so the user knows which
+    /// address the system would pick.
+    #[serde(default)]
+    pub recommended: bool,
 }
 
 /// `GET /api/lan/interfaces`.
@@ -671,6 +683,12 @@ pub struct LanInterfacesResponse {
     /// The non-loopback, non-link-local unicast addresses of this machine.
     /// Loopback, link-local and multicast addresses are never listed.
     pub interfaces: Vec<LanInterface>,
+
+    /// The address the backend would auto-select for one-click enable, when
+    /// one is available. The frontend uses it to pre-fill and highlight the
+    /// recommended choice.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub recommended: Option<String>,
 }
 
 /// The response of a successful `POST /api/lan/enable`.
@@ -687,6 +705,11 @@ pub struct EnableLanResponse {
     /// panel shows it right after enabling, because it may have been created
     /// by this call.
     pub cert_fingerprint_sha256: Option<String>,
+
+    /// The URL a remote device should visit to pair, when the listener is
+    /// running. It is `https://<address>:<port>`.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub access_url: Option<String>,
 }
 
 /// The response of a successful `POST /api/lan/disable`.

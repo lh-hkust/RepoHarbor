@@ -2,8 +2,9 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Box, Typography, Button, Alert, AlertTitle, CircularProgress,
   TextField, Switch, Dialog, DialogTitle, DialogContent, DialogActions,
-  IconButton, Chip, Divider,
+  IconButton, Chip, Divider, Collapse,
 } from '@mui/material';
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
 import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DownloadIcon from '@mui/icons-material/Download';
 import RefreshIcon from '@mui/icons-material/Refresh';
@@ -35,6 +36,7 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
   const [bindAddress, setBindAddress] = useState<string>('');
   const [bindAll, setBindAll] = useState(false);
   const [port, setPort] = useState<number>(8428);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const [confirmBindAllOpen, setConfirmBindAllOpen] = useState(false);
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
   const [confirmRevokeAllOpen, setConfirmRevokeAllOpen] = useState(false);
@@ -74,14 +76,8 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
   const handleEnable = async () => {
     setActionLoading(true);
     try {
-      // Persist the current settings before enabling so the backend does
-      // not reject the enable call for a missing bind target.
-      await lanApi.updateSettings({
-        bind_address: bindAddress || null,
-        bind_all_interfaces: bindAll,
-        bind_all_confirmed: bindAll,
-        port,
-      });
+      // One-click enable: the backend auto-selects a bind address when
+      // none is configured, so no need to save settings first.
       const res = await lanApi.enable();
       onToast({ message: t('lanEnabled'), type: 'success' });
       if (res.cert_fingerprint_sha256) {
@@ -230,6 +226,8 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
     return sb;
   })();
 
+  const accessUrl = status?.access_url ?? null;
+
   return (
     <Box>
       <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 2 }}>
@@ -286,192 +284,222 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
         </Box>
       )}
 
-      {/* Settings form is always available so the user can configure a bind
-          target before enabling LAN access. */}
+      {/* One-click enable / disable buttons */}
       <Box sx={{ mb: 2 }}>
-        <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanSettings')}</Typography>
-        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-          <TextField
-            size="small"
-            label={t('lanBindAddress')}
-            value={bindAddress}
-            onChange={e => setBindAddress(e.target.value)}
-            placeholder="0.0.0.0"
-            helperText={t('lanBindAddressHint')}
-          />
-          <TextField
-            size="small"
-            type="number"
-            label={t('lanPort')}
-            value={port}
-            onChange={e => setPort(Number(e.target.value) || 8428)}
-            inputProps={{ min: 1, max: 65535 }}
-          />
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Switch
-              size="small"
-              checked={bindAll}
-              onChange={(_, checked) => {
-                if (checked) {
-                  setConfirmBindAllOpen(true);
-                } else {
-                  setBindAll(false);
-                }
-              }}
-            />
-            <Typography variant="body2">{t('lanBindAllInterfaces')}</Typography>
-          </Box>
+        {!status?.listening ? (
+          <Button
+            variant="contained"
+            color="primary"
+            size="large"
+            fullWidth
+            onClick={handleEnable}
+            disabled={actionLoading}
+            sx={{ py: 1.5 }}
+          >
+            {actionLoading ? <CircularProgress size={24} /> : t('lanEnable')}
+          </Button>
+        ) : (
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            {!status?.listening && (
-              <Button
-                variant="contained"
+            <Button variant="outlined" color="error" size="small" onClick={() => setConfirmDisableOpen(true)} disabled={actionLoading}>
+              {t('lanDisable')}
+            </Button>
+          </Box>
+        )}
+      </Box>
+
+      {/* Access URL — shown prominently when listening */}
+      {status?.listening && accessUrl && (
+        <Box sx={{ mb: 2, p: 2, bgcolor: 'success.main', color: 'success.contrastText', borderRadius: 1 }}>
+          <Typography variant="subtitle2" sx={{ mb: 0.5 }}>
+            {t('lanAccessUrlLabel')}
+          </Typography>
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body1" sx={{ fontFamily: 'monospace', wordBreak: 'break-all' }}>
+              {accessUrl}
+            </Typography>
+            <IconButton size="small" onClick={() => copyToClipboard(accessUrl)} sx={{ color: 'inherit' }}>
+              <ContentCopyIcon fontSize="small" />
+            </IconButton>
+          </Box>
+          <Typography variant="caption" sx={{ mt: 0.5, display: 'block', opacity: 0.9 }}>
+            {t('lanAccessUrlHint')}
+          </Typography>
+        </Box>
+      )}
+
+      {/* Advanced settings (collapsed by default) */}
+      <Box sx={{ mb: 2 }}>
+        <Button
+          size="small"
+          onClick={() => setAdvancedOpen(!advancedOpen)}
+          endIcon={<ExpandMoreIcon sx={{ transform: advancedOpen ? 'rotate(180deg)' : 'none', transition: 'transform 0.2s' }} />}
+          sx={{ textTransform: 'none' }}
+        >
+          {t('lanAdvancedSettings')}
+        </Button>
+        <Collapse in={advancedOpen} unmountOnExit>
+          <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1, mt: 1, pl: 1 }}>
+            <Typography variant="caption" color="text.secondary">
+              {t('lanAdvancedSettingsHint')}
+            </Typography>
+            <TextField
+              size="small"
+              label={t('lanBindAddress')}
+              value={bindAddress}
+              onChange={e => setBindAddress(e.target.value)}
+              placeholder="0.0.0.0"
+              helperText={t('lanBindAddressHint')}
+            />
+            <TextField
+              size="small"
+              type="number"
+              label={t('lanPort')}
+              value={port}
+              onChange={e => setPort(Number(e.target.value) || 8428)}
+              inputProps={{ min: 1, max: 65535 }}
+            />
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+              <Switch
                 size="small"
-                onClick={handleEnable}
-                disabled={actionLoading || (!bindAddress && !bindAll)}
-              >
-                {actionLoading ? <CircularProgress size={20} /> : t('lanEnable')}
+                checked={bindAll}
+                onChange={(_, checked) => {
+                  if (checked) {
+                    setConfirmBindAllOpen(true);
+                  } else {
+                    setBindAll(false);
+                  }
+                }}
+              />
+              <Typography variant="body2">{t('lanBindAllInterfaces')}</Typography>
+            </Box>
+            <Box sx={{ display: 'flex', gap: 1 }}>
+              <Button variant="outlined" size="small" onClick={handleSaveSettings} disabled={actionLoading}>
+                {t('save')}
               </Button>
-            )}
-            {status?.listening && (
-              <>
-                <Button variant="outlined" size="small" onClick={handleSaveSettings} disabled={actionLoading}>
-                  {t('save')}
-                </Button>
-                <Button variant="outlined" color="error" size="small" onClick={() => setConfirmDisableOpen(true)} disabled={actionLoading}>
-                  {t('lanDisable')}
-                </Button>
-              </>
+            </Box>
+            {interfaces.length > 0 && (
+              <Box sx={{ mt: 0.5 }}>
+                <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
+                  {t('lanInterfaces')}:
+                </Typography>
+                <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
+                  {interfaces.map(iface => (
+                    <Chip
+                      key={iface.address}
+                      size="small"
+                      variant={iface.recommended ? 'filled' : 'outlined'}
+                      color={iface.recommended ? 'primary' : iface.in_san ? 'success' : 'warning'}
+                      label={iface.address + (iface.recommended ? ' ★' : '') + (iface.in_san ? '' : ' (!)')}
+                    />
+                  ))}
+                </Box>
+              </Box>
             )}
           </Box>
-          {!status?.listening && !bindAddress && !bindAll && (
-            <Alert severity="info" sx={{ mt: 0.5 }}>
-              {t('lanBindTargetRequiredHint')}
-            </Alert>
-          )}
-        </Box>
+        </Collapse>
       </Box>
 
       {status?.listening && (
         <>
       <Divider sx={{ my: 2 }} />
 
-      {interfaces.length > 0 && (
-            <Box sx={{ mb: 2 }}>
-              <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
-                {t('lanInterfaces')}:
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap' }}>
-                {interfaces.map(iface => (
-                  <Chip
-                    key={iface.address}
-                    size="small"
-                    variant="outlined"
-                    label={iface.address + (iface.in_san ? '' : ' (!)')}
-                    color={iface.in_san ? 'success' : 'warning'}
-                  />
-                ))}
-              </Box>
-            </Box>
-          )}
-
-          <Divider sx={{ my: 2 }} />
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanCertSection')}</Typography>
-            <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-              <Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={handleDownloadCa}>
-                {t('lanDownloadCa')}
-              </Button>
-              {status?.cert_fingerprint_sha256 && (
-                <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} onClick={() => copyToClipboard(status.cert_fingerprint_sha256 || '')}>
-                  {t('lanCopyFingerprint')}
-                </Button>
-              )}
-            </Box>
-          </Box>
-
-          <Divider sx={{ my: 2 }} />
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanInvites')}</Typography>
-            <Button variant="outlined" size="small" onClick={handleCreateInvite} disabled={actionLoading}>
-              {t('lanCreateInvite')}
+      <Box sx={{ mb: 2 }}>
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanCertSection')}</Typography>
+        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+          <Button variant="outlined" size="small" startIcon={<DownloadIcon />} onClick={handleDownloadCa}>
+            {t('lanDownloadCa')}
+          </Button>
+          {status?.cert_fingerprint_sha256 && (
+            <Button variant="outlined" size="small" startIcon={<ContentCopyIcon />} onClick={() => copyToClipboard(status.cert_fingerprint_sha256 || '')}>
+              {t('lanCopyFingerprint')}
             </Button>
-            {invite && (
-              <Box sx={{ mt: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
-                  {invite.code}
-                </Typography>
-                <IconButton size="small" onClick={() => copyToClipboard(invite.code)}>
-                  <ContentCopyIcon fontSize="small" />
-                </IconButton>
-              </Box>
-            )}
+          )}
+        </Box>
+      </Box>
+
+      <Divider sx={{ my: 2 }} />
+      <Box sx={{ mb: 2 }}>
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanInvites')}</Typography>
+        <Button variant="outlined" size="small" onClick={handleCreateInvite} disabled={actionLoading}>
+          {t('lanCreateInvite')}
+        </Button>
+        {invite && (
+          <Box sx={{ mt: 1, p: 1, bgcolor: 'action.hover', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Typography variant="body2" sx={{ fontFamily: 'monospace' }}>
+              {invite.code}
+            </Typography>
+            <IconButton size="small" onClick={() => copyToClipboard(invite.code)}>
+              <ContentCopyIcon fontSize="small" />
+            </IconButton>
           </Box>
+        )}
+      </Box>
 
-          {pending.length > 0 && (
-            <>
-              <Divider sx={{ my: 2 }} />
-              <Box sx={{ mb: 2 }}>
-                <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanPendingList')}</Typography>
-                <Alert severity="info" sx={{ mb: 1 }}>
-                  {t('lanDeviceNameForgedHint')}
-                </Alert>
-                {pending.map(req => (
-                  <Box key={req.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {req.device_name}
-                      </Typography>
-                      <Chip size="small" variant="outlined" label={req.peer_ip} />
-                      <Chip size="small" variant="outlined" label={'#' + req.invite_seq} />
-                      <Chip
-                        size="small"
-                        color={req.state === 'pending' ? 'warning' : req.state === 'approved' ? 'success' : 'error'}
-                        variant="outlined"
-                        label={req.state}
-                      />
-                      {req.state === 'pending' && (
-                        <>
-                          <Button size="small" variant="contained" color="success" onClick={() => handleApprove(req.id)}>
-                            {t('lanApprove')}
-                          </Button>
-                          <Button size="small" variant="outlined" color="error" onClick={() => handleReject(req.id)}>
-                            {t('lanReject')}
-                          </Button>
-                        </>
-                      )}
-                    </Box>
-                  </Box>
-                ))}
-              </Box>
-            </>
-          )}
-
-          {sessions.length > 0 && (
-            <>
-              <Divider sx={{ my: 2 }} />
-              <Box sx={{ mb: 2 }}>
-                <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
-                  <Typography variant="subtitle2">{t('lanSessions')}</Typography>
-                  <Button size="small" variant="outlined" color="error" onClick={() => setConfirmRevokeAllOpen(true)}>
-                    {t('lanRevokeAllSessions')}
-                  </Button>
+      {pending.length > 0 && (
+        <>
+          <Divider sx={{ my: 2 }} />
+          <Box sx={{ mb: 2 }}>
+            <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanPendingList')}</Typography>
+            <Alert severity="info" sx={{ mb: 1 }}>
+              {t('lanDeviceNameForgedHint')}
+            </Alert>
+            {pending.map(req => (
+              <Box key={req.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1 }}>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                  <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                    {req.device_name}
+                  </Typography>
+                  <Chip size="small" variant="outlined" label={req.peer_ip} />
+                  <Chip size="small" variant="outlined" label={'#' + req.invite_seq} />
+                  <Chip
+                    size="small"
+                    color={req.state === 'pending' ? 'warning' : req.state === 'approved' ? 'success' : 'error'}
+                    variant="outlined"
+                    label={req.state}
+                  />
+                  {req.state === 'pending' && (
+                    <>
+                      <Button size="small" variant="contained" color="success" onClick={() => handleApprove(req.id)}>
+                        {t('lanApprove')}
+                      </Button>
+                      <Button size="small" variant="outlined" color="error" onClick={() => handleReject(req.id)}>
+                        {t('lanReject')}
+                      </Button>
+                    </>
+                  )}
                 </Box>
-                {sessions.map(sess => (
-                  <Box key={sess.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                      {sess.device_name}
-                    </Typography>
-                    <Typography variant="caption" color="text.secondary">
-                      {new Date(sess.issued_at).toLocaleString()}
-                    </Typography>
-                    <Button size="small" variant="outlined" color="error" onClick={() => handleRevokeSession(sess.id)}>
-                      {t('lanRevokeSession')}
-                    </Button>
-                  </Box>
-                ))}
               </Box>
-            </>
-          )}
+            ))}
+          </Box>
+        </>
+      )}
+
+      {sessions.length > 0 && (
+        <>
+          <Divider sx={{ my: 2 }} />
+          <Box sx={{ mb: 2 }}>
+            <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', mb: 1 }}>
+              <Typography variant="subtitle2">{t('lanSessions')}</Typography>
+              <Button size="small" variant="outlined" color="error" onClick={() => setConfirmRevokeAllOpen(true)}>
+                {t('lanRevokeAllSessions')}
+              </Button>
+            </Box>
+            {sessions.map(sess => (
+              <Box key={sess.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                  {sess.device_name}
+                </Typography>
+                <Typography variant="caption" color="text.secondary">
+                  {new Date(sess.issued_at).toLocaleString()}
+                </Typography>
+                <Button size="small" variant="outlined" color="error" onClick={() => handleRevokeSession(sess.id)}>
+                  {t('lanRevokeSession')}
+                </Button>
+              </Box>
+            ))}
+          </Box>
+        </>
+      )}
         </>
       )}
 

@@ -323,6 +323,13 @@ describe('LAN owner panel', () => {
     render(<LanOwnerPanel onToast={() => {}} />);
 
     await vi.waitFor(() => {
+      expect(screen.getByText('lanAdvancedSettings')).toBeInTheDocument();
+    });
+
+    // Open the advanced settings section to reveal the bind-all switch.
+    fireEvent.click(screen.getByText('lanAdvancedSettings'));
+
+    await vi.waitFor(() => {
       expect(screen.getByText('lanBindAllInterfaces')).toBeInTheDocument();
     });
 

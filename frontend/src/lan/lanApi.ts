@@ -30,6 +30,7 @@ export interface LanStatusResponse {
   cert_fingerprint_sha256: string | null;
   sessions_count: number;
   pending_count: number;
+  access_url?: string | null;
 }
 
 /**
@@ -39,10 +40,12 @@ export interface LanInterface {
   address: string;
   family: 'ipv4' | 'ipv6';
   in_san: boolean;
+  recommended?: boolean;
 }
 
 export interface LanInterfacesResponse {
   interfaces: LanInterface[];
+  recommended?: string | null;
 }
 
 /**
@@ -82,6 +85,7 @@ export interface EnableLanResponse {
   listening: boolean;
   listen_addr: string | null;
   cert_fingerprint_sha256: string | null;
+  access_url?: string | null;
 }
 
 export interface DisableLanResponse {

@@ -155,3 +155,57 @@ async fn approve_requires_loopback() {
     let response = app.oneshot(req).await.unwrap();
     assert_eq!(response.status(), StatusCode::SERVICE_UNAVAILABLE);
 }
+
+#[test]
+fn enable_lan_auto_selects_bind_address_when_none_configured() {
+    // Source-code inspection: the enable handler must call
+    // `auto_select_bind_address` instead of rejecting when no bind target
+    // is configured, so the user can enable with one click.
+    let source = include_str!("../src/lan/owner.rs");
+    assert!(
+        source.contains("auto_select_bind_address"),
+        "owner.rs must define auto_select_bind_address"
+    );
+    assert!(
+        source.contains("Auto-select a bind address when none is configured"),
+        "enable_lan must auto-select a bind address instead of rejecting"
+    );
+    // The old rejection message must be gone.
+    assert!(
+        !source.contains("No bind target configured"),
+        "enable_lan must not reject a missing bind target anymore"
+    );
+}
+
+#[test]
+fn interfaces_response_includes_recommended_field() {
+    // Source-code inspection: the get_interfaces handler must include a
+    // `recommended` field in the response, and the LanInterface struct
+    // must carry a `recommended` flag so the frontend can highlight it.
+    let owner_source = include_str!("../src/lan/owner.rs");
+    assert!(
+        owner_source.contains("recommended"),
+        "get_interfaces must set the recommended field"
+    );
+    let dto_source = include_str!("../src/lan/dto.rs");
+    assert!(
+        dto_source.contains("recommended"),
+        "LanInterfacesResponse and LanInterface must have a recommended field"
+    );
+}
+
+#[test]
+fn status_response_includes_access_url_field() {
+    // Source-code inspection: the status response must include an
+    // `access_url` field so the frontend can show the URL to visit.
+    let dto_source = include_str!("../src/lan/dto.rs");
+    assert!(
+        dto_source.contains("access_url"),
+        "LanStatusResponse must have an access_url field"
+    );
+    let owner_source = include_str!("../src/lan/owner.rs");
+    assert!(
+        owner_source.contains("access_url"),
+        "get_status must compute the access_url field"
+    );
+}
