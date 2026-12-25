@@ -7,6 +7,24 @@
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-25
+
+### 新增
+
+- 局域网访问分享链接配对：生成邀请码、在远程设备输入、等待 owner 手动批准三步合并为一个分享链接——owner 复制链接、远程设备打开即完成认证；服务端在同一响应内批准配对并签发会话 cookie；邀请码仍为一次性、短时效（与 URL 启动令牌同一信任模型）
+- 局域网访问一键启用：启用端点在未配置绑定地址时自动选择一个；启用后状态响应携带 access_url 供 owner 直接访问或分享
+- 平台账号现在存储 OAuth token 的过期时间并对过期 token 的会话状态设防
+- 批量操作（删除、同步、暂停、恢复）现在支持可配置的并发上限，并可在执行中取消
+
+### 修复
+
+- 未保存绑定地址就启用局域网访问不再报空泛的 invalid_lan_config 错误：端点先检查绑定目标并返回提示信息；面板在绑定目标未设置前禁用启用按钮
+
+### 变更
+
+- 账号仓库导入改为按 SQL 过滤身分并批量插入结果，不再把所有数据加载进内存，加速大账号的导入
+- LAN 状态文件写入现在对瞬时文件锁重试（Windows 杀毒或索引服务可能短暂锁住刚写完的文件），在这些服务运行的机器上保持 LAN 控制面的响应性
+
 ## [1.7.0] - 2026-12-25
 
 ### 新增
@@ -810,7 +828,8 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...v1.5.0

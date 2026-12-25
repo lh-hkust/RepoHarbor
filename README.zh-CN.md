@@ -7,11 +7,11 @@
 **GitHub 是仓库的海洋，RepoHarbor 是你的本地港口。**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.7.0-green.svg)](CHANGELOG.zh-CN.md)
+[![Version](https://img.shields.io/badge/version-1.8.0-green.svg)](CHANGELOG.zh-CN.md)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#)
 [![Memory](https://img.shields.io/badge/memory-15--25MB%20RSS-orange.svg)](#)
 
-**v1.7.0** · MIT 许可证 · Rust (Axum) + React + TypeScript
+**v1.8.0** · MIT 许可证 · Rust (Axum) + React + TypeScript
 
 🏗️ Dock 分组管理 · 🔄 镜像模式 · ⏰ 定时同步 · 🛡️ 异常检测
 💾 15-25MB 内存 · 🌐 中英双语 · 🧪 596 + 266 项测试全通过

@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-25
+
+### Added
+
+- LAN access share-link pairing: generating an invite, typing a code and waiting for the owner to approve are replaced by one share link the owner copies and a remote device opens; the server approves the pairing and issues the session cookie in a single response, and the invite remains single-use and short-lived (the same trust model as a launch token in a URL)
+- LAN access one-click enable: the enable endpoint picks a bind address automatically when one has not been configured, so the owner no longer has to choose a network interface; after enabling, the status response carries an access_url the owner can visit or share
+- Platform accounts now store the OAuth token expiry and guard the session status against expired tokens
+- Batch operations (delete, sync, pause, resume) now run with a configurable concurrency limit and can be cancelled mid-run
+
+### Fixed
+
+- Enabling LAN access without a saved bind address no longer fails with a bare invalid_lan_config error: the endpoint checks the bind target first and returns a detail message; the owner panel disables the enable button until a bind target is set
+
+### Changed
+
+- Account-repo import now filters identities by SQL and batch-inserts the results instead of loading everything into memory, which speeds up the import of large accounts
+- LAN state file writes now retry under transient file locks (Windows antivirus or indexing services can briefly lock a freshly written file), keeping the LAN control plane responsive on machines where those services run
+
 ## [1.7.0] - 2026-12-25
 
 ### Added
@@ -891,7 +909,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.8.0...HEAD
+[1.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.4.0...v1.5.0
