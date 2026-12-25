@@ -4,9 +4,9 @@ use sea_orm::*;
 use std::collections::{HashMap, HashSet};
 
 use crate::db::entity::{
-    dock_repository, platform_account, platform_account_list, platform_account_repo,
+    dock_repository, git_repository, platform_account, platform_account_list, platform_account_repo,
 };
-use crate::db::repository::GitRepoRepo;
+use crate::db::repository::git_repo::entity_to_git_repo;
 use crate::error::DbError;
 use crate::models::GitRepository;
 use crate::platform::account::{
@@ -14,7 +14,7 @@ use crate::platform::account::{
     AccountType, PlatformAccount, PlatformAccountListStatus, PlatformAccountRepo,
     PlatformAccountUpsert, SecretString,
 };
-use crate::repository::{AccountRepoListing, GitRepoRepository, PlatformAccountRepository};
+use crate::repository::{AccountRepoListing, PlatformAccountRepository};
 
 /// Sea-ORM implementation of [`PlatformAccountRepository`]. Named in the
 /// plural because `PlatformAccountRepo` is the public model of a listed
@@ -366,32 +366,43 @@ impl PlatformAccountRepository for PlatformAccountsRepo {
         // key; its first occurrence wins and the count stays the number of
         // rows actually written.
         let mut written: HashSet<i64> = HashSet::new();
-        for entry in entries {
-            if !written.insert(entry.remote_id) {
-                continue;
-            }
-            let stmt = Statement::from_sql_and_values(
-                DatabaseBackend::Sqlite,
+        let unique: Vec<&AccountRepoEntry> = entries
+            .iter()
+            .filter(|entry| written.insert(entry.remote_id))
+            .collect();
+
+        // Batch the inserts: one statement per chunk of entries, which is
+        // far fewer round-trips than one INSERT per row. The chunk size
+        // stays well under SQLite's parameter limit (13 columns per row).
+        const CHUNK: usize = 50;
+        for chunk in unique.chunks(CHUNK) {
+            let mut sql = String::from(
                 r#"INSERT INTO platform_account_repos
                     (account_id, list_kind, remote_id, owner, repo, full_name, html_url, description,
                      is_private, is_archived, is_fork, default_branch, listed_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"#,
-                [
-                    account_id.into(),
-                    kind.as_str().into(),
-                    entry.remote_id.into(),
-                    entry.owner.as_str().into(),
-                    entry.repo.as_str().into(),
-                    entry.full_name.as_str().into(),
-                    entry.html_url.as_str().into(),
-                    entry.description.as_deref().into(),
-                    entry.is_private.into(),
-                    entry.is_archived.into(),
-                    entry.is_fork.into(),
-                    entry.default_branch.as_deref().into(),
-                    entry.listed_at.as_deref().into(),
-                ],
+                VALUES "#,
             );
+            let mut values: Vec<Value> = Vec::with_capacity(chunk.len() * 13);
+            for (i, entry) in chunk.iter().enumerate() {
+                if i > 0 {
+                    sql.push_str(", ");
+                }
+                sql.push_str("(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                values.push(account_id.into());
+                values.push(kind.as_str().into());
+                values.push(entry.remote_id.into());
+                values.push(entry.owner.as_str().into());
+                values.push(entry.repo.as_str().into());
+                values.push(entry.full_name.as_str().into());
+                values.push(entry.html_url.as_str().into());
+                values.push(entry.description.as_deref().into());
+                values.push(entry.is_private.into());
+                values.push(entry.is_archived.into());
+                values.push(entry.is_fork.into());
+                values.push(entry.default_branch.as_deref().into());
+                values.push(entry.listed_at.as_deref().into());
+            }
+            let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, values);
             txn.execute_raw(stmt).await?;
         }
 
@@ -509,22 +520,40 @@ impl PlatformAccountRepository for PlatformAccountsRepo {
     ) -> Result<HashMap<String, Vec<GitRepository>>, DbError> {
         // Keys are lowercase by contract; lowercasing them again keeps the
         // comparison symmetric for callers that pass other casing.
-        let wanted: HashSet<String> = keys
+        let wanted: Vec<(String, String)> = keys
             .iter()
             .filter(|(owner, repo)| !owner.trim().is_empty() && !repo.trim().is_empty())
-            .map(|(owner, repo)| identity_key(owner, repo))
+            .map(|(owner, repo)| (owner.to_lowercase(), repo.to_lowercase()))
             .collect();
         if wanted.is_empty() {
             return Ok(HashMap::new());
         }
 
-        let mut matches: HashMap<String, Vec<GitRepository>> = HashMap::new();
-        let repos = GitRepoRepo::new(self.db.clone()).list().await?;
-        for repo in repos.into_iter().filter(|repo| repo.platform == platform) {
-            let key = identity_key(&repo.owner, &repo.repo);
-            if wanted.contains(&key) {
-                matches.entry(key).or_default().push(repo);
+        // Build a SQL filter so the database does the matching instead of
+        // loading the whole `git_repositories` table: one OR branch per
+        // (lower(owner), lower(repo)) pair, all under the platform filter.
+        let mut sql = String::from("SELECT * FROM git_repositories WHERE platform = ? AND (");
+        let mut values: Vec<Value> = Vec::with_capacity(1 + wanted.len() * 2);
+        values.push(platform.into());
+        for (i, (owner, repo)) in wanted.iter().enumerate() {
+            if i > 0 {
+                sql.push_str(" OR ");
             }
+            sql.push_str("(lower(owner) = ? AND lower(repo) = ?)");
+            values.push(owner.clone().into());
+            values.push(repo.clone().into());
+        }
+        sql.push(')');
+
+        let stmt = Statement::from_sql_and_values(DatabaseBackend::Sqlite, sql, values);
+        let rows = git_repository::Model::find_by_statement(stmt)
+            .all(&self.db)
+            .await?;
+
+        let mut matches: HashMap<String, Vec<GitRepository>> = HashMap::new();
+        for repo in rows.into_iter().map(entity_to_git_repo) {
+            let key = identity_key(&repo.owner, &repo.repo);
+            matches.entry(key).or_default().push(repo);
         }
         for matching in matches.values_mut() {
             matching.sort_by_key(|repo| repo.created_at);

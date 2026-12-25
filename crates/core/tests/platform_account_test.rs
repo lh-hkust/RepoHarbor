@@ -1345,6 +1345,127 @@ async fn find_identities_orders_several_matches_by_creation_time() {
     );
 }
 
+// Batch insert: verify that chunked batch INSERT produces the same result
+// as individual inserts would.
+
+#[tokio::test]
+async fn batch_insert_writes_all_entries_across_chunk_boundaries() {
+    let db = setup_test_db().await;
+    let repo = &db.account_repo;
+    let account = repo
+        .upsert_account(&upsert("octocat", 1, TOKEN, None))
+        .await
+        .unwrap();
+
+    // 120 entries: more than two 50-row chunks, so the batch path splits
+    // the work across at least three INSERT statements.
+    let entries: Vec<AccountRepoEntry> = (0..120)
+        .map(|i| entry(i, &format!("octocat/repo-{i:03}"), None))
+        .collect();
+    repo.replace_list(
+        &account.id,
+        AccountListKind::Starred,
+        "2026-12-23 10:00:00",
+        &entries,
+        false,
+    )
+    .await
+    .unwrap();
+
+    // The item_count is the number of rows actually written.
+    assert_eq!(
+        repo.get_account(&account.id).await.unwrap().unwrap().lists[0].item_count,
+        120
+    );
+
+    // Every entry is present and the total matches.
+    let (_, total, _) = repo
+        .list_repos(
+            &account.id,
+            AccountListKind::Starred,
+            &AccountRepoQuery {
+                limit: 500,
+                ..AccountRepoQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(total, 120);
+
+    // No rows were lost: the table holds exactly the 120 entries.
+    assert_eq!(
+        rows_of(&db.db, "platform_account_repos", &account.id).await,
+        120
+    );
+}
+
+#[tokio::test]
+async fn batch_insert_deduplicates_by_remote_id_across_chunks() {
+    let db = setup_test_db().await;
+    let repo = &db.account_repo;
+    let account = repo
+        .upsert_account(&upsert("octocat", 1, TOKEN, None))
+        .await
+        .unwrap();
+
+    // 60 unique entries (2 chunks) plus 10 duplicates of existing remote
+    // ids scattered through the list: the first occurrence wins, and
+    // the count is the number of unique remote ids.
+    let mut entries: Vec<AccountRepoEntry> = (0..60)
+        .map(|i| entry(i, &format!("octocat/repo-{i:03}"), None))
+        .collect();
+    for i in 0..10 {
+        entries.push(entry(i, &format!("octocat/dup-{i:03}"), None));
+    }
+    // Shuffle the duplicates into the middle so they span chunks.
+    entries.swap(50, 60);
+    entries.swap(51, 61);
+
+    repo.replace_list(
+        &account.id,
+        AccountListKind::Starred,
+        "2026-12-23 10:00:00",
+        &entries,
+        false,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        repo.get_account(&account.id).await.unwrap().unwrap().lists[0].item_count,
+        60,
+        "duplicates are counted once"
+    );
+    assert_eq!(
+        rows_of(&db.db, "platform_account_repos", &account.id).await,
+        60
+    );
+
+    // The first occurrence of each remote id wins.
+    let (rows, total, _) = repo
+        .list_repos(
+            &account.id,
+            AccountListKind::Starred,
+            &AccountRepoQuery {
+                limit: 500,
+                ..AccountRepoQuery::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(total, 60);
+    let names: std::collections::HashSet<&str> =
+        rows.iter().map(|r| r.full_name.as_str()).collect();
+    assert!(
+        names.contains("octocat/repo-000"),
+        "the first occurrence of remote_id 0 is kept"
+    );
+    assert!(
+        !names.contains("octocat/dup-000"),
+        "the duplicate of remote_id 0 is dropped"
+    );
+}
+
 // T1-A10
 
 #[tokio::test]

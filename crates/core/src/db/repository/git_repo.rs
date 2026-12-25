@@ -17,7 +17,7 @@ impl GitRepoRepo {
     }
 }
 
-fn parse_created_at(s: &str) -> chrono::DateTime<chrono::Utc> {
+pub fn parse_created_at(s: &str) -> chrono::DateTime<chrono::Utc> {
     chrono::DateTime::parse_from_rfc3339(s)
         .map(|dt| dt.with_timezone(&chrono::Utc))
         .or_else(|_| {
@@ -38,7 +38,7 @@ fn parse_url_parts(url: &str) -> (String, String, String) {
     }
 }
 
-fn entity_to_git_repo(m: git_repository::Model) -> GitRepository {
+pub fn entity_to_git_repo(m: git_repository::Model) -> GitRepository {
     GitRepository {
         id: m.id,
         url: m.url,
