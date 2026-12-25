@@ -177,16 +177,21 @@ async function lanReq<T>(
       handleLan401(res);
       throw new Error('lan: session expired');
     }
-    let errorBody: { error?: string } | null = null;
+    let errorBody: { error?: string; detail?: string } | null = null;
     try {
       errorBody = await res.json();
     } catch {
       // Non-JSON error body; fall through to status text.
     }
     const code = errorBody?.error ?? res.statusText;
-    const err = new Error(`lan: ${code} (${res.status})`);
-    (err as Error & { status?: number; code?: string }).status = res.status;
-    (err as Error & { status?: number; code?: string }).code = code;
+    const err = new Error(`lan: ${code} (${res.status})`) as Error & {
+      status?: number;
+      code?: string;
+      detail?: string;
+    };
+    err.status = res.status;
+    err.code = code;
+    err.detail = errorBody?.detail;
     throw err;
   }
 

@@ -228,6 +228,18 @@ fn lan_error(code: LanErrorCode) -> Response {
         .unwrap()
 }
 
+/// Builds an error response with a human-readable `detail` field.
+fn lan_error_with_detail(code: LanErrorCode, detail: impl Into<String>) -> Response {
+    let status = code.http_status();
+    let body = dto::LanErrorBody::with_detail(code, detail).to_json();
+    Response::builder()
+        .status(status)
+        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CACHE_CONTROL, "no-store")
+        .body(Body::from(body))
+        .unwrap()
+}
+
 // ---------------------------------------------------------------------------
 // Context helpers
 // ---------------------------------------------------------------------------
@@ -415,6 +427,18 @@ async fn enable_lan() -> Response {
         };
 
         if !config.enabled {
+            // Validate BEFORE flipping the flag: if no bind target is
+            // configured, tell the user to pick an interface address (or
+            // confirm binding all interfaces) instead of silently failing
+            // after `enabled` is already `true`.
+            let has_bind_target = config.bind_address.is_some() || config.bind_all_interfaces;
+            if !has_bind_target {
+                return lan_error_with_detail(
+                    LanErrorCode::InvalidLanConfig,
+                    "No bind target configured. Save a bind address or confirm \
+                     binding all interfaces before enabling LAN access.",
+                );
+            }
             config.enabled = true;
             if config.validate().is_err() {
                 return lan_error(LanErrorCode::InvalidLanConfig);

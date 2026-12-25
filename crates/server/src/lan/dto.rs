@@ -234,8 +234,11 @@ impl LanErrorCode {
     }
 
     /// The fixed error body of this code.
-    pub const fn body(self) -> LanErrorBody {
-        LanErrorBody { error: self }
+    pub fn body(self) -> LanErrorBody {
+        LanErrorBody {
+            error: self,
+            detail: None,
+        }
     }
 
     /// The code whose wire name is `code`, or `None` when `code` is not one
@@ -249,17 +252,34 @@ impl LanErrorCode {
     }
 }
 
-/// The body of every error response: `{"error":"<code>"}`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// The body of every error response: `{"error":"<code>"}`, optionally with a
+/// `detail` field that carries a human-readable hint.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct LanErrorBody {
     /// The error code.
     pub error: LanErrorCode,
+
+    /// A human-readable hint that explains why the error occurred and what the
+    /// user can do about it. Absent when the code alone is self-explanatory.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    pub detail: Option<String>,
 }
 
 impl LanErrorBody {
-    /// The body of `error`.
-    pub const fn new(error: LanErrorCode) -> Self {
-        Self { error }
+    /// The body of `error` without a detail.
+    pub fn new(error: LanErrorCode) -> Self {
+        Self {
+            error,
+            detail: None,
+        }
+    }
+
+    /// The body of `error` with a human-readable `detail`.
+    pub fn with_detail(error: LanErrorCode, detail: impl Into<String>) -> Self {
+        Self {
+            error,
+            detail: Some(detail.into()),
+        }
     }
 
     /// The HTTP status that goes with the body.

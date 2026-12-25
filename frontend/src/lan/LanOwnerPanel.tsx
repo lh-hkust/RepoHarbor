@@ -74,6 +74,14 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
   const handleEnable = async () => {
     setActionLoading(true);
     try {
+      // Persist the current settings before enabling so the backend does
+      // not reject the enable call for a missing bind target.
+      await lanApi.updateSettings({
+        bind_address: bindAddress || null,
+        bind_all_interfaces: bindAll,
+        bind_all_confirmed: bindAll,
+        port,
+      });
       const res = await lanApi.enable();
       onToast({ message: t('lanEnabled'), type: 'success' });
       if (res.cert_fingerprint_sha256) {
@@ -81,7 +89,8 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
       }
       await refresh();
     } catch (e) {
-      onToast({ message: t('lanEnableFailed'), type: 'error' });
+      const detail = (e as Error & { detail?: string }).detail;
+      onToast({ message: detail ?? t('lanEnableFailed'), type: 'error' });
       logger.error('lan: enable failed:', e);
     }
     setActionLoading(false);
@@ -277,60 +286,76 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
         </Box>
       )}
 
-      {!status?.listening ? (
-        <Box sx={{ mb: 2 }}>
-          <Button variant="contained" onClick={handleEnable} disabled={actionLoading}>
-            {actionLoading ? <CircularProgress size={20} /> : t('lanEnable')}
-          </Button>
-        </Box>
-      ) : (
-        <>
-          <Divider sx={{ my: 2 }} />
-          <Box sx={{ mb: 2 }}>
-            <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanSettings')}</Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              <TextField
+      {/* Settings form is always available so the user can configure a bind
+          target before enabling LAN access. */}
+      <Box sx={{ mb: 2 }}>
+        <Typography variant="subtitle2" sx={{ mb: 1 }}>{t('lanSettings')}</Typography>
+        <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+          <TextField
+            size="small"
+            label={t('lanBindAddress')}
+            value={bindAddress}
+            onChange={e => setBindAddress(e.target.value)}
+            placeholder="0.0.0.0"
+            helperText={t('lanBindAddressHint')}
+          />
+          <TextField
+            size="small"
+            type="number"
+            label={t('lanPort')}
+            value={port}
+            onChange={e => setPort(Number(e.target.value) || 8428)}
+            inputProps={{ min: 1, max: 65535 }}
+          />
+          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+            <Switch
+              size="small"
+              checked={bindAll}
+              onChange={(_, checked) => {
+                if (checked) {
+                  setConfirmBindAllOpen(true);
+                } else {
+                  setBindAll(false);
+                }
+              }}
+            />
+            <Typography variant="body2">{t('lanBindAllInterfaces')}</Typography>
+          </Box>
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            {!status?.listening && (
+              <Button
+                variant="contained"
                 size="small"
-                label={t('lanBindAddress')}
-                value={bindAddress}
-                onChange={e => setBindAddress(e.target.value)}
-                placeholder="0.0.0.0"
-                helperText={t('lanBindAddressHint')}
-              />
-              <TextField
-                size="small"
-                type="number"
-                label={t('lanPort')}
-                value={port}
-                onChange={e => setPort(Number(e.target.value) || 8428)}
-                inputProps={{ min: 1, max: 65535 }}
-              />
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Switch
-                  size="small"
-                  checked={bindAll}
-                  onChange={(_, checked) => {
-                    if (checked) {
-                      setConfirmBindAllOpen(true);
-                    } else {
-                      setBindAll(false);
-                    }
-                  }}
-                />
-                <Typography variant="body2">{t('lanBindAllInterfaces')}</Typography>
-              </Box>
-              <Box sx={{ display: 'flex', gap: 1 }}>
+                onClick={handleEnable}
+                disabled={actionLoading || (!bindAddress && !bindAll)}
+              >
+                {actionLoading ? <CircularProgress size={20} /> : t('lanEnable')}
+              </Button>
+            )}
+            {status?.listening && (
+              <>
                 <Button variant="outlined" size="small" onClick={handleSaveSettings} disabled={actionLoading}>
                   {t('save')}
                 </Button>
                 <Button variant="outlined" color="error" size="small" onClick={() => setConfirmDisableOpen(true)} disabled={actionLoading}>
                   {t('lanDisable')}
                 </Button>
-              </Box>
-            </Box>
+              </>
+            )}
           </Box>
+          {!status?.listening && !bindAddress && !bindAll && (
+            <Alert severity="info" sx={{ mt: 0.5 }}>
+              {t('lanBindTargetRequiredHint')}
+            </Alert>
+          )}
+        </Box>
+      </Box>
 
-          {interfaces.length > 0 && (
+      {status?.listening && (
+        <>
+      <Divider sx={{ my: 2 }} />
+
+      {interfaces.length > 0 && (
             <Box sx={{ mb: 2 }}>
               <Typography variant="caption" color="text.secondary" sx={{ mb: 0.5, display: 'block' }}>
                 {t('lanInterfaces')}:
