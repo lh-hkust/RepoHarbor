@@ -318,7 +318,11 @@ pub fn read_for_poll(id: &str) -> Option<PollRead> {
 }
 
 /// The authorize URL the browser is sent to: the app, the callback, and
-/// this session's CSRF state.
+/// this session's CSRF state. `login`, when given, is GitHub's `login`
+/// parameter — the username of the account to sign in as. GitHub then
+/// offers that account's login instead of silently approving the one the
+/// browser is already signed in as, which is how a second account of the
+/// platform is added without signing the first one out.
 ///
 /// Constraint: starting 2027-02-01 GitHub will reject `redirect_uri`
 /// values that contain a URL fragment (the `#section` part). The callback
@@ -326,10 +330,36 @@ pub fn read_for_poll(id: &str) -> Option<PollRead> {
 /// web flow is safe today. This note exists so that any future change to
 /// the callback URL — or a wrapper that appends a fragment — is caught
 /// before it breaks the login.
-pub fn authorize_url(state: &str) -> String {
-    format!(
+pub fn authorize_url(state: &str, login: Option<&str>) -> String {
+    let mut url = format!(
         "{AUTHORIZE_URL}?client_id={GITHUB_OAUTH_CLIENT_ID}&redirect_uri={GITHUB_OAUTH_CALLBACK_URL}&state={state}"
-    )
+    );
+    // A hint that is empty says nothing; `authorize_url` owes its callers
+    // that `Some("")` and `None` build the same URL.
+    if let Some(login) = login.filter(|login| !login.is_empty()) {
+        url.push_str("&login=");
+        url.push_str(&percent_encode_query_value(login));
+    }
+    url
+}
+
+/// Encodes a value for one parameter of a query string: every byte
+/// outside the unreserved set travels percent-encoded. A `login` value
+/// the frontend sent must never be able to reshape the authorize URL —
+/// a `&`, `=` or `#` in it would add or cut parameters GitHub reads —
+/// while a well-formed username, alphanumerics and hyphens, is its own
+/// encoding and crosses unchanged.
+fn percent_encode_query_value(value: &str) -> String {
+    let mut encoded = String::with_capacity(value.len());
+    for byte in value.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
+                encoded.push(byte as char);
+            }
+            _ => encoded.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    encoded
 }
 
 // ---------------------------------------------------------------------------
@@ -769,9 +799,10 @@ mod tests {
             "the sweep keeps the live session"
         );
 
-        // The authorize URL names the app, the callback and the state.
+        // The authorize URL names the app, the callback and the state;
+        // without a login hint it is the URL it always was.
         assert_eq!(
-            authorize_url("cafebabe1234cafebabe1234cafebabe12"),
+            authorize_url("cafebabe1234cafebabe1234cafebabe12", None),
             format!(
                 "https://github.com/login/oauth/authorize?client_id={GITHUB_OAUTH_CLIENT_ID}\
                  &redirect_uri={GITHUB_OAUTH_CALLBACK_URL}&state=cafebabe1234cafebabe1234cafebabe12"
@@ -780,6 +811,37 @@ mod tests {
 
         remove_session(&web_id);
         remove_session(&device_id);
+    }
+
+    /// A login hint appends itself to the authorize URL, encoded so it
+    /// cannot reshape the query; an empty hint is no hint at all.
+    #[test]
+    fn the_authorize_url_carries_a_login_hint_encoded() {
+        let state = "cafebabe1234cafebabe1234cafebabe12";
+        let base = authorize_url(state, None);
+
+        // A username crosses unchanged: alphanumerics and hyphens are
+        // their own encoding.
+        assert_eq!(
+            authorize_url(state, Some("user-b")),
+            format!("{base}&login=user-b")
+        );
+
+        // An empty hint is the same URL as no hint.
+        assert_eq!(authorize_url(state, Some("")), base);
+
+        // A value with characters a query carries only encoded cannot
+        // add, cut or end a parameter of the URL.
+        assert_eq!(
+            authorize_url(state, Some("octo&cat=1#frag")),
+            format!("{base}&login=octo%26cat%3D1%23frag"),
+            "the hint travels as one encoded value"
+        );
+
+        // The hint leaves the state and every other parameter alone.
+        let hinted = authorize_url(state, Some("user-b"));
+        assert!(hinted.starts_with(&base), "{hinted}");
+        assert!(hinted.ends_with("&login=user-b"), "{hinted}");
     }
 
     /// A terminal status written once cannot be overwritten by a later

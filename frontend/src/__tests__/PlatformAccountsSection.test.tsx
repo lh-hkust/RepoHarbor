@@ -1222,7 +1222,7 @@ describe('F-A2 and F-A8: the sign-in behind the button', () => {
     // section behind it from the role queries.
     const button = await screen.findByRole('button', { name: OAUTH_BUTTON });
     await user.click(button);
-    await waitFor(() => expect(oauthStart()).toHaveBeenCalledWith('web'));
+    await waitFor(() => expect(oauthStart()).toHaveBeenCalledWith('web', undefined));
     expect(open).toHaveBeenCalledWith(OAUTH_AUTHORIZE_URL, '_blank', 'noopener,noreferrer');
     // The waiting dialog is up, with Cancel, and its button waits with it.
     expect(await screen.findByText(OAUTH_WAITING_WEB)).toBeInTheDocument();
@@ -1299,6 +1299,90 @@ describe('F-A7: Cancel', () => {
   });
 });
 
+describe('MA: the username field of the sign-in', () => {
+  const LOGIN_LABEL = en.platformAccountOAuthLoginLabel;
+
+  it('offers the optional GitHub username beside the sign-in button, with its guidance', async () => {
+    renderSection();
+
+    const field = (await screen.findByLabelText(LOGIN_LABEL)) as HTMLInputElement;
+    // Optional: it starts empty and enabled, ready without a token.
+    expect(field.value).toBe('');
+    expect(field).toBeEnabled();
+    // The guidance the field carries, right under it.
+    expect(screen.getByText(en.platformAccountOAuthLoginHelp)).toBeInTheDocument();
+    // In the form of the section, beside the sign-in button.
+    expect(field.closest('form')).not.toBeNull();
+    expect(screen.getByRole('button', { name: OAUTH_BUTTON })).toBeInTheDocument();
+  });
+
+  it('starts the sign-in with the username the field holds', async () => {
+    const user = userEvent.setup();
+    const open = vi.spyOn(window, 'open').mockReturnValue(null);
+    oauthStart().mockResolvedValue({ session_id: 'oauth-1', authorize_url: OAUTH_AUTHORIZE_URL });
+    renderSection();
+
+    await user.type(await screen.findByLabelText(LOGIN_LABEL), 'user-b');
+    await user.click(screen.getByRole('button', { name: OAUTH_BUTTON }));
+
+    await waitFor(() => expect(oauthStart()).toHaveBeenCalledWith('web', 'user-b'));
+    expect(open).toHaveBeenCalledWith(OAUTH_AUTHORIZE_URL, '_blank', 'noopener,noreferrer');
+    expect(await screen.findByText(OAUTH_WAITING_WEB)).toBeInTheDocument();
+  });
+
+  it('sends the username trimmed', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    oauthStart().mockResolvedValue({ session_id: 'oauth-1', authorize_url: OAUTH_AUTHORIZE_URL });
+    renderSection();
+
+    await user.type(await screen.findByLabelText(LOGIN_LABEL), '  user-b  ');
+    await user.click(screen.getByRole('button', { name: OAUTH_BUTTON }));
+
+    await waitFor(() => expect(oauthStart()).toHaveBeenCalledWith('web', 'user-b'));
+  });
+
+  it('sends no username while the field is empty', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    oauthStart().mockResolvedValue({ session_id: 'oauth-1', authorize_url: OAUTH_AUTHORIZE_URL });
+    renderSection();
+
+    await user.click(await screen.findByRole('button', { name: OAUTH_BUTTON }));
+
+    await waitFor(() => expect(oauthStart()).toHaveBeenCalledWith('web', undefined));
+  });
+
+  it('submits nothing when Enter is pressed in the username field', async () => {
+    const user = userEvent.setup();
+    oauthStart().mockResolvedValue({ session_id: 'oauth-1', authorize_url: OAUTH_AUTHORIZE_URL });
+    renderSection();
+
+    // A token is in the form too, so a leaked Enter would add it.
+    await fillToken(user);
+    await user.type(screen.getByLabelText(LOGIN_LABEL), 'user-b{Enter}');
+
+    expect(add()).not.toHaveBeenCalled();
+  });
+
+  it('shows the multi-account guidance while the dialog waits, when an account is already in', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, 'open').mockReturnValue(null);
+    listAccounts().mockResolvedValue([account()]);
+    oauthStart().mockResolvedValue({ session_id: 'oauth-1', authorize_url: OAUTH_AUTHORIZE_URL });
+    oauthPoll().mockResolvedValue({ status: 'pending' });
+    renderSection();
+
+    await user.click(await screen.findByRole('button', { name: OAUTH_BUTTON }));
+
+    const expected = en.platformAccountOAuthSwitchHint
+      .replace('{platform}', 'GitHub')
+      .replace('{existing_login}', () => 'octocat');
+    expect(await screen.findByText(expected)).toBeInTheDocument();
+    expect(screen.getByText(OAUTH_WAITING_WEB)).toBeInTheDocument();
+  });
+});
+
 describe('platformAccount* copy (contract §4.4)', () => {
   const SECTION_KEYS = [
     'platformAccountSectionTitle',
@@ -1340,6 +1424,9 @@ describe('platformAccount* copy (contract §4.4)', () => {
     'platformAccountOAuthExpired',
     'platformAccountOAuthDenied',
     'platformAccountOAuthFailed',
+    'platformAccountOAuthLoginLabel',
+    'platformAccountOAuthLoginHelp',
+    'platformAccountOAuthSwitchHint',
   ];
   const sectionKeys = (): string[] => Object.keys(en).filter((key) => key.startsWith('platformAccount')).sort();
   const placeholders = (copy: string): string[] => [...copy.matchAll(/\{[a-zA-Z]+\}/g)].map((match) => match[0]).sort();

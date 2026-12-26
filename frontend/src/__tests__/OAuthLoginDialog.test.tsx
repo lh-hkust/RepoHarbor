@@ -69,12 +69,20 @@ function account(overrides: Partial<PlatformAccount> = {}): PlatformAccount {
   };
 }
 
-/** Renders the dialog alone, with the real English translations. */
-function renderDialog(onCancel = vi.fn(), onFinished = vi.fn()) {
+/**
+ * Renders the dialog alone, with the real English translations. The
+ * optional second-account props — the login hint and the accounts already
+ * on the platform — default to the ones a login without them carries.
+ */
+function renderDialog(
+  onCancel = vi.fn(),
+  onFinished = vi.fn(),
+  extra: { login?: string; existingLogins?: string[] } = {},
+) {
   const value = { t: getTranslator('en') } as unknown as ConfigState;
   const view = renderWithTheme(
     <ConfigContext.Provider value={value}>
-      <OAuthLoginDialog onCancel={onCancel} onFinished={onFinished} />
+      <OAuthLoginDialog onCancel={onCancel} onFinished={onFinished} {...extra} />
     </ConfigContext.Provider>,
   );
   return { ...view, onCancel, onFinished };
@@ -163,7 +171,7 @@ describe('F-A2: the browser flow', () => {
     expect(screen.getByText(en.platformAccountOAuthStarting)).toBeInTheDocument();
 
     await advance(0);
-    expect(start()).toHaveBeenCalledWith('web');
+    expect(start()).toHaveBeenCalledWith('web', undefined);
     expect(open).toHaveBeenCalledWith(AUTHORIZE_URL, '_blank', 'noopener,noreferrer');
     // The waiting dialog: the spinner runs, Cancel is there and the page is named.
     expect(screen.getByText(en.platformAccountOAuthWaitingWeb)).toBeInTheDocument();
@@ -213,7 +221,7 @@ describe('F-A2: the browser flow', () => {
     fireEvent.click(screen.getByRole('button', { name: RETRY }));
     await advance(0);
     expect(start()).toHaveBeenCalledTimes(2);
-    expect(start()).toHaveBeenLastCalledWith('web');
+    expect(start()).toHaveBeenLastCalledWith('web', undefined);
     // The whole login runs again, from its waiting state.
     expect(screen.getByText(en.platformAccountOAuthWaitingWeb)).toBeInTheDocument();
   });
@@ -337,8 +345,8 @@ describe('F-A4: the fallback to the device flow', () => {
     renderDialog();
 
     await advance(0);
-    expect(start()).toHaveBeenNthCalledWith(1, 'web');
-    expect(start()).toHaveBeenNthCalledWith(2, 'device');
+    expect(start()).toHaveBeenNthCalledWith(1, 'web', undefined);
+    expect(start()).toHaveBeenNthCalledWith(2, 'device', undefined);
     // The code, large and copyable, and named with its label and itself —
     // a label alone would keep a reader from hearing the code.
     const code = screen.getByText(deviceStart.user_code);
@@ -638,5 +646,124 @@ describe('F-A7: Cancel', () => {
     expect(onCancel).toHaveBeenCalled();
     await advance(30_000);
     expect(poll()).not.toHaveBeenCalled();
+  });
+});
+
+/** The guidance copy of the waiting pages, with the placeholders filled. */
+function switchHint(logins: string[]): string {
+  return en.platformAccountOAuthSwitchHint
+    .replace('{platform}', 'GitHub')
+    .replace('{existing_login}', () => logins.join(', '));
+}
+
+describe('MA: the login hint of a second account', () => {
+  it('sends the username the section passed with the start of the browser flow', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    renderDialog(vi.fn(), vi.fn(), { login: 'user-b' });
+
+    await advance(0);
+    expect(start()).toHaveBeenCalledWith('web', 'user-b');
+    // The authorize page opened as it always does — the hint changes who
+    // it asks for, not the waiting.
+    expect(screen.getByText(en.platformAccountOAuthWaitingWeb)).toBeInTheDocument();
+  });
+
+  it('sends the username with the device start the browser flow falls back to', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValueOnce({ fallback_to_device: true }).mockResolvedValueOnce(deviceStart);
+    poll().mockResolvedValue({ status: 'pending' });
+    renderDialog(vi.fn(), vi.fn(), { login: 'user-b' });
+
+    await advance(0);
+    expect(start()).toHaveBeenNthCalledWith(1, 'web', 'user-b');
+    expect(start()).toHaveBeenNthCalledWith(2, 'device', 'user-b');
+  });
+
+  it('sends no username when the field was blank, whichever blank it held', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    renderDialog(vi.fn(), vi.fn(), { login: '  ' });
+
+    await advance(0);
+    expect(start()).toHaveBeenCalledWith('web', undefined);
+  });
+
+  it('carries the hint into a retry, as the field stands then', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    poll().mockResolvedValue({ status: 'expired' });
+    renderDialog(vi.fn(), vi.fn(), { login: 'user-b' });
+
+    await advance(5_000);
+    expect(screen.getByText(en.platformAccountOAuthExpired)).toBeInTheDocument();
+
+    // The retry runs the whole login again, with the hint once more.
+    fireEvent.click(screen.getByRole('button', { name: RETRY }));
+    await advance(0);
+    expect(start()).toHaveBeenNthCalledWith(2, 'web', 'user-b');
+  });
+});
+
+describe('MA: the multi-account guidance of the waiting pages', () => {
+  it('tells how to reach another account while the web flow waits, naming the one already in', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    poll().mockResolvedValue({ status: 'pending' });
+    renderDialog(vi.fn(), vi.fn(), { existingLogins: ['octocat'] });
+
+    await advance(0);
+    expect(screen.getByText(switchHint(['octocat']))).toBeInTheDocument();
+  });
+
+  it('names every account already in, when there are several', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    poll().mockResolvedValue({ status: 'pending' });
+    renderDialog(vi.fn(), vi.fn(), { existingLogins: ['octocat', 'hubot'] });
+
+    await advance(0);
+    expect(screen.getByText(switchHint(['octocat', 'hubot']))).toBeInTheDocument();
+  });
+
+  it('shows the same guidance under the device code the user types', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValueOnce({ fallback_to_device: true }).mockResolvedValueOnce(deviceStart);
+    poll().mockResolvedValue({ status: 'pending' });
+    renderDialog(vi.fn(), vi.fn(), { existingLogins: ['octocat'] });
+
+    await advance(0);
+    expect(screen.getByText(deviceStart.user_code)).toBeInTheDocument();
+    expect(screen.getByText(switchHint(['octocat']))).toBeInTheDocument();
+  });
+
+  it('shows no guidance while no account of the platform exists', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    poll().mockResolvedValue({ status: 'pending' });
+    renderDialog(vi.fn(), vi.fn(), { existingLogins: [] });
+
+    await advance(0);
+    expect(screen.getByText(en.platformAccountOAuthWaitingWeb)).toBeInTheDocument();
+    expect(screen.queryByText(switchHint(['octocat']))).not.toBeInTheDocument();
+  });
+
+  it('shows no guidance when the section told it nothing about the accounts', async () => {
+    vi.useFakeTimers();
+    spyWindowOpen();
+    start().mockResolvedValue(webStart);
+    poll().mockResolvedValue({ status: 'pending' });
+    renderDialog();
+
+    await advance(0);
+    expect(screen.queryByText(en.platformAccountOAuthSwitchHint)).not.toBeInTheDocument();
   });
 });

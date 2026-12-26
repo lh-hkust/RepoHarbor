@@ -30,6 +30,9 @@ use tracing_subscriber::prelude::*;
 
 const TOKEN: &str = "ghp_test_account_token";
 const REPLACEMENT_TOKEN: &str = "ghp_replacement_token";
+/// The token of a second, different GitHub user — the account a paste of
+/// its own token adds beside the first one.
+const SECOND_TOKEN: &str = "ghp_second_user_token";
 
 /// The `synced_at` of a list seeded straight into the storage.
 const SYNCED_AT: &str = "2026-12-01 00:00:00";
@@ -700,6 +703,20 @@ async fn stored_column(state: &Arc<AppState>, column: &str, account_id: &str) ->
     row.try_get("", "v").unwrap()
 }
 
+/// The `remote_id` of an account row: the platform identity the
+/// `(platform, remote_id)` conflict key of the account table is built
+/// from — what tells one user of a platform from another.
+async fn remote_id_of(state: &Arc<AppState>, account_id: &str) -> i64 {
+    let sql = format!("SELECT remote_id AS v FROM platform_accounts WHERE id = '{account_id}'");
+    let row = state
+        .db
+        .query_one_raw(Statement::from_string(DbBackend::Sqlite, sql))
+        .await
+        .unwrap()
+        .expect("the account row");
+    row.try_get("", "v").unwrap()
+}
+
 fn identity(name: &str) -> AccountIdentity {
     AccountIdentity {
         remote_id: 42,
@@ -876,6 +893,85 @@ async fn a2_adding_an_existing_account_updates_its_token_and_profile() {
             .unwrap()
             .as_deref(),
         Some(REPLACEMENT_TOKEN)
+    );
+}
+
+/// MA-A1 and MA-A7: a pasted token of a second, different user adds a
+/// second account of the same platform. The account table is keyed by
+/// `(platform, remote_id)`, so a user it has never seen — another remote
+/// id — is a row of their own, and the two accounts coexist; only the
+/// same user coming back updates the row (the test above).
+#[tokio::test]
+async fn a2_adding_a_second_user_of_the_platform_adds_a_second_account() {
+    let second = format!("Bearer {SECOND_TOKEN}");
+    let mock = MockGithub::start(move |seen| match seen.path.as_str() {
+        "/user" if seen.authorization.as_deref() == Some(second.as_str()) => {
+            user(43, "hubot", "Hubot")
+        }
+        "/user" => user(42, "octocat", "The Octocat"),
+        _ => Answer::ok(serde_json::json!([])),
+    })
+    .await;
+    let (app, state) = api_at(&mock, 60_000).await;
+
+    // Two pasted tokens, one of each of two different users.
+    let (first_status, first) = add(&app, "github", TOKEN).await;
+    let (second_status, second_account) = add(&app, "github", SECOND_TOKEN).await;
+    assert_eq!(first_status, StatusCode::OK, "{first}");
+    assert_eq!(second_status, StatusCode::OK, "{second_account}");
+
+    // The second user got an account of their own, not an update of the
+    // first one.
+    assert_ne!(
+        id_of(&second_account),
+        id_of(&first),
+        "the accounts are distinct rows"
+    );
+    assert_eq!(first["login"], "octocat");
+    assert_eq!(second_account["login"], "hubot");
+    assert_eq!(second_account["display_name"], "Hubot");
+
+    // The rows coexist, each with its own token.
+    let accounts = state.account_repo.list_accounts().await.unwrap();
+    assert_eq!(
+        accounts.len(),
+        2,
+        "the two accounts of one platform coexist"
+    );
+    assert_eq!(
+        state
+            .account_repo
+            .get_token(&id_of(&first))
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(TOKEN)
+    );
+    assert_eq!(
+        state
+            .account_repo
+            .get_token(&id_of(&second_account))
+            .await
+            .unwrap()
+            .as_deref(),
+        Some(SECOND_TOKEN)
+    );
+
+    // Different users: the remote ids the conflict key is built from
+    // differ, so neither upsert met the other's row.
+    assert_ne!(
+        remote_id_of(&state, &id_of(&first)).await,
+        remote_id_of(&state, &id_of(&second_account)).await,
+        "the two accounts belong to two different users"
+    );
+
+    // The list the section reads holds both.
+    let (status, listed) = send(&app, "GET", "/api/platform-accounts", None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        listed.as_array().map(Vec::len),
+        Some(2),
+        "the accounts list holds both: {listed}"
     );
 }
 

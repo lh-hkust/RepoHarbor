@@ -259,8 +259,16 @@ impl PlatformAccountRepository for PlatformAccountsRepo {
         &self,
         input: &PlatformAccountUpsert,
     ) -> Result<PlatformAccount, DbError> {
-        // The id below is only kept by a new account. For an existing one
-        // the statement leaves the stored id and created_at in place.
+        // This statement is the multi-account rule of the table. The
+        // conflict key is (platform, remote_id): every user the platform
+        // tells apart — the second GitHub account as much as the first —
+        // is inserted as a row of their own, so accounts of one platform
+        // coexist. The conflict fires only when the same user comes back
+        // (a fresh token from a re-authorization, or a replacement the
+        // user pasted), and then it updates the token and the profile of
+        // the existing row in place instead of adding a duplicate: the id
+        // below is only kept by a new account; for an existing one the
+        // statement leaves the stored id and created_at in place.
         let id = uuid::Uuid::new_v4().to_string();
         let now = utc_now();
         let stmt = Statement::from_sql_and_values(

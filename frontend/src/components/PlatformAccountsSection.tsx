@@ -307,11 +307,21 @@ export function PlatformAccountsSection({ onToast }: PlatformAccountsSectionProp
   // True while the OAuth login dialog runs: the login button waits for it,
   // so a second login cannot be started on top of a running one.
   const [oauthOpen, setOauthOpen] = useState(false);
+  // The optional GitHub username the authorize page should ask for: the
+  // way to add a second account while the browser is signed in as the
+  // first. Empty sends no hint.
+  const [oauthLogin, setOauthLogin] = useState('');
 
   // With a single platform there is nothing to choose, so no selector asks.
   const platform = providers.length === 1 ? providers[0] : selectedPlatform;
   const canAdd = platform !== '' && token.trim() !== '' && !adding;
   const removalBusy = pendingRemoval !== null && removingIds.has(pendingRemoval.id);
+  // The accounts of the platform the sign-in adds — GitHub, the platform
+  // of its two flows. While the login waits, the dialog turns them into
+  // the guidance that tells the reader how to reach another account.
+  const existingLogins = accounts
+    .filter((item) => item.platform === 'github')
+    .map((item) => item.login);
 
   const submit = async (): Promise<void> => {
     if (!canAdd) return;
@@ -341,6 +351,16 @@ export function PlatformAccountsSection({ onToast }: PlatformAccountsSectionProp
       event.preventDefault();
       event.stopPropagation();
       void submit();
+    }
+  };
+
+  // Enter in the username field submits nothing: the form around it adds a
+  // pasted token, and the settings page would otherwise save its own
+  // settings. The value travels with the sign-in button, not on its own.
+  const handleOauthLoginKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    if (event.key === 'Enter' && !event.ctrlKey && !event.shiftKey && !event.metaKey && !event.altKey) {
+      event.preventDefault();
+      event.stopPropagation();
     }
   };
 
@@ -517,6 +537,22 @@ export function PlatformAccountsSection({ onToast }: PlatformAccountsSectionProp
                 >
                   {t('platformAccountOAuthButton')}
                 </Button>
+                {/* The second-account way into that sign-in: the username
+                    the authorize page should ask for, so a browser signed in
+                    as one account can still add another. Optional — the field
+                    can stay empty, and then GitHub decides who the page asks
+                    for. */}
+                <TextField
+                  size="small"
+                  label={t('platformAccountOAuthLoginLabel')}
+                  value={oauthLogin}
+                  disabled={oauthOpen}
+                  onChange={(event) => setOauthLogin(event.target.value)}
+                  onKeyDown={handleOauthLoginKeyDown}
+                  helperText={t('platformAccountOAuthLoginHelp')}
+                  inputProps={{ autoComplete: 'off' }}
+                  sx={{ flex: '1 1 12rem' }}
+                />
               </Box>
               <Typography id={tokenHelpId} variant="caption" color="text.secondary">
                 {t('platformAccountTokenHelp')}
@@ -568,9 +604,17 @@ export function PlatformAccountsSection({ onToast }: PlatformAccountsSectionProp
 
       {/* Mounted only while a login runs, so every login starts with a
           clean state of its own. Cancel stops the polls and leaves the
-          session to the server's own expiry. */}
+          session to the server's own expiry. The username field's value
+          and the accounts already on the platform travel with it, so the
+          login can hint at the account to ask for and tell the reader
+          how to reach another one. */}
       {oauthOpen && (
-        <OAuthLoginDialog onCancel={() => setOauthOpen(false)} onFinished={handleOAuthFinished} />
+        <OAuthLoginDialog
+          onCancel={() => setOauthOpen(false)}
+          onFinished={handleOAuthFinished}
+          login={oauthLogin.trim()}
+          existingLogins={existingLogins}
+        />
       )}
     </Box>
   );

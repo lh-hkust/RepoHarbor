@@ -628,6 +628,9 @@ export const translations = {
     platformAccountOAuthExpired: 'The sign-in timed out. Please try again.',
     platformAccountOAuthDenied: 'The authorization was refused.',
     platformAccountOAuthFailed: 'The sign-in failed. Please try again.',
+    platformAccountOAuthLoginLabel: 'GitHub username',
+    platformAccountOAuthLoginHelp: 'Optional: when another account is already signed in, enter the target username to switch.',
+    platformAccountOAuthSwitchHint: 'An account of {platform} ("{existing_login}") is already added. To add another account, sign out of GitHub in the browser first, or open the authorization page in a private/incognito window, or enter the target username above.',
 
     // Storage stats
     navStorageStats: 'Storage',
@@ -2649,6 +2652,9 @@ export const translations = {
     platformAccountOAuthExpired: '登录已超时，请重试。',
     platformAccountOAuthDenied: '授权被拒绝。',
     platformAccountOAuthFailed: '登录失败，请重试。',
+    platformAccountOAuthLoginLabel: 'GitHub 用户名',
+    platformAccountOAuthLoginHelp: '可选：已登录其他账号时，输入目标用户名可切换。',
+    platformAccountOAuthSwitchHint: '已有 {platform} 账号「{existing_login}」。要添加另一个账号，请先在浏览器中退出 GitHub 登录，或使用无痕/隐私窗口打开授权页，或在上方输入目标用户名。',
 
     // 存储统计
     navStorageStats: '存储统计',

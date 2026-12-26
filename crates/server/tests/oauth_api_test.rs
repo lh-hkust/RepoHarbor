@@ -1083,6 +1083,122 @@ async fn o10_expired_sessions_are_cleaned_up() {
 }
 
 // ---------------------------------------------------------------------------
+// O-A11: the login hint of a start
+// ---------------------------------------------------------------------------
+
+/// The authorize URL the web flow built, split into the part the contract
+/// always built and what the login hint added to it.
+fn authorize_parts(started: &serde_json::Value) -> (String, Option<String>) {
+    let url = started["authorize_url"]
+        .as_str()
+        .expect("the authorize url");
+    let tail = url
+        .strip_prefix(&format!(
+            "https://github.com/login/oauth/authorize?client_id={GITHUB_OAUTH_CLIENT_ID}\
+             &redirect_uri={GITHUB_OAUTH_CALLBACK_URL}&state="
+        ))
+        .expect("the authorize url of the contract");
+    match tail.rsplit_once("&login=") {
+        Some((state, login)) => (state.to_string(), Some(login.to_string())),
+        None => (tail.to_string(), None),
+    }
+}
+
+#[tokio::test]
+async fn o11_a_start_with_a_login_hints_the_authorize_page_at_that_user() {
+    let _serial = serial().await;
+    let mock = MockGithub::start(|_| Answer::refused(404)).await;
+    let (app, _state) = api_at(&mock).await;
+
+    let (status, json, text) = start_hosted(
+        &app,
+        "127.0.0.1:8427",
+        serde_json::json!({ "method": "web", "login": "user-b" }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert!(
+        json["session_id"].as_str().is_some_and(|id| !id.is_empty()),
+        "{text}"
+    );
+    // The hint travels as GitHub's own login parameter, after the state.
+    let (state, login) = authorize_parts(&json);
+    assert_eq!(login.as_deref(), Some("user-b"), "the login hint: {text}");
+    assert_eq!(state.len(), 32, "the CSRF state: {state}");
+    assert!(state.chars().all(|c| c.is_ascii_hexdigit()), "{state}");
+    assert!(
+        mock.seen().is_empty(),
+        "a hinted web start asks github for nothing more"
+    );
+}
+
+#[tokio::test]
+async fn o11_a_start_without_a_login_keeps_the_authorize_url_it_always_built() {
+    let _serial = serial().await;
+    let mock = MockGithub::start(|_| Answer::refused(404)).await;
+    let (app, _state) = api_at(&mock).await;
+
+    // No login at all, a null one, and a blank one: none of them hints,
+    // and the URL is the one the start always built.
+    for body in [
+        serde_json::json!({ "method": "web" }),
+        serde_json::json!({ "method": "web", "login": null }),
+        serde_json::json!({ "method": "web", "login": "" }),
+        serde_json::json!({ "method": "web", "login": "   " }),
+    ] {
+        let (status, json, text) = start_hosted(&app, "127.0.0.1:8427", body).await;
+        assert_eq!(status, StatusCode::OK, "{text}");
+        let (state, login) = authorize_parts(&json);
+        assert_eq!(login, None, "no login hint in the url: {text}");
+        assert_eq!(state.len(), 32, "the CSRF state: {state}");
+        assert!(
+            state.chars().all(|c| c.is_ascii_hexdigit()),
+            "the CSRF state: {state}"
+        );
+    }
+
+    assert!(mock.seen().is_empty());
+}
+
+#[tokio::test]
+async fn o11_a_device_start_tolerates_a_login_hint() {
+    let _serial = serial().await;
+    let mock = MockGithub::start(|seen| match (seen.method.as_str(), seen.path.as_str()) {
+        ("POST", "/login/device/code") => device_code(),
+        _ => Answer::refused(404),
+    })
+    .await;
+    let (app, _state) = api_at(&mock).await;
+
+    // The device flow reads no login parameter — GitHub's device page has
+    // none — but the same request shape may still carry the field.
+    let (status, json, text) = start(
+        &app,
+        serde_json::json!({ "method": "device", "login": "user-b" }),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::OK, "{text}");
+    assert_eq!(json["user_code"], "WDJB-MJHT");
+    assert!(
+        json["session_id"].as_str().is_some_and(|id| !id.is_empty()),
+        "{text}"
+    );
+
+    // The code request went out exactly as it always does: the hint
+    // reached no endpoint of the device flow.
+    let seen = mock.seen();
+    assert_eq!(seen.len(), 1);
+    let form = seen[0].form.as_deref().expect("the form body");
+    assert!(
+        form.contains(&format!("client_id={GITHUB_OAUTH_CLIENT_ID}")),
+        "{form}"
+    );
+    assert!(!form.contains("user-b"), "{form}");
+}
+
+// ---------------------------------------------------------------------------
 // The platform of a login
 // ---------------------------------------------------------------------------
 
@@ -1124,6 +1240,16 @@ async fn a_start_with_an_unusable_body_is_refused() {
         let (status, json, text) = start(&app, body).await;
         assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
         assert_eq!(json["field"], "method", "{text}");
+    }
+
+    // A login hint that is not a string.
+    for body in [
+        serde_json::json!({ "method": "web", "login": 42 }),
+        serde_json::json!({ "method": "device", "login": ["user-b"] }),
+    ] {
+        let (status, json, text) = start(&app, body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{text}");
+        assert_eq!(json["field"], "login", "{text}");
     }
 
     // A poll without a session id.

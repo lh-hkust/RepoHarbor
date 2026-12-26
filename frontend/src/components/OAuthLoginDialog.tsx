@@ -24,6 +24,7 @@ import type {
 } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { logger } from '../utils/logger';
+import { platformDisplayName } from '../utils/format';
 
 /**
  * The milliseconds between two polls of a login session — a fixed five
@@ -115,6 +116,27 @@ type OAuthPhase =
   | { kind: 'denied' }
   | { kind: 'error'; detail?: string };
 
+/**
+ * The multi-account guidance of a waiting page, shown when the platform
+ * already holds an added account: the ways to reach another account than
+ * the one the browser is signed in as — sign out, a private window, or
+ * the username field of the section above the dialog. The logins spell
+ * out which accounts are already in, so the reader knows what not to add
+ * twice.
+ */
+function SwitchHint({ logins }: { logins: readonly string[] }) {
+  const { t } = useConfig();
+  // The flows of this dialog are GitHub's own, so the platform the hint
+  // names is GitHub's.
+  return (
+    <Alert severity="info" sx={{ mt: 1.5 }}>
+      {t('platformAccountOAuthSwitchHint')
+        .replace('{platform}', () => platformDisplayName('github'))
+        .replace('{existing_login}', () => logins.join(', '))}
+    </Alert>
+  );
+}
+
 export interface OAuthLoginDialogProps {
   /**
    * Stops the login and closes the dialog: the user pressed Cancel. The
@@ -123,6 +145,19 @@ export interface OAuthLoginDialogProps {
   onCancel: () => void;
   /** Reports the account a finished login added; the dialog closes with it. */
   onFinished: (account: PlatformAccount) => void;
+  /**
+   * The GitHub username the authorize page should ask for — the section's
+   * optional field, the way to add a second account while the browser is
+   * signed in as the first. Empty or undefined sends no hint.
+   */
+  login?: string;
+  /**
+   * The logins of the accounts already added on the platform of this
+   * login. While the dialog waits, a non-empty list turns into the hint
+   * that tells the reader how to reach another account instead of the one
+   * the browser is signed in as.
+   */
+  existingLogins?: readonly string[];
 }
 
 /**
@@ -137,7 +172,7 @@ export interface OAuthLoginDialogProps {
  * the whole login over. The section closes the dialog once a login
  * succeeded and refreshes the accounts itself.
  */
-export function OAuthLoginDialog({ onCancel, onFinished }: OAuthLoginDialogProps) {
+export function OAuthLoginDialog({ onCancel, onFinished, login, existingLogins }: OAuthLoginDialogProps) {
   const { t } = useConfig();
   // The run number of the login: every retry takes the next one, and every
   // state below belongs to the run that set it.
@@ -152,6 +187,14 @@ export function OAuthLoginDialog({ onCancel, onFinished }: OAuthLoginDialogProps
   const finishedRef = useRef(onFinished);
   useEffect(() => {
     finishedRef.current = onFinished;
+  });
+
+  // The login hint is read through a ref for the same reason: the section
+  // owns the field, and a value that changes mid-login must not restart
+  // the flow the run already started with.
+  const loginRef = useRef(login);
+  useEffect(() => {
+    loginRef.current = login;
   });
 
   // The stopper of the running login, so Cancel stops the polls the moment
@@ -176,6 +219,13 @@ export function OAuthLoginDialog({ onCancel, onFinished }: OAuthLoginDialogProps
     const fail = (detail?: string): void => {
       if (!cancelled) setPhase({ kind: 'error', detail });
     };
+
+    // The login hint this run carries: the username the section's field
+    // held when the run began — read once, so a value that changes behind
+    // the modal cannot restart the flow — and no hint at all when the
+    // field is blank; the empty string and the missing value are the same
+    // to the start request.
+    const login = loginRef.current?.trim() || undefined;
 
     const schedule = (sessionId: string, pollMs: number): void => {
       timer = setTimeout(() => void pollSession(sessionId, pollMs), pollMs);
@@ -242,7 +292,10 @@ export function OAuthLoginDialog({ onCancel, onFinished }: OAuthLoginDialogProps
     const startDevice = async (): Promise<void> => {
       let start: OAuthStartAnswer;
       try {
-        start = await api.oauthStart('device');
+        // The device flow carries the hint along for the shared request
+        // shape; GitHub's device page reads no login parameter, so the
+        // switch hint below is what tells the user the other ways.
+        start = await api.oauthStart('device', login);
       } catch (error) {
         if (!cancelled) {
           logger.warn('oauth: the device flow could not start:', error);
@@ -273,7 +326,9 @@ export function OAuthLoginDialog({ onCancel, onFinished }: OAuthLoginDialogProps
       setCopyFailed(false);
       setPhase({ kind: 'starting' });
       try {
-        const start = await api.oauthStart('web');
+        // The login hint, when the section's field holds one, asks the
+        // authorize page for that account — the second-account way in.
+        const start = await api.oauthStart('web', login);
         if (cancelled) return;
         if (isDeviceFallback(start)) {
           // The browser cannot be sent back to this server, so the login
@@ -366,6 +421,11 @@ export function OAuthLoginDialog({ onCancel, onFinished }: OAuthLoginDialogProps
             >
               {t('platformAccountOAuthAuthorizeAgain')}
             </MuiLink>
+            {/* The guidance for the reader after a second account, when an
+                account of the platform is already in. */}
+            {existingLogins !== undefined && existingLogins.length > 0 && (
+              <SwitchHint logins={existingLogins} />
+            )}
           </>
         )}
         {phase.kind === 'device' && (
@@ -418,6 +478,11 @@ export function OAuthLoginDialog({ onCancel, onFinished }: OAuthLoginDialogProps
               <CircularProgress size={18} />
               <Typography variant="body2">{t('platformAccountOAuthWaitingDevice')}</Typography>
             </Box>
+            {/* The same guidance the web flow shows, with the code page in
+                its place: the device page reads no username parameter. */}
+            {existingLogins !== undefined && existingLogins.length > 0 && (
+              <SwitchHint logins={existingLogins} />
+            )}
           </>
         )}
         {phase.kind === 'expired' && <Alert severity="warning">{t('platformAccountOAuthExpired')}</Alert>}

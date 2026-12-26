@@ -296,9 +296,16 @@ export const api = {
   // GitHub offers — the browser flow, or the device flow when the server
   // cannot take the browser back — and poll answers where the session
   // stands. The server may wait on GitHub behind both, so both take the
-  // long timeout of an account request.
-  oauthStart: (method: OAuthMethod) =>
-    req<OAuthStartAnswer>('/platform-accounts/oauth/start', { method: 'POST', body: JSON.stringify({ method }), timeoutMs: 90_000 }),
+  // long timeout of an account request. `login` is the optional GitHub
+  // username the authorize page should ask for — the way to add a second
+  // account while the browser is signed in as the first; an empty value
+  // sends no hint, the same as none.
+  oauthStart: (method: OAuthMethod, login?: string) =>
+    req<OAuthStartAnswer>('/platform-accounts/oauth/start', {
+      method: 'POST',
+      body: JSON.stringify(login ? { method, login } : { method }),
+      timeoutMs: 90_000,
+    }),
   oauthPoll: (sessionId: string) =>
     req<OAuthPollAnswer>('/platform-accounts/oauth/poll', { method: 'POST', body: JSON.stringify({ session_id: sessionId }), timeoutMs: 90_000 }),
   // The URL of an account's avatar through the server-side proxy: what the

@@ -863,13 +863,18 @@ fn utc_now() -> String {
 // OAuth: the two flows GitHub offers
 // ---------------------------------------------------------------------------
 
-/// The body of `POST …/oauth/start`: the flow to start and — optionally —
-/// the platform, which is `github` when the body names none. It is read
-/// off a JSON value by hand so that a value of the wrong type is never
-/// quoted back.
+/// The body of `POST …/oauth/start`: the flow to start, the — optionally —
+/// platform, which is `github` when the body names none, and the equally
+/// optional `login` hint: the GitHub username the authorize page should
+/// ask for, the way to add a second account of the platform while the
+/// browser is signed in as the first. It is read off a JSON value by hand
+/// so that a value of the wrong type is never quoted back.
 struct OAuthStartRequest {
     method: OAuthStartMethod,
     platform: String,
+    /// The username the authorize page should ask for; `None` when the
+    /// body names none, or names one that is blank.
+    login: Option<String>,
 }
 
 enum OAuthStartMethod {
@@ -905,7 +910,27 @@ impl OAuthStartRequest {
             Some(serde_json::Value::String(name)) if is_known_platform(state, name) => name.clone(),
             _ => UNKNOWN_PLATFORM.to_string(),
         };
-        Ok(Self { method, platform })
+        // The login hint: absent, null or blank is no hint; anything but
+        // a string is a malformed body, the same strictness the method
+        // field follows.
+        let login = match fields.get("login") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(serde_json::Value::String(login)) => {
+                let login = login.trim();
+                (!login.is_empty()).then(|| login.to_string())
+            }
+            _ => {
+                return Err(ApiError::BadRequestField {
+                    field: "login".to_string(),
+                    reason: "'login', when present, must be a string".to_string(),
+                });
+            }
+        };
+        Ok(Self {
+            method,
+            platform,
+            login,
+        })
     }
 }
 
@@ -933,10 +958,14 @@ pub async fn oauth_start(
             let (session_id, state_param) = oauth::start_web_session();
             Ok(Json(serde_json::json!({
                 "session_id": session_id,
-                "authorize_url": oauth::authorize_url(&state_param),
+                "authorize_url": oauth::authorize_url(&state_param, request.login.as_deref()),
             })))
         }
         OAuthStartMethod::Device => {
+            // The device flow takes no login hint: GitHub's device page
+            // reads no parameter for it. The field is still accepted here
+            // so one request shape starts either flow; the waiting dialog
+            // tells the user the other ways to reach the second account.
             let device = oauth::request_device_code(&state)
                 .await
                 .map_err(|error| oauth_http_failure("oauth_start", error))?;
