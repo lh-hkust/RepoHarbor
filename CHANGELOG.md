@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- GitHub multiple accounts: an optional username field beside the sign-in button selects which account to link; the authorize URL carries it as a login hint so GitHub asks for that user, and the page guides switching accounts when a platform is already linked
 - LAN sessions now carry client metadata (browser name and version, operating system, mobile flag, language) parsed from request headers, so the owner panel shows a secondary line like `Microsoft Edge 120 · Windows · 192.168.1.20 · laptop-7` under each session title instead of a bare device name
 - LAN session hostname resolution: the server resolves the peer IP to a hostname in the background (PTR DNS, with a NetBIOS NBSTAT fallback on Windows LANs) and records it on the session, best-effort and non-blocking, with a per-IP cache (TTL and capacity bounded)
 - LAN session and pending request rename: the owner can rename a session or a pending pairing request from the owner panel; the new name is sanitized through the same `sanitize_device_name` cleaning the redeem path uses, and the change is recorded in the audit log
