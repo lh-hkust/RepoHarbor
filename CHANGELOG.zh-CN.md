@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-28
+
 ### 新增
 
 - GitHub 多账号：登录按钮旁新增可选的用户名输入框，用于指定要关联的账号；授权链接携带该用户名作为 login_hint，让 GitHub 直接请求切换到该账号；当某个平台已关联账号时，页面会引导切换账号
@@ -845,7 +847,8 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.5.0...v1.6.0

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-28
+
 ### Added
 
 - GitHub multiple accounts: an optional username field beside the sign-in button selects which account to link; the authorize URL carries it as a login hint so GitHub asks for that user, and the page guides switching accounts when a platform is already linked
@@ -926,7 +928,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.8.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.9.0...HEAD
+[1.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...v1.7.0
 [1.6.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.5.0...v1.6.0
