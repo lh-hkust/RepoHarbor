@@ -103,13 +103,13 @@ pub async fn open_folder(
     let result = tokio::task::spawn_blocking(move || {
         #[cfg(target_os = "windows")]
         {
-            std::process::Command::new("explorer")
+            repoharbor_core::process::hidden_command("explorer")
                 .arg(format!("/select,\"{}\"", path_str))
                 .spawn()
         }
         #[cfg(target_os = "macos")]
         {
-            std::process::Command::new("open")
+            repoharbor_core::process::hidden_command("open")
                 .arg("-R")
                 .arg(&path_str)
                 .spawn()
@@ -119,7 +119,9 @@ pub async fn open_folder(
             let parent = std::path::Path::new(&path_str)
                 .parent()
                 .unwrap_or(std::path::Path::new("/"));
-            std::process::Command::new("xdg-open").arg(parent).spawn()
+            repoharbor_core::process::hidden_command("xdg-open")
+                .arg(parent)
+                .spawn()
         }
     })
     .await;

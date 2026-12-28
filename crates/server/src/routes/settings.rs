@@ -752,7 +752,7 @@ pub async fn git_check(
     let git_bin = git_path.as_deref().unwrap_or("git");
     tracing::debug!(git_bin = %git_bin, "settings: checking git availability");
 
-    let output = std::process::Command::new(git_bin)
+    let output = repoharbor_core::process::hidden_command(git_bin)
         .arg("--version")
         .output();
 
@@ -792,7 +792,7 @@ pub async fn restart_server(
         // Drop all --lan-* arguments so the new process starts from the
         // persisted configuration (E5).
         let args = crate::lan::runtime::filter_lan_args(&args);
-        let child = std::process::Command::new(exe)
+        let child = repoharbor_core::process::hidden_command(exe)
             .args(&args)
             .spawn()
             .map_err(|e| ApiError::Internal(format!("Failed to spawn new process: {}", e)))?;
@@ -1072,7 +1072,10 @@ pub async fn factory_reset(
                 // Drop all --lan-* arguments so the new process starts from
                 // the (now-deleted) persisted configuration (E5).
                 let args = crate::lan::runtime::filter_lan_args(&args);
-                if let Err(e) = std::process::Command::new(exe).args(&args).spawn() {
+                if let Err(e) = repoharbor_core::process::hidden_command(exe)
+                    .args(&args)
+                    .spawn()
+                {
                     tracing::error!(error = %e, task_id = %task_id_clone, "settings: factory_reset failed to spawn new process");
                     broadcaster.broadcast_operation_completed(
                         &task_id_clone,

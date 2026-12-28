@@ -7,6 +7,10 @@
 
 ## [Unreleased]
 
+### 修复
+
+- 在 Windows 上打开 Web 界面不再闪现黑色 CMD 窗口：所有子进程（包括设置页/首次配置向导加载时执行的 `git --version` 探测）统一通过集中式 helper 创建并设置 `CREATE_NO_WINDOW` 标志，打开 URL 改用 `ShellExecuteW` 而非启动解析出的浏览器命令行（该命令行可能为 `cmd.exe`，取决于默认浏览器的注册方式）
+
 ## [1.8.0] - 2026-12-25
 
 ### 新增

@@ -1,4 +1,5 @@
 use crate::error::SyncError;
+use crate::process::{hidden_command, hidden_command_tokio};
 use std::path::Path;
 use std::sync::Arc;
 use tokio::process::Command;
@@ -63,11 +64,11 @@ impl CliGitBackend {
 
     fn base_command(&self, dir: Option<&Path>) -> Command {
         #[cfg(windows)]
-        let mut cmd = Command::new(&self.git_path);
+        let mut cmd = hidden_command_tokio(&self.git_path);
         #[cfg(not(windows))]
         let mut cmd = match command_mode() {
             CommandMode::IoniceNice => {
-                let mut c = Command::new("ionice");
+                let mut c = hidden_command_tokio("ionice");
                 c.args([
                     "-c",
                     "2",
@@ -81,11 +82,11 @@ impl CliGitBackend {
                 c
             }
             CommandMode::NiceOnly => {
-                let mut c = Command::new("nice");
+                let mut c = hidden_command_tokio("nice");
                 c.args(["-n", "10", self.git_path.as_str()]);
                 c
             }
-            CommandMode::Direct => Command::new(&self.git_path),
+            CommandMode::Direct => hidden_command_tokio(&self.git_path),
         };
 
         cmd.env("GIT_TERMINAL_PROMPT", "0");
@@ -99,11 +100,11 @@ impl CliGitBackend {
 
     fn base_command_sync(&self, dir: Option<&Path>) -> std::process::Command {
         #[cfg(windows)]
-        let mut cmd = std::process::Command::new(&self.git_path);
+        let mut cmd = hidden_command(&self.git_path);
         #[cfg(not(windows))]
         let mut cmd = match command_mode() {
             CommandMode::IoniceNice => {
-                let mut c = std::process::Command::new("ionice");
+                let mut c = hidden_command("ionice");
                 c.args([
                     "-c",
                     "2",
@@ -117,11 +118,11 @@ impl CliGitBackend {
                 c
             }
             CommandMode::NiceOnly => {
-                let mut c = std::process::Command::new("nice");
+                let mut c = hidden_command("nice");
                 c.args(["-n", "10", self.git_path.as_str()]);
                 c
             }
-            CommandMode::Direct => std::process::Command::new(&self.git_path),
+            CommandMode::Direct => hidden_command(&self.git_path),
         };
 
         cmd.env("GIT_TERMINAL_PROMPT", "0");
@@ -136,6 +137,9 @@ impl CliGitBackend {
 fn set_low_priority(cmd: &mut Command) {
     #[cfg(windows)]
     {
+        // CREATE_NO_WINDOW is already applied by `hidden_command_tokio`; here
+        // we only add the priority class. We re-set both flags together
+        // because `creation_flags` overwrites the previous value.
         const CREATE_NO_WINDOW: u32 = 0x08000000;
         const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x00004000;
         cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
@@ -150,6 +154,9 @@ fn set_low_priority_sync(cmd: &mut std::process::Command) {
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
+        // CREATE_NO_WINDOW is already applied by `hidden_command`; here we
+        // only add the priority class. `creation_flags` overwrites, so we
+        // set both together.
         const CREATE_NO_WINDOW: u32 = 0x08000000;
         const BELOW_NORMAL_PRIORITY_CLASS: u32 = 0x00004000;
         cmd.creation_flags(CREATE_NO_WINDOW | BELOW_NORMAL_PRIORITY_CLASS);
@@ -162,7 +169,7 @@ fn set_low_priority_sync(cmd: &mut std::process::Command) {
 
 #[cfg(not(windows))]
 fn command_available(cmd: &str) -> bool {
-    std::process::Command::new(cmd)
+    hidden_command(cmd)
         .arg("--version")
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

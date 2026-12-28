@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Opening the web UI no longer flashes a black CMD window on Windows: every child process (including the `git --version` probe issued when the Settings page or the setup wizard loads) is now created through a centralized helper that sets `CREATE_NO_WINDOW`, and URL opening uses `ShellExecuteW` instead of spawning the resolved browser command line, which could be `cmd.exe` depending on the default browser registration
+
 ## [1.8.0] - 2026-12-25
 
 ### Added

@@ -5,6 +5,7 @@ pub mod event_broadcaster;
 pub mod lan;
 pub mod middleware;
 pub mod notification_persistence;
+pub mod open_url;
 pub mod platform_fixup;
 pub mod routes;
 pub mod scan_progress;

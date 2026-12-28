@@ -226,7 +226,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(not(feature = "headless"))]
     if !check_single_instance() {
         tracing::info!("Another instance is already running, opening browser and exiting");
-        let _ = webbrowser::open(&format!("http://localhost:{}", port));
+        let _ = repoharbor_server::open_url::open_url(&format!("http://localhost:{}", port));
         return Ok(());
     }
 
@@ -428,7 +428,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     TrayAction::OpenBrowser => {
                         let p = tray_port.load(Ordering::SeqCst);
                         let url = format!("http://localhost:{}", p);
-                        let _ = webbrowser::open(&url);
+                        let _ = repoharbor_server::open_url::open_url(&url);
                     }
                     TrayAction::Pause => {
                         if tray_state.is_paused.load(Ordering::SeqCst) {
@@ -464,7 +464,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                     TrayAction::Settings => {
                         let p = tray_port.load(Ordering::SeqCst);
                         let url = format!("http://localhost:{}/#/settings", p);
-                        let _ = webbrowser::open(&url);
+                        let _ = repoharbor_server::open_url::open_url(&url);
                     }
                     TrayAction::Restart => {
                         cleanup_tasks(&tray_state, true).await;
@@ -481,7 +481,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                         };
                         let args: Vec<String> = std::env::args().skip(1).collect();
                         let filtered_args = filter_lan_args(&args);
-                        match std::process::Command::new(&exe)
+                        match repoharbor_core::process::hidden_command(&exe)
                             .args(&filtered_args)
                             .spawn()
                         {
@@ -791,7 +791,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
             };
             if !cancelled {
                 let url = format!("http://localhost:{}", bound_port);
-                let _ = webbrowser::open(&url);
+                let _ = repoharbor_server::open_url::open_url(&url);
                 tracing::info!(url = %url, "server: opened browser due to tray failure");
             }
             BROWSER_OPENED.store(true, Ordering::SeqCst);
@@ -807,7 +807,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
                 .clone();
             if wizard_completed.is_none() {
                 let url = format!("http://localhost:{}/wizard", bound_port);
-                let _ = webbrowser::open(&url);
+                let _ = repoharbor_server::open_url::open_url(&url);
                 #[cfg(target_os = "windows")]
                 {
                     let lang = repoharbor_server::tray_i18n::resolve_language(&initial_lang);

@@ -946,7 +946,7 @@ mod tests {
         let locked = root.join("sub/locked");
         // Denying Everyone the right to list this directory keeps it unreadable for the
         // walk, while the owner can still remove the deny entry afterwards.
-        let denied = std::process::Command::new("icacls")
+        let denied = crate::process::hidden_command("icacls")
             .arg(&locked)
             .args(["/deny", "*S-1-1-0:(RD)"])
             .output()
@@ -955,7 +955,7 @@ mod tests {
         let walked =
             (denied && std::fs::read_dir(&locked).is_err()).then(|| collect_samples(&root));
         if denied {
-            std::process::Command::new("icacls")
+            crate::process::hidden_command("icacls")
                 .arg(&locked)
                 .args(["/remove:d", "*S-1-1-0"])
                 .output()

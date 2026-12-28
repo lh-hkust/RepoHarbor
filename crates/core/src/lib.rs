@@ -9,6 +9,7 @@ pub mod load_monitor;
 pub mod models;
 pub mod paths;
 pub mod platform;
+pub mod process;
 pub mod quota;
 pub mod releases;
 pub mod repo_identity;
