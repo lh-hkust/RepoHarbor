@@ -88,6 +88,12 @@ pub const OWNER_SESSIONS_PATH: &str = "/api/lan/sessions";
 /// `POST`: invalidate every session.
 pub const OWNER_REVOKE_ALL_PATH: &str = "/api/lan/sessions/revoke-all";
 
+/// `POST`: rename a session.
+pub const OWNER_RENAME_SESSION_PATH: &str = "/api/lan/sessions/:id/rename";
+
+/// `POST`: rename a pending pairing request.
+pub const OWNER_RENAME_PENDING_PATH: &str = "/api/lan/pending/:id/rename";
+
 /// Media type of the `GET /api/lan/cert/ca` response.
 pub const CA_MEDIA_TYPE: &str = "application/x-pem-file";
 
@@ -836,6 +842,11 @@ pub struct PendingRequestSummary {
 
     /// When the owner decided, or `None` while the request is `pending`.
     pub decided_at: Option<DateTime<Utc>>,
+
+    /// The client metadata the device sent when it redeemed. `None` for a
+    /// pending record created by an older version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<crate::lan::client_info::ClientInfo>,
 }
 
 /// `GET /api/lan/pending`.
@@ -883,6 +894,24 @@ pub struct SessionSummary {
     /// When the session last authenticated a request, or `None` when it
     /// never did.
     pub last_seen_at: Option<DateTime<Utc>>,
+
+    /// The client metadata the device sent when it paired. `None` for a
+    /// session created by an older version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub client: Option<crate::lan::client_info::ClientInfo>,
+
+    /// The peer IP the redeem request came from, as text. `None` for a
+    /// session created by an older version.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer_ip: Option<String>,
+
+    /// The hostname the server resolved for `peer_ip`, best-effort.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hostname: Option<String>,
+
+    /// The logged-in user name a NetBIOS Node Status response carried.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub user_name: Option<String>,
 }
 
 /// `GET /api/lan/sessions`.
@@ -904,4 +933,26 @@ pub struct RevokeSessionResponse {
 pub struct RevokeAllSessionsResponse {
     /// How many sessions the call invalidated.
     pub revoked_sessions: usize,
+}
+
+/// `POST /api/lan/sessions/{id}/rename` and
+/// `POST /api/lan/pending/{id}/rename`.
+///
+/// The type is for reading a request only.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RenameRequest {
+    /// The new device name, with control characters stripped by the server.
+    /// At most 64 Unicode scalar values.
+    pub device_name: String,
+}
+
+/// The response of a successful rename: the updated device name.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RenameResponse {
+    /// The identifier of the renamed session or pending request.
+    pub id: String,
+
+    /// The new device name, as the server stored it.
+    pub device_name: String,
 }

@@ -359,6 +359,7 @@ fn no_secrets_in_logs() {
             "TV",
             PEER,
             t0(),
+            None,
         );
 
         let redeemed = store
@@ -369,6 +370,7 @@ fn no_secrets_in_logs() {
                 "TV",
                 PEER,
                 t0(),
+                None,
             )
             .unwrap();
         let session_token = redeemed.session_token.expose().to_string();
@@ -383,9 +385,12 @@ fn no_secrets_in_logs() {
             t0(),
         );
         // A wrong session token for the authentication path.
-        let _unused = store.authenticate("SESSION_SENTINEL", t0());
+        let _unused = store.authenticate("SESSION_SENTINEL", t0(), None);
 
-        assert!(store.authenticate(&session_token, t0()).unwrap().is_some());
+        assert!(store
+            .authenticate(&session_token, t0(), None)
+            .unwrap()
+            .is_some());
         assert!(store.revoke_session(&redeemed.session.id, t0()).unwrap());
         let _unused = store.revoke_all(InvalidateReason::HostPaused, t0());
 
@@ -440,4 +445,77 @@ fn no_secrets_in_logs() {
             "the log must not contain {sentinel}"
         );
     }
+}
+
+#[test]
+fn audit_records_session_rename() {
+    let dir = tempfile::tempdir().unwrap();
+    let ((), log) = capture(|| {
+        let store = store(dir.path());
+        let created = store
+            .create_invite(&LanPairingConfig::default(), t0())
+            .unwrap();
+        let redeemed = store
+            .redeem(
+                &LanSessionConfig::default(),
+                &authority(),
+                created.code.normalized(),
+                "TV",
+                PEER,
+                t0(),
+                None,
+            )
+            .unwrap();
+        store
+            .rename_session(&redeemed.session.id, "Living Room", t0())
+            .unwrap();
+    });
+    assert!(log.contains("lan: session renamed"));
+    assert!(log.contains("Living Room"));
+}
+
+#[test]
+fn audit_records_pending_rename() {
+    let dir = tempfile::tempdir().unwrap();
+    let ((), log) = capture(|| {
+        // A legacy pending record, written by hand.
+        let poll_token = "legacy-poll-token-for-rename-audit";
+        let state = serde_json::json!({
+            "next_invite_seq": 2,
+            "invites": [],
+            "pending": [{
+                "id": "pending-rename-1",
+                "invite_id": "invite-1",
+                "invite_seq": 1,
+                "device_name": "TV",
+                "peer_ip": PEER.to_string(),
+                "poll_token_hash": sha256_hex_for_audit(poll_token),
+                "state": "pending",
+                "requested_at": t0(),
+                "expires_at": t0() + chrono::TimeDelta::seconds(900),
+                "decided_at": null,
+            }],
+            "sessions": [],
+        });
+        std::fs::write(dir.path().join("lan-state.json"), state.to_string()).unwrap();
+        let store = store(dir.path());
+        store
+            .rename_pending("pending-rename-1", "Bedroom TV", t0())
+            .unwrap();
+    });
+    assert!(log.contains("lan: pending request renamed"));
+    assert!(log.contains("Bedroom TV"));
+}
+
+/// Lower-case hex SHA-256 of `text`, for the audit test's hand-written state.
+fn sha256_hex_for_audit(text: &str) -> String {
+    use sha2::Digest;
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(text.as_bytes());
+    hex_lower(&hasher.finalize())
+}
+
+/// Lower-case hexadecimal text of `bytes`.
+fn hex_lower(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
 }

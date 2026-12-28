@@ -416,11 +416,13 @@
 | `POST` | `/api/lan/invites` | 生成邀请码（最多 1 个有效）。已存在返回 `409 invite_limit_reached`。 |
 | `GET` | `/api/lan/invites` | 列出当前有效邀请。 |
 | `DELETE` | `/api/lan/invites/:id` | 作废邀请。 |
-| `GET` | `/api/lan/pending` | 列出待批准的配对请求。每项含 `id`、`device_name`、`peer_ip`、`requested_at`、`expires_at`、`invite_seq`、`state`（`pending`/`approved`/`rejected`）和 `decided_at`。 |
+| `GET` | `/api/lan/pending` | 列出待批准的配对请求。每项含 `id`、`device_name`、`peer_ip`、`requested_at`、`expires_at`、`invite_seq`、`state`（`pending`/`approved`/`rejected`）、`decided_at` 及可选 `client`（浏览器、操作系统、移动端、语言）。 |
 | `POST` | `/api/lan/pending/:id/approve` | 批准待批准请求。不创建会话——设备需轮询领取会话。 |
 | `POST` | `/api/lan/pending/:id/reject` | 拒绝待批准请求。 |
-| `GET` | `/api/lan/sessions` | 列出活跃会话。每项含 `id`、`device_name`、`authority`、`issued_at`、`expires_at`、`last_seen_at`。 |
+| `POST` | `/api/lan/pending/:id/rename` | 重命名待批准请求。请求体：`{"device_name":"<name>"}`。 |
+| `GET` | `/api/lan/sessions` | 列出活跃会话。每项含 `id`、`device_name`、`authority`、`issued_at`、`expires_at`、`last_seen_at` 及可选 `client`、`peer_ip`、`hostname`、`user_name`。 |
 | `DELETE` | `/api/lan/sessions/:id` | 撤销单个会话。 |
+| `POST` | `/api/lan/sessions/:id/rename` | 重命名会话。请求体：`{"device_name":"<name>"}`。 |
 | `POST` | `/api/lan/sessions/revoke-all` | 撤销全部会话。 |
 
 LAN 上下文未安装或已封存（恢复出厂设置后）时，每个 `/api/lan/*` 端点返回 `503 {"error":"lan_unavailable"}`。

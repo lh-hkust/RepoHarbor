@@ -16,9 +16,11 @@
 //!   (task T2.4).
 
 pub mod audit;
+pub mod client_info;
 pub mod config;
 pub mod context;
 pub mod dto;
+pub mod hostname;
 pub mod listener;
 pub mod middleware;
 pub mod owner;

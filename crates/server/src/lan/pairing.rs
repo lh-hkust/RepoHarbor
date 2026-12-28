@@ -639,6 +639,10 @@ pub struct PendingRecord {
     pub(crate) expires_at: DateTime<Utc>,
     /// When the owner decided, if they did.
     pub(crate) decided_at: Option<DateTime<Utc>>,
+    /// The client metadata the device sent when it redeemed. `None` for a
+    /// pending record created by an older version.
+    #[serde(default)]
+    pub(crate) client: Option<crate::lan::client_info::ClientInfo>,
 }
 
 /// Everything the credential store persists, in the shape of
@@ -736,6 +740,9 @@ pub struct PendingRequest {
 
     /// When the owner decided, or `None` while the request waits.
     pub decided_at: Option<DateTime<Utc>>,
+    /// The client metadata the device sent when it redeemed. `None` for a
+    /// pending record created by an older version.
+    pub client: Option<crate::lan::client_info::ClientInfo>,
 }
 
 /// What the read half of a poll found.
@@ -860,6 +867,9 @@ pub struct LanCredentialStore {
     pub(crate) file: LanStateStore,
     /// Where revocation events are published.
     pub(crate) revocations: broadcast::Sender<RevocationEvent>,
+    /// The hostname resolver cache, shared with the background resolution
+    /// tasks spawned by the redeem handler.
+    pub(crate) hostname_cache: Arc<crate::lan::hostname::HostnameCache>,
 }
 
 impl fmt::Debug for LanCredentialStore {
@@ -910,6 +920,7 @@ impl LanCredentialStore {
             state: Mutex::new(state),
             file,
             revocations,
+            hostname_cache: Arc::new(crate::lan::hostname::HostnameCache::new()),
         })
     }
 
@@ -1114,6 +1125,7 @@ impl LanCredentialStore {
     /// follows immediately. A code is spent by the first redeem that
     /// presents it, so a lost response cannot be replayed: the device
     /// pairs again with a new link.
+    #[allow(clippy::too_many_arguments)]
     pub fn redeem(
         &self,
         session: &LanSessionConfig,
@@ -1122,12 +1134,26 @@ impl LanCredentialStore {
         device_name: &str,
         peer_ip: IpAddr,
         now: DateTime<Utc>,
+        client: Option<crate::lan::client_info::ClientInfo>,
     ) -> Result<RedeemedSession, PairingError> {
-        let device_name = sanitize_device_name(device_name)?;
+        let mut device_name = sanitize_device_name(device_name)?;
         let code = InviteCode::parse(code).map_err(PairingError::InvalidRequest)?;
         if session.absolute_ttl_secs == 0 {
             return Err(PairingError::InvalidConfig("session.absolute_ttl_secs"));
         }
+        // When the client metadata yields a more informative default name
+        // than the legacy `<Platform> browser` form, replace the legacy name
+        // with it. This keeps a cached old pairing page from producing
+        // "Windows browser" sessions.
+        if let Some(name) = client
+            .as_ref()
+            .and_then(crate::lan::client_info::ClientInfo::default_device_name)
+        {
+            if is_legacy_default_device_name(&device_name) {
+                device_name = name;
+            }
+        }
+        let peer_ip_text = peer_ip.to_string();
         self.transact(now, |state, effects| {
             let digest = code.digest_hex();
             let position = constant_time_index(
@@ -1159,6 +1185,8 @@ impl LanCredentialStore {
                 authority,
                 session,
                 now,
+                client.clone(),
+                Some(peer_ip_text),
             )?;
             effects.log(LifecycleEvent::SessionIssued {
                 session_id: Cow::Owned(issued.id.clone()),
@@ -1196,6 +1224,7 @@ impl LanCredentialStore {
                     requested_at: record.requested_at,
                     expires_at: record.expires_at,
                     decided_at: record.decided_at,
+                    client: record.client.clone(),
                 })
                 .collect()
         })
@@ -1319,6 +1348,8 @@ impl LanCredentialStore {
                     authority,
                     session,
                     now,
+                    record.client.clone(),
+                    Some(record.peer_ip.clone()),
                 )?;
                 effects.log(LifecycleEvent::SessionIssued {
                     session_id: Cow::Owned(issued.id.clone()),
@@ -1351,6 +1382,44 @@ impl LanCredentialStore {
             sessions: state.sessions.len(),
         })
     }
+}
+
+/// Whether `name` is the legacy default device name `<Platform> browser`,
+/// produced by the pairing page before this change. The server replaces it
+/// with a more informative name built from the client metadata.
+/// The platform names the old pairing page could produce, in the exact
+/// casing the page used. A name is a legacy default only when it is one of
+/// these followed by `" browser"`.
+const LEGACY_DEFAULT_PLATFORMS: &[&str] = &[
+    "Windows",
+    "macOS",
+    "Linux",
+    "Android",
+    "iOS",
+    "iPadOS",
+    "Chrome OS",
+    "Unknown",
+];
+
+/// Whether `name` is a legacy default device name the old pairing page
+/// generated, of the form `<Platform> browser` where `<Platform>` is one of
+/// the known platform names.
+///
+/// The match is case-sensitive on the platform name (the old page used these
+/// exact spellings) and case-insensitive on the ` browser` suffix, so a name
+/// a user typed by hand like `"Living room browser"` is not matched.
+#[must_use]
+pub(crate) fn is_legacy_default_device_name(name: &str) -> bool {
+    for platform in LEGACY_DEFAULT_PLATFORMS {
+        let prefix = *platform;
+        if name.len() == prefix.len() + 8 && name.starts_with(prefix) {
+            let suffix = &name[prefix.len()..];
+            if suffix.eq_ignore_ascii_case(" browser") {
+                return true;
+            }
+        }
+    }
+    false
 }
 
 static PROCESS_STORE: OnceLock<Arc<LanCredentialStore>> = OnceLock::new();
@@ -1468,5 +1537,43 @@ mod tests {
         );
         let longest = "\u{e0001}".repeat(DEVICE_NAME_MAX_CHARS + 1);
         assert!(sanitize_device_name(&longest).is_err());
+    }
+
+    #[test]
+    fn legacy_default_device_name_matches_known_platforms() {
+        // The old pairing page produced exactly these forms.
+        for name in [
+            "Windows browser",
+            "macOS browser",
+            "Linux browser",
+            "Android browser",
+            "iOS browser",
+            "iPadOS browser",
+            "Chrome OS browser",
+            "Unknown browser",
+        ] {
+            assert!(
+                super::is_legacy_default_device_name(name),
+                "{name:?} is a legacy default"
+            );
+        }
+    }
+
+    #[test]
+    fn legacy_default_device_name_rejects_user_typed_names() {
+        // A name a user typed by hand is not a legacy default, even though it
+        // ends with " browser".
+        for name in [
+            "Living room browser",
+            "My browser",
+            "windows browser",
+            "browser",
+            "Windows browser 2",
+        ] {
+            assert!(
+                !super::is_legacy_default_device_name(name),
+                "{name:?} is not a legacy default"
+            );
+        }
     }
 }

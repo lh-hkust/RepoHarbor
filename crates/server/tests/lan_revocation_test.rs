@@ -139,12 +139,13 @@ async fn revoked_session_fails_next_request() {
             "test-device",
             "127.0.0.1".parse().unwrap(),
             Utc::now(),
+            None,
         )
         .unwrap();
 
     // Authenticate with the session token.
     let authenticated = store
-        .authenticate(redeemed.session_token.expose(), Utc::now())
+        .authenticate(redeemed.session_token.expose(), Utc::now(), None)
         .unwrap();
     assert!(authenticated.is_some());
     let session_id = authenticated.as_ref().unwrap().id.clone();
@@ -155,7 +156,7 @@ async fn revoked_session_fails_next_request() {
 
     // The next authentication should fail.
     let authenticated = store
-        .authenticate(redeemed.session_token.expose(), Utc::now())
+        .authenticate(redeemed.session_token.expose(), Utc::now(), None)
         .unwrap();
     assert!(authenticated.is_none());
 }

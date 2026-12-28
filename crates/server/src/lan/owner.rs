@@ -34,8 +34,9 @@ use crate::lan::dto::{
     ResignCertificateResponse, RevokeAllSessionsResponse, RevokeSessionResponse,
     SessionListResponse, CA_MEDIA_TYPE, CONTROL_HEADER, OWNER_CERT_CA_PATH,
     OWNER_CERT_FINGERPRINT_PATH, OWNER_CERT_RESIGN_PATH, OWNER_DISABLE_PATH, OWNER_ENABLE_PATH,
-    OWNER_INTERFACES_PATH, OWNER_INVITES_PATH, OWNER_PENDING_PATH, OWNER_SESSIONS_PATH,
-    OWNER_SETTINGS_PATH, OWNER_STATUS_PATH, PAIRING_PAGE_PATH,
+    OWNER_INTERFACES_PATH, OWNER_INVITES_PATH, OWNER_PENDING_PATH, OWNER_RENAME_PENDING_PATH,
+    OWNER_RENAME_SESSION_PATH, OWNER_SESSIONS_PATH, OWNER_SETTINGS_PATH, OWNER_STATUS_PATH,
+    PAIRING_PAGE_PATH,
 };
 use crate::lan::pairing;
 use crate::lan::pairing::PendingState;
@@ -87,6 +88,8 @@ pub fn router() -> axum::Router {
             &format!("{}/revoke-all", OWNER_SESSIONS_PATH),
             post(revoke_all_sessions),
         )
+        .route(OWNER_RENAME_SESSION_PATH, post(rename_session))
+        .route(OWNER_RENAME_PENDING_PATH, post(rename_pending))
         .layer(axum::extract::DefaultBodyLimit::max(64 * 1024))
         .layer(from_fn(admission_check))
         .layer(from_fn(require_localhost::require_localhost))
@@ -869,6 +872,7 @@ async fn list_pending() -> Response {
                 invite_seq: p.invite_seq,
                 state: pending_state_to_pairing(p.state),
                 decided_at: p.decided_at,
+                client: p.client,
             })
             .collect(),
     };
@@ -965,6 +969,10 @@ async fn list_sessions() -> Response {
                 issued_at: s.issued_at,
                 expires_at: s.expires_at,
                 last_seen_at: s.last_seen_at,
+                client: s.client,
+                peer_ip: s.peer_ip,
+                hostname: s.hostname,
+                user_name: s.user_name,
             })
             .collect(),
     };
@@ -1021,6 +1029,87 @@ async fn revoke_all_sessions() -> Response {
         revoked_sessions: revoked,
     };
     json_response(StatusCode::OK, &response)
+}
+
+/// `POST /api/lan/sessions/{id}/rename`: renames a session.
+///
+/// The new name is sanitized through `sanitize_device_name`, the same
+/// cleaning the redeem path uses, and the change is recorded in the audit
+/// log. The endpoint reuses the admission triple and the rate limit of the
+/// other owner endpoints.
+async fn rename_session(Path(id): Path<String>, body: axum::body::Bytes) -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let request: dto::RenameRequest = match serde_json::from_slice(&body) {
+        Ok(req) => req,
+        Err(_) => return lan_error(LanErrorCode::InvalidRequest),
+    };
+
+    let store_clone = store.clone();
+    let id_clone = id.clone();
+    let new_name = request.device_name;
+    let result = tokio::task::spawn_blocking(move || {
+        store_clone.rename_session(&id_clone, &new_name, Utc::now())
+    })
+    .await;
+
+    match result {
+        Ok(Ok(summary)) => {
+            audit::control_plane_write("POST", &format!("{OWNER_SESSIONS_PATH}/{id}/rename"));
+            let response = dto::RenameResponse {
+                id: summary.id,
+                device_name: summary.device_name,
+            };
+            json_response(StatusCode::OK, &response)
+        }
+        Ok(Err(error)) => lan_error(error.error_code()),
+        Err(_) => lan_error(LanErrorCode::LanUnavailable),
+    }
+}
+
+/// `POST /api/lan/pending/{id}/rename`: renames a pending pairing request.
+async fn rename_pending(Path(id): Path<String>, body: axum::body::Bytes) -> Response {
+    let _ctx = match require_context() {
+        Ok(ctx) => ctx,
+        Err(resp) => return resp,
+    };
+    let store = match require_store() {
+        Ok(s) => s,
+        Err(resp) => return resp,
+    };
+
+    let request: dto::RenameRequest = match serde_json::from_slice(&body) {
+        Ok(req) => req,
+        Err(_) => return lan_error(LanErrorCode::InvalidRequest),
+    };
+
+    let store_clone = store.clone();
+    let id_clone = id.clone();
+    let new_name = request.device_name;
+    let result = tokio::task::spawn_blocking(move || {
+        store_clone.rename_pending(&id_clone, &new_name, Utc::now())
+    })
+    .await;
+
+    match result {
+        Ok(Ok(pending)) => {
+            audit::control_plane_write("POST", &format!("{OWNER_PENDING_PATH}/{id}/rename"));
+            let response = dto::RenameResponse {
+                id: pending.id,
+                device_name: pending.device_name,
+            };
+            json_response(StatusCode::OK, &response)
+        }
+        Ok(Err(error)) => lan_error(error.error_code()),
+        Err(_) => lan_error(LanErrorCode::LanUnavailable),
+    }
 }
 
 fn json_response<T: serde::Serialize>(status: StatusCode, value: &T) -> Response {

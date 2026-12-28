@@ -126,7 +126,7 @@ fn redeem(
     now: DateTime<Utc>,
 ) -> RedeemedSession {
     store
-        .redeem(&session(), &authority(), code, device, PEER, now)
+        .redeem(&session(), &authority(), code, device, PEER, now, None)
         .expect("a valid invite is redeemed")
 }
 
@@ -296,7 +296,7 @@ fn invite_is_single_use() {
     let created = invite(&store, t0());
     let code = created.code.normalized().to_string();
 
-    let first = store.redeem(&session(), &authority(), &code, "TV", PEER, t0());
+    let first = store.redeem(&session(), &authority(), &code, "TV", PEER, t0(), None);
     assert!(first.is_ok(), "the first redeem of a code succeeds");
 
     let second = store.redeem(
@@ -306,6 +306,7 @@ fn invite_is_single_use() {
         "TV",
         PEER,
         seconds_later(t0(), 1),
+        None,
     );
 
     // The refusal says no more than the refusal of a code that never existed.
@@ -316,6 +317,7 @@ fn invite_is_single_use() {
         "TV",
         PEER,
         seconds_later(t0(), 1),
+        None,
     );
     assert_eq!(
         second.as_ref().err().map(PairingError::error_code),
@@ -363,6 +365,7 @@ fn expired_invite_is_rejected() {
         "TV",
         PEER,
         expired_at,
+        None,
     ));
     assert!(
         store.list_invites(expired_at).unwrap().is_empty(),
@@ -448,7 +451,7 @@ fn redeem_auto_approves_and_returns_session() {
     );
 
     // The session token works: the store authenticates it.
-    let authenticated = store.authenticate(token, t0()).unwrap();
+    let authenticated = store.authenticate(token, t0(), None).unwrap();
     assert!(
         authenticated.is_some(),
         "the session of the redeem is a live session"
@@ -522,9 +525,15 @@ fn status_requires_poll_token() {
         let result = legacy.store.poll(&session(), &authority(), missing, now);
         assert_rejected(result);
     }
-    let other = legacy
-        .store
-        .redeem(&session(), &authority(), UNKNOWN_CODE, "TV", PEER, now);
+    let other = legacy.store.redeem(
+        &session(),
+        &authority(),
+        UNKNOWN_CODE,
+        "TV",
+        PEER,
+        now,
+        None,
+    );
     assert_rejected(other);
 
     // The owner approves; with the token the approved request is collected.
@@ -708,7 +717,7 @@ fn invalid_invite_variants_are_indistinguishable() {
         } else {
             now
         };
-        let error = match store.redeem(&session(), &authority(), code, "TV", PEER, at) {
+        let error = match store.redeem(&session(), &authority(), code, "TV", PEER, at, None) {
             Err(error) => error,
             Ok(redemption) => panic!(
                 "the {name} invite was redeemed as {:?}",
@@ -813,6 +822,7 @@ fn device_name_is_sanitized() {
             "  \r\n ",
             PEER,
             t0(),
+            None,
         )
         .expect_err("an empty device name is an invalid request");
     assert!(matches!(error, PairingError::InvalidRequest(_)));
@@ -856,7 +866,7 @@ fn non_canonical_invite_code_is_invalid_request() {
     let store = new_store(dir.path());
     let created = invite(&store, t0());
     let error = store
-        .redeem(&session(), &authority(), "1NVITE", "TV", PEER, t0())
+        .redeem(&session(), &authority(), "1NVITE", "TV", PEER, t0(), None)
         .expect_err("a malformed code is refused");
     assert!(matches!(error, PairingError::InvalidRequest(_)));
     assert_eq!(
@@ -1049,6 +1059,7 @@ fn pending_summary_carries_state_and_decision_time() {
         invite_seq: 3,
         state: PairingState::Approved,
         decided_at: Some(seconds_later(t0(), 5)),
+        client: None,
     };
     let value = serde_json::to_value(&summary).unwrap();
     assert_eq!(value["state"], "approved");
@@ -1152,6 +1163,7 @@ async fn redeem_sets_session_cookies() {
         &authority,
         &LanConfig::default(),
         peer,
+        &axum::http::HeaderMap::new(),
         axum::body::Bytes::from(
             serde_json::to_vec(&serde_json::json!({
                 "invite": created.code.normalized(),
@@ -1182,4 +1194,379 @@ async fn redeem_sets_session_cookies() {
         cookies.iter().any(|cookie| cookie.starts_with(CSRF_COOKIE)),
         "the CSRF cookie is set"
     );
+}
+
+#[test]
+fn legacy_state_file_loads_without_client_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    // A state file of an earlier version: no `client`, `peer_ip`,
+    // `hostname` or `user_name` fields on the session record.
+    let state = serde_json::json!({
+        "next_invite_seq": 1,
+        "invites": [],
+        "pending": [],
+        "sessions": [{
+            "id": "legacy-session-1",
+            "token_hash": sha256_hex("legacy-token"),
+            "csrf_token_hash": sha256_hex("legacy-csrf"),
+            "device_name": "TV",
+            "authority": {
+                "san": [{"type": "ip", "value": "192.168.1.5"}],
+                "port": 8428,
+            },
+            "invite_seq": 1,
+            "issued_at": t0(),
+            "expires_at": seconds_later(t0(), 3600),
+            "last_seen_at": null,
+        }],
+    });
+    std::fs::write(dir.path().join("lan-state.json"), state.to_string())
+        .expect("the hand-written state is saved");
+
+    let store = LanCredentialStore::load(dir.path(), t0())
+        .expect("a legacy state file loads without error");
+    let sessions = store.list_sessions(t0()).expect("the sessions list");
+    assert_eq!(sessions.len(), 1);
+    assert_eq!(sessions[0].device_name, "TV");
+    // The fields that the legacy file does not carry are None.
+    assert!(sessions[0].client.is_none());
+    assert!(sessions[0].peer_ip.is_none());
+    assert!(sessions[0].hostname.is_none());
+    assert!(sessions[0].user_name.is_none());
+}
+
+#[test]
+fn redeem_stores_client_info_and_peer_ip() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+    let created = invite(&store, t0());
+
+    let client = repoharbor_server::lan::client_info::ClientInfo {
+        browser: Some("Microsoft Edge".to_string()),
+        browser_version: Some("120".to_string()),
+        os: Some("Windows".to_string()),
+        mobile: false,
+        language: Some("en-US".to_string()),
+    };
+    let redeemed = store
+        .redeem(
+            &session(),
+            &authority(),
+            created.code.normalized(),
+            "TV",
+            PEER,
+            t0(),
+            Some(client.clone()),
+        )
+        .expect("a valid invite is redeemed");
+
+    let state = state_json(dir.path());
+    let session = &state["sessions"][0];
+    assert_eq!(session["device_name"], "TV");
+    assert_eq!(session["peer_ip"], PEER.to_string());
+    assert_eq!(session["client"]["browser"], "Microsoft Edge");
+    assert_eq!(session["client"]["browser_version"], "120");
+    assert_eq!(session["client"]["os"], "Windows");
+    assert_eq!(session["client"]["language"], "en-US");
+    assert_eq!(
+        redeemed.session.client.as_ref().unwrap().browser.as_deref(),
+        Some("Microsoft Edge")
+    );
+    assert_eq!(redeemed.session.peer_ip.as_deref(), Some("192.168.1.20"));
+}
+
+#[test]
+fn redeem_replaces_legacy_default_device_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+    let created = invite(&store, t0());
+
+    let client = repoharbor_server::lan::client_info::ClientInfo {
+        browser: Some("Google Chrome".to_string()),
+        browser_version: Some("120".to_string()),
+        os: Some("Android".to_string()),
+        mobile: true,
+        language: None,
+    };
+    // The device sends the legacy default name "Android browser".
+    let redeemed = store
+        .redeem(
+            &session(),
+            &authority(),
+            created.code.normalized(),
+            "Android browser",
+            PEER,
+            t0(),
+            Some(client),
+        )
+        .expect("a valid invite is redeemed");
+
+    // The legacy name is replaced with the more informative default.
+    assert_eq!(redeemed.session.device_name, "Google Chrome · Android");
+}
+
+#[test]
+fn redeem_keeps_custom_device_name_when_not_legacy_default() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+    let created = invite(&store, t0());
+
+    let client = repoharbor_server::lan::client_info::ClientInfo {
+        browser: Some("Google Chrome".to_string()),
+        browser_version: Some("120".to_string()),
+        os: Some("Windows".to_string()),
+        mobile: false,
+        language: None,
+    };
+    // The device sends a custom name.
+    let redeemed = store
+        .redeem(
+            &session(),
+            &authority(),
+            created.code.normalized(),
+            "My Laptop",
+            PEER,
+            t0(),
+            Some(client),
+        )
+        .expect("a valid invite is redeemed");
+
+    assert_eq!(redeemed.session.device_name, "My Laptop");
+}
+
+#[test]
+fn authenticate_backfills_client_info_on_legacy_session() {
+    let dir = tempfile::tempdir().unwrap();
+    // A legacy session with no client info.
+    let state = serde_json::json!({
+        "next_invite_seq": 1,
+        "invites": [],
+        "pending": [],
+        "sessions": [{
+            "id": "legacy-session-2",
+            "token_hash": sha256_hex("legacy-token-2"),
+            "csrf_token_hash": sha256_hex("legacy-csrf-2"),
+            "device_name": "TV",
+            "authority": {
+                "san": [{"type": "ip", "value": "192.168.1.5"}],
+                "port": 8428,
+            },
+            "invite_seq": 1,
+            "issued_at": t0(),
+            "expires_at": seconds_later(t0(), 3600),
+            "last_seen_at": null,
+        }],
+    });
+    std::fs::write(dir.path().join("lan-state.json"), state.to_string())
+        .expect("the hand-written state is saved");
+    let store = LanCredentialStore::load(dir.path(), t0()).expect("the legacy state file loads");
+
+    // The first authenticate call carries client info; it is backfilled.
+    let client = repoharbor_server::lan::client_info::ClientInfo {
+        browser: Some("Safari".to_string()),
+        browser_version: Some("17".to_string()),
+        os: Some("macOS".to_string()),
+        mobile: false,
+        language: None,
+    };
+    let authenticated = store
+        .authenticate("legacy-token-2", t0(), Some(&client))
+        .expect("the store is available")
+        .expect("the session authenticates");
+    assert_eq!(authenticated.id, "legacy-session-2");
+
+    // The backfill is persisted.
+    let state = state_json(dir.path());
+    assert_eq!(state["sessions"][0]["client"]["browser"], "Safari");
+    assert_eq!(state["sessions"][0]["client"]["os"], "macOS");
+}
+
+#[test]
+fn authenticate_does_not_backfill_empty_client_info() {
+    let dir = tempfile::tempdir().unwrap();
+    // A legacy session with no client info.
+    let state = serde_json::json!({
+        "next_invite_seq": 1,
+        "invites": [],
+        "pending": [],
+        "sessions": [{
+            "id": "legacy-session-empty",
+            "token_hash": sha256_hex("legacy-token-empty"),
+            "csrf_token_hash": sha256_hex("legacy-csrf-empty"),
+            "device_name": "TV",
+            "authority": {
+                "san": [{"type": "ip", "value": "192.168.1.5"}],
+                "port": 8428,
+            },
+            "invite_seq": 1,
+            "issued_at": t0(),
+            "expires_at": seconds_later(t0(), 3600),
+            "last_seen_at": null,
+        }],
+    });
+    std::fs::write(dir.path().join("lan-state.json"), state.to_string())
+        .expect("the hand-written state is saved");
+    let store = LanCredentialStore::load(dir.path(), t0()).expect("the legacy state file loads");
+
+    // An empty ClientInfo (no browser, no OS, no language, not mobile) must
+    // not trigger a backfill or a write.
+    let empty = repoharbor_server::lan::client_info::ClientInfo::default();
+    let _ = store
+        .authenticate("legacy-token-empty", t0(), Some(&empty))
+        .expect("the store is available")
+        .expect("the session authenticates");
+
+    // The session still has no client info: the empty payload was not written.
+    let sessions = store.list_sessions(t0()).unwrap();
+    assert!(
+        sessions[0].client.is_none(),
+        "empty client info is not backfilled"
+    );
+}
+
+#[test]
+fn authenticate_exposes_peer_ip_and_has_hostname_for_lazy_resolution() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+    let created = invite(&store, t0());
+    let redeemed = redeem(&store, created.code.normalized(), "TV", t0());
+    let token = redeemed.session_token.expose();
+
+    // A freshly redeemed session has a peer_ip and no hostname yet.
+    let authenticated = store
+        .authenticate(token, t0(), None)
+        .expect("the store is available")
+        .expect("the session authenticates");
+    assert_eq!(
+        authenticated.peer_ip.as_deref(),
+        Some("192.168.1.20"),
+        "the authenticated session carries the peer IP for lazy resolution"
+    );
+    assert!(
+        !authenticated.has_hostname,
+        "a fresh session has no hostname yet"
+    );
+
+    // After a hostname is set (as the lazy resolver would do), has_hostname
+    // becomes true.
+    assert!(store
+        .update_session_hostname(
+            &redeemed.session.id,
+            Some("laptop-7".to_string()),
+            None,
+            t0(),
+        )
+        .expect("the store is available"));
+    let authenticated = store
+        .authenticate(token, t0(), None)
+        .expect("the store is available")
+        .expect("the session authenticates");
+    assert!(
+        authenticated.has_hostname,
+        "after a hostname is set, has_hostname is true"
+    );
+}
+
+#[test]
+fn rename_session_updates_device_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+    let created = invite(&store, t0());
+    let redeemed = redeem(&store, created.code.normalized(), "TV", t0());
+
+    let updated = store
+        .rename_session(&redeemed.session.id, "Living Room", t0())
+        .expect("the session is renamed");
+    assert_eq!(updated.device_name, "Living Room");
+
+    // The rename is persisted.
+    let state = state_json(dir.path());
+    assert_eq!(state["sessions"][0]["device_name"], "Living Room");
+}
+
+#[test]
+fn rename_session_rejects_empty_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+    let created = invite(&store, t0());
+    let redeemed = redeem(&store, created.code.normalized(), "TV", t0());
+
+    let result = store.rename_session(&redeemed.session.id, "   ", t0());
+    assert!(matches!(result, Err(PairingError::InvalidRequest(_))));
+}
+
+#[test]
+fn rename_session_unknown_id_is_not_found() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+
+    let result = store.rename_session("does-not-exist", "New Name", t0());
+    assert!(matches!(result, Err(PairingError::NotFound)));
+}
+
+#[test]
+fn rename_pending_updates_device_name() {
+    let dir = tempfile::tempdir().unwrap();
+    let legacy = legacy_pending(dir.path());
+    // The pending record is in the `pending` state; rename it.
+    let updated = legacy
+        .store
+        .rename_pending(&legacy.pending_id, "Bedroom TV", t0())
+        .expect("the pending request is renamed");
+    assert_eq!(updated.device_name, "Bedroom TV");
+}
+
+#[test]
+fn update_session_hostname_persists_hostname() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+    let created = invite(&store, t0());
+    let redeemed = redeem(&store, created.code.normalized(), "TV", t0());
+
+    let updated = store
+        .update_session_hostname(
+            &redeemed.session.id,
+            Some("laptop-7".to_string()),
+            Some("alice".to_string()),
+            t0(),
+        )
+        .expect("the store is available");
+    assert!(updated);
+
+    let sessions = store.list_sessions(t0()).expect("the sessions list");
+    assert_eq!(sessions[0].hostname.as_deref(), Some("laptop-7"));
+    assert_eq!(sessions[0].user_name.as_deref(), Some("alice"));
+}
+
+#[test]
+fn update_session_hostname_does_not_overwrite_existing() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = new_store(dir.path());
+    let created = invite(&store, t0());
+    let redeemed = redeem(&store, created.code.normalized(), "TV", t0());
+
+    // First update sets the hostname.
+    store
+        .update_session_hostname(
+            &redeemed.session.id,
+            Some("laptop-7".to_string()),
+            Some("alice".to_string()),
+            t0(),
+        )
+        .expect("the store is available");
+    // Second update with a different hostname is a no-op: the hostname is
+    // already set.
+    let updated = store
+        .update_session_hostname(
+            &redeemed.session.id,
+            Some("other-host".to_string()),
+            Some("bob".to_string()),
+            t0(),
+        )
+        .expect("the store is available");
+    assert!(!updated);
+
+    let sessions = store.list_sessions(t0()).expect("the sessions list");
+    assert_eq!(sessions[0].hostname.as_deref(), Some("laptop-7"));
+    assert_eq!(sessions[0].user_name.as_deref(), Some("alice"));
 }

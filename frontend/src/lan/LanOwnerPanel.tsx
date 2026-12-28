@@ -9,6 +9,7 @@ import ContentCopyIcon from '@mui/icons-material/ContentCopy';
 import DownloadIcon from '@mui/icons-material/Download';
 import RefreshIcon from '@mui/icons-material/Refresh';
 import LanIcon from '@mui/icons-material/Lan';
+import EditIcon from '@mui/icons-material/Edit';
 import { useConfig } from '../context/ConfigContext';
 import { logger } from '../utils/logger';
 import {
@@ -18,6 +19,7 @@ import {
   type CreateInviteResponse,
   type PendingRequestSummary,
   type SessionSummary,
+  type ClientInfo,
 } from './lanApi';
 
 interface LanOwnerPanelProps {
@@ -33,6 +35,48 @@ function shareLinkRemaining(expiresAt: string, nowMs: number): string {
   const minutes = Math.floor(remaining / 60);
   const seconds = remaining % 60;
   return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+}
+
+/**
+ * Builds the secondary line for a session or pending request: the browser
+ * (with version when known), the OS, the peer IP and the hostname, joined by
+ * ` · `. Empty parts are skipped.
+ */
+function buildSecondaryLine(
+  client: ClientInfo | null | undefined,
+  peerIp: string | null | undefined,
+  hostname: string | null | undefined,
+  userName: string | null | undefined,
+): string {
+  const parts: string[] = [];
+  if (client?.browser) {
+    const bv = client.browser_version ? ` ${client.browser_version}` : '';
+    parts.push(`${client.browser}${bv}`);
+  }
+  if (client?.os) parts.push(client.os);
+  if (peerIp) parts.push(peerIp);
+  if (hostname) parts.push(hostname);
+  if (userName) parts.push(`(${userName})`);
+  return parts.join(' · ');
+}
+
+/**
+ * Disambiguates duplicate device names by appending a sequence number, like
+ * `Microsoft Edge · Windows (2)`. The original names are not changed.
+ */
+function disambiguateNames<T extends { device_name: string }>(items: T[]): (T & { display_name: string })[] {
+  const counts = new Map<string, number>();
+  for (const item of items) {
+    counts.set(item.device_name, (counts.get(item.device_name) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
+  return items.map(item => {
+    const total = counts.get(item.device_name) ?? 1;
+    if (total <= 1) return { ...item, display_name: item.device_name };
+    const n = (seen.get(item.device_name) ?? 0) + 1;
+    seen.set(item.device_name, n);
+    return { ...item, display_name: `${item.device_name} (${n})` };
+  });
 }
 
 export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
@@ -52,6 +96,9 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
   const [confirmBindAllOpen, setConfirmBindAllOpen] = useState(false);
   const [confirmDisableOpen, setConfirmDisableOpen] = useState(false);
   const [confirmRevokeAllOpen, setConfirmRevokeAllOpen] = useState(false);
+  const [renameTarget, setRenameTarget] = useState<{ kind: 'session' | 'pending'; id: string; current: string } | null>(null);
+  const [renameValue, setRenameValue] = useState('');
+  const [renameLoading, setRenameLoading] = useState(false);
 
   const refresh = useCallback(async () => {
     try {
@@ -224,6 +271,35 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
       onToast({ message: t('lanRevokeAllFailed'), type: 'error' });
       logger.error('lan: revoke all failed:', e);
     }
+  };
+
+  const openRename = (kind: 'session' | 'pending', id: string, current: string) => {
+    setRenameTarget({ kind, id, current });
+    setRenameValue(current);
+  };
+
+  const handleRenameSubmit = async () => {
+    if (!renameTarget) return;
+    const name = renameValue.trim();
+    if (!name) {
+      onToast({ message: t('lanRenameEmpty'), type: 'error' });
+      return;
+    }
+    setRenameLoading(true);
+    try {
+      if (renameTarget.kind === 'session') {
+        await lanApi.renameSession(renameTarget.id, name);
+      } else {
+        await lanApi.renamePending(renameTarget.id, name);
+      }
+      onToast({ message: t('lanRenamed'), type: 'success' });
+      setRenameTarget(null);
+      await refresh();
+    } catch (e) {
+      onToast({ message: t('lanRenameFailed'), type: 'error' });
+      logger.error('lan: rename failed:', e);
+    }
+    setRenameLoading(false);
   };
 
   if (loading) {
@@ -405,33 +481,43 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
                 <Alert severity="info" sx={{ mb: 1 }}>
                   {t('lanDeviceNameForgedHint')}
                 </Alert>
-                {pending.map(req => (
-                  <Box key={req.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                      <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                        {req.device_name}
-                      </Typography>
-                      <Chip size="small" variant="outlined" label={req.peer_ip} />
-                      <Chip size="small" variant="outlined" label={'#' + req.invite_seq} />
-                      <Chip
-                        size="small"
-                        color={req.state === 'pending' ? 'warning' : req.state === 'approved' ? 'success' : 'error'}
-                        variant="outlined"
-                        label={req.state}
-                      />
-                      {req.state === 'pending' && (
-                        <>
-                          <Button size="small" variant="contained" color="success" onClick={() => handleApprove(req.id)}>
-                            {t('lanApprove')}
-                          </Button>
-                          <Button size="small" variant="outlined" color="error" onClick={() => handleReject(req.id)}>
-                            {t('lanReject')}
-                          </Button>
-                        </>
+                {disambiguateNames(pending).map(req => {
+                  const secondary = buildSecondaryLine(req.client, req.peer_ip, null, null);
+                  return (
+                    <Box key={req.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1 }}>
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                        <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                          {req.display_name}
+                        </Typography>
+                        <Chip size="small" variant="outlined" label={'#' + req.invite_seq} />
+                        <Chip
+                          size="small"
+                          color={req.state === 'pending' ? 'warning' : req.state === 'approved' ? 'success' : 'error'}
+                          variant="outlined"
+                          label={req.state}
+                        />
+                        <IconButton size="small" onClick={() => openRename('pending', req.id, req.device_name)} aria-label={t('lanRename')}>
+                          <EditIcon fontSize="small" />
+                        </IconButton>
+                        {req.state === 'pending' && (
+                          <>
+                            <Button size="small" variant="contained" color="success" onClick={() => handleApprove(req.id)}>
+                              {t('lanApprove')}
+                            </Button>
+                            <Button size="small" variant="outlined" color="error" onClick={() => handleReject(req.id)}>
+                              {t('lanReject')}
+                            </Button>
+                          </>
+                        )}
+                      </Box>
+                      {secondary && (
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                          {secondary}
+                        </Typography>
                       )}
                     </Box>
-                  </Box>
-                ))}
+                  );
+                })}
               </Box>
             )}
           </Box>
@@ -490,19 +576,32 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
                 {t('lanRevokeAllSessions')}
               </Button>
             </Box>
-            {sessions.map(sess => (
-              <Box key={sess.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1, display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>
-                  {sess.device_name}
-                </Typography>
-                <Typography variant="caption" color="text.secondary">
-                  {new Date(sess.issued_at).toLocaleString()}
-                </Typography>
-                <Button size="small" variant="outlined" color="error" onClick={() => handleRevokeSession(sess.id)}>
-                  {t('lanRevokeSession')}
-                </Button>
-              </Box>
-            ))}
+            {disambiguateNames(sessions).map(sess => {
+              const secondary = buildSecondaryLine(sess.client, sess.peer_ip, sess.hostname, sess.user_name);
+              return (
+                <Box key={sess.id} sx={{ p: 1, mb: 0.5, bgcolor: 'action.hover', borderRadius: 1 }}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, flexWrap: 'wrap' }}>
+                    <Typography variant="body2" sx={{ fontWeight: 600 }}>
+                      {sess.display_name}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary">
+                      {new Date(sess.issued_at).toLocaleString()}
+                    </Typography>
+                    <IconButton size="small" onClick={() => openRename('session', sess.id, sess.device_name)} aria-label={t('lanRename')}>
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                    <Button size="small" variant="outlined" color="error" onClick={() => handleRevokeSession(sess.id)}>
+                      {t('lanRevokeSession')}
+                    </Button>
+                  </Box>
+                  {secondary && (
+                    <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.25 }}>
+                      {secondary}
+                    </Typography>
+                  )}
+                </Box>
+              );
+            })}
           </Box>
         </>
       )}
@@ -548,6 +647,27 @@ export function LanOwnerPanel({ onToast }: LanOwnerPanelProps) {
           <Button onClick={() => setConfirmRevokeAllOpen(false)}>{t('cancel')}</Button>
           <Button variant="contained" color="error" onClick={handleRevokeAll}>
             {t('lanRevokeAllSessions')}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <Dialog open={renameTarget !== null} onClose={() => setRenameTarget(null)} maxWidth="xs" fullWidth>
+        <DialogTitle>{t('lanRenameTitle')}</DialogTitle>
+        <DialogContent>
+          <TextField
+            autoFocus
+            fullWidth
+            size="small"
+            value={renameValue}
+            onChange={e => setRenameValue(e.target.value)}
+            inputProps={{ maxLength: 64 }}
+            disabled={renameLoading}
+          />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setRenameTarget(null)} disabled={renameLoading}>{t('cancel')}</Button>
+          <Button variant="contained" onClick={handleRenameSubmit} disabled={renameLoading}>
+            {renameLoading ? <CircularProgress size={20} /> : t('save')}
           </Button>
         </DialogActions>
       </Dialog>

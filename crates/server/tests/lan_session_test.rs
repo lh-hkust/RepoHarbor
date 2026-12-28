@@ -115,6 +115,7 @@ fn issue(store: &LanCredentialStore, device: &str, now: DateTime<Utc>) -> Redeem
             device,
             PEER,
             now,
+            None,
         )
         .expect("the invite is redeemed and the session is issued")
 }
@@ -123,7 +124,7 @@ fn issue(store: &LanCredentialStore, device: &str, now: DateTime<Utc>) -> Redeem
 fn assert_refused(store: &LanCredentialStore, token: &str, now: DateTime<Utc>) {
     assert!(
         store
-            .authenticate(token, now)
+            .authenticate(token, now, None)
             .expect("the state is readable")
             .is_none(),
         "the token must be refused"
@@ -189,14 +190,18 @@ fn session_stores_only_hash() {
         keys,
         [
             "authority",
+            "client",
             "csrf_token_hash",
             "device_name",
             "expires_at",
+            "hostname",
             "id",
             "invite_seq",
             "issued_at",
             "last_seen_at",
+            "peer_ip",
             "token_hash",
+            "user_name",
         ]
     );
     assert_eq!(
@@ -236,7 +241,11 @@ fn session_binds_device_and_authority() {
     // The binding survives a restart and is what the authenticated request gets.
     let restarted = load(dir.path(), seconds_later(t0(), 10));
     let authenticated = restarted
-        .authenticate(collected.session_token.expose(), seconds_later(t0(), 10))
+        .authenticate(
+            collected.session_token.expose(),
+            seconds_later(t0(), 10),
+            None,
+        )
         .unwrap()
         .expect("the session survives the restart");
     assert_eq!(authenticated.device_name, "Living Room");
@@ -396,7 +405,7 @@ fn sessions_survive_process_restart() {
     let later = seconds_later(t0(), 3_600);
     let restarted = load(dir.path(), later);
     let authenticated = restarted
-        .authenticate(&token, later)
+        .authenticate(&token, later, None)
         .unwrap()
         .expect("the session survived");
     assert_eq!(authenticated.id, collected.session.id);
@@ -448,7 +457,7 @@ fn absolute_expiry_is_enforced() {
 
     // Valid one second before, gone at the expiry instant and after it.
     let before = seconds_later(expires_at, -1);
-    assert!(store.authenticate(token, before).unwrap().is_some());
+    assert!(store.authenticate(token, before, None).unwrap().is_some());
     assert_refused(&store, token, expires_at);
     assert_refused(&store, token, seconds_later(expires_at, 1));
     assert!(
@@ -474,6 +483,7 @@ fn absolute_expiry_is_enforced() {
             "TV",
             PEER,
             t0(),
+            None,
         )
         .unwrap();
     assert_eq!(redeemed.session.expires_at, seconds_later(t0(), 600));
@@ -507,7 +517,7 @@ fn no_renewal_path_exists() {
     for day in 1..7 {
         let now = seconds_later(t0(), day * 86_400);
         assert!(
-            store.authenticate(&token, now).unwrap().is_some(),
+            store.authenticate(&token, now, None).unwrap().is_some(),
             "day {day}"
         );
         assert_eq!(store.list_sessions(now).unwrap()[0].expires_at, expires_at);
@@ -566,7 +576,7 @@ async fn revoke_invalidates_immediately() {
     assert_refused(&store, first.session_token.expose(), now);
     assert!(
         store
-            .authenticate(second.session_token.expose(), now)
+            .authenticate(second.session_token.expose(), now, None)
             .unwrap()
             .is_some(),
         "the other session is untouched"
@@ -696,7 +706,7 @@ fn constant_time_compare_used() {
 
     // A session token is accepted only when it is exactly the issued one.
     let token = first.session_token.expose().to_string();
-    assert!(store.authenticate(&token, now).unwrap().is_some());
+    assert!(store.authenticate(&token, now, None).unwrap().is_some());
     let mut flipped = token.clone();
     flipped.pop();
     flipped.push(if token.ends_with('A') { 'B' } else { 'A' });
@@ -713,16 +723,16 @@ fn constant_time_compare_used() {
         lowercased.as_str(),
     ] {
         assert!(
-            store.authenticate(wrong, now).unwrap().is_none(),
+            store.authenticate(wrong, now, None).unwrap().is_none(),
             "{wrong:?} must be refused"
         );
     }
     // Surrounding whitespace of a header value is not part of the token.
-    assert!(store.authenticate(&padded, now).unwrap().is_some());
+    assert!(store.authenticate(&padded, now, None).unwrap().is_some());
     // The token of another session names that other session, nothing else.
     assert_eq!(
         store
-            .authenticate(second.session_token.expose(), now)
+            .authenticate(second.session_token.expose(), now, None)
             .unwrap()
             .map(|session| session.id),
         Some(second.session.id.clone())
@@ -856,7 +866,7 @@ fn session_activity_is_written_at_most_once_a_minute() {
     // The first request records the time and writes it.
     let first = seconds_later(t0(), 1);
     store
-        .authenticate(token, first)
+        .authenticate(token, first, None)
         .unwrap()
         .expect("the session is live");
     assert_eq!(
@@ -866,7 +876,7 @@ fn session_activity_is_written_at_most_once_a_minute() {
 
     // A request five seconds later moves the time in memory only.
     let soon = seconds_later(first, 5);
-    store.authenticate(token, soon).unwrap();
+    store.authenticate(token, soon, None).unwrap();
     assert_eq!(
         store.list_sessions(soon).unwrap()[0].last_seen_at,
         Some(soon)
@@ -879,7 +889,7 @@ fn session_activity_is_written_at_most_once_a_minute() {
 
     // Once a minute has passed, the next request writes the time again.
     let later = seconds_later(first, LAST_SEEN_PERSIST_SECS);
-    store.authenticate(token, later).unwrap();
+    store.authenticate(token, later, None).unwrap();
     assert_eq!(
         state_json(dir.path())["sessions"][0]["last_seen_at"],
         serde_json::to_value(later).unwrap()
@@ -919,7 +929,7 @@ fn a_store_that_cannot_be_written_refuses_to_issue_a_credential() {
         .expect_err("the removal is not durable");
     assert!(error.to_string().contains("state file"), "{error}");
     assert!(store
-        .authenticate(&token, seconds_later(t0(), 2))
+        .authenticate(&token, seconds_later(t0(), 2), None)
         .unwrap()
         .is_none());
     assert!(store

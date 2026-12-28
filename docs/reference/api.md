@@ -453,11 +453,13 @@ The control plane is registered on the local host (`127.0.0.1:8427`) and is **ne
 | `POST` | `/api/lan/invites` | Generate an invite code (at most 1 valid). Returns `409 invite_limit_reached` if one already exists. |
 | `GET` | `/api/lan/invites` | List currently valid invites. |
 | `DELETE` | `/api/lan/invites/:id` | Revoke an invite. |
-| `GET` | `/api/lan/pending` | List pending pairing requests. Each entry has `id`, `device_name`, `peer_ip`, `requested_at`, `expires_at`, `invite_seq`, `state` (`pending`/`approved`/`rejected`) and `decided_at`. |
+| `GET` | `/api/lan/pending` | List pending pairing requests. Each entry has `id`, `device_name`, `peer_ip`, `requested_at`, `expires_at`, `invite_seq`, `state` (`pending`/`approved`/`rejected`), `decided_at` and optional `client` (browser, OS, mobile, language). |
 | `POST` | `/api/lan/pending/:id/approve` | Approve a pending request. Does not create a session — the device must poll to collect its session. |
 | `POST` | `/api/lan/pending/:id/reject` | Reject a pending request. |
-| `GET` | `/api/lan/sessions` | List active sessions. Each entry has `id`, `device_name`, `authority`, `issued_at`, `expires_at`, `last_seen_at`. |
+| `POST` | `/api/lan/pending/:id/rename` | Rename a pending request. Body: `{"device_name":"<name>"}`. |
+| `GET` | `/api/lan/sessions` | List active sessions. Each entry has `id`, `device_name`, `authority`, `issued_at`, `expires_at`, `last_seen_at` and optional `client`, `peer_ip`, `hostname`, `user_name`. |
 | `DELETE` | `/api/lan/sessions/:id` | Revoke a single session. |
+| `POST` | `/api/lan/sessions/:id/rename` | Rename a session. Body: `{"device_name":"<name>"}`. |
 | `POST` | `/api/lan/sessions/revoke-all` | Revoke all sessions. |
 
 When the LAN context is not installed or is sealed (after a factory reset), every `/api/lan/*` endpoint returns `503 {"error":"lan_unavailable"}`.

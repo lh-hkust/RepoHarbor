@@ -160,6 +160,8 @@ fn categorized_by_shape(path: &str) -> &'static str {
         ("invites", Some(id)) if !id.is_empty() && !id.contains('/') => "invites/{id}",
         ("pending", Some(id)) if id.ends_with("/approve") => "pending/{id}/approve",
         ("pending", Some(id)) if id.ends_with("/reject") => "pending/{id}/reject",
+        ("pending", Some(id)) if id.ends_with("/rename") => "pending/{id}/rename",
+        ("sessions", Some(id)) if id.ends_with("/rename") => "sessions/{id}/rename",
         ("sessions", Some(id)) if !id.is_empty() && !id.contains('/') => "sessions/{id}",
         _ => "unknown",
     }
@@ -243,6 +245,20 @@ pub enum LifecycleEvent<'a> {
         reason: InvalidateReason,
         /// How many sessions were invalidated.
         count: usize,
+    },
+    /// The owner renamed a session.
+    SessionRenamed {
+        /// Identifier of the session.
+        session_id: Cow<'a, str>,
+        /// The new device name.
+        device_name: Cow<'a, str>,
+    },
+    /// The owner renamed a pending pairing request.
+    PendingRenamed {
+        /// Identifier of the pending request.
+        pending_id: Cow<'a, str>,
+        /// The new device name.
+        device_name: Cow<'a, str>,
     },
 }
 
@@ -368,6 +384,26 @@ pub fn lifecycle(event: LifecycleEvent<'_>) {
         },
         LifecycleEvent::AllSessionsEnded { reason, count } => {
             info!(reason = %reason, count, "lan: all sessions revoked");
+        }
+        LifecycleEvent::SessionRenamed {
+            session_id,
+            device_name,
+        } => {
+            info!(
+                session_id = %sanitize_log_text(&session_id),
+                device_name = %sanitize_log_text(&device_name),
+                "lan: session renamed"
+            );
+        }
+        LifecycleEvent::PendingRenamed {
+            pending_id,
+            device_name,
+        } => {
+            info!(
+                pending_id = %sanitize_log_text(&pending_id),
+                device_name = %sanitize_log_text(&device_name),
+                "lan: pending request renamed"
+            );
         }
     }
 }

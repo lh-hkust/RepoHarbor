@@ -120,6 +120,7 @@ impl TestSetup {
                 "test-device",
                 "127.0.0.1".parse().unwrap(),
                 Utc::now(),
+                None,
             )
             .unwrap();
         let session_id = redeemed.session.id.clone();
@@ -539,6 +540,7 @@ async fn cookie_attributes_are_strict() {
         setup.pipeline.authority(),
         &config,
         "127.0.0.1:54321".parse().unwrap(),
+        &axum::http::HeaderMap::new(),
         Bytes::from(
             serde_json::to_vec(&serde_json::json!({
                 "invite": invite.code.normalized(),
@@ -615,6 +617,7 @@ async fn cookie_path_is_root() {
         setup.pipeline.authority(),
         &config,
         "127.0.0.1:54321".parse().unwrap(),
+        &axum::http::HeaderMap::new(),
         Bytes::from(
             serde_json::to_vec(&serde_json::json!({
                 "invite": invite.code.normalized(),
@@ -648,6 +651,7 @@ async fn cookie_is_host_only() {
         setup.pipeline.authority(),
         &config,
         "127.0.0.1:54321".parse().unwrap(),
+        &axum::http::HeaderMap::new(),
         Bytes::from(
             serde_json::to_vec(&serde_json::json!({
                 "invite": invite.code.normalized(),

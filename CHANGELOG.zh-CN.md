@@ -7,6 +7,18 @@
 
 ## [Unreleased]
 
+### 新增
+
+- LAN 会话现在携带从请求头解析的客户端元数据（浏览器名称与版本、操作系统、移动端标志、语言），owner 面板在每个会话标题下显示次级行，如 `Microsoft Edge 120 · Windows · 192.168.1.20 · laptop-7`，而非仅一个设备名
+- LAN 会话主机名解析：服务器在后台尽力解析对端 IP 的主机名（PTR DNS，Windows 局域网回退 NetBIOS NBSTAT），并记录到会话上，不阻塞请求路径，带按 IP 缓存（TTL 与容量有上限）
+- LAN 会话与待批准请求重命名：owner 可在 owner 面板中重命名会话或待批准的配对请求；新名称通过 redeem 路径相同的 `sanitize_device_name` 清洗，变更写入审计日志
+- LAN 配对页现在记住该浏览器上次使用的设备名（localStorage）并预填到表单；默认设备名由浏览器名称与操作系统组合而成（`Microsoft Edge · Windows`），取代旧的 `<Platform> browser`
+
+### 变更
+
+- LAN 会话默认设备名：服务器将旧的 `<Platform> browser` 默认名（如 `Windows browser`）替换为从客户端元数据构建的更有信息量的名称（如 `Microsoft Edge · Windows`），缓存的旧配对页不再产生无法区分的会话标题
+- LAN owner 面板会话列表：标题为设备名（owner 重命名后为用户命名），次级行显示浏览器、版本、操作系统、对端 IP 与主机名；重名时仅在展示层追加序号，不改数据
+
 ### 修复
 
 - 在 Windows 上打开 Web 界面不再闪现黑色 CMD 窗口：所有子进程（包括设置页/首次配置向导加载时执行的 `git --version` 探测）统一通过集中式 helper 创建并设置 `CREATE_NO_WINDOW` 标志，打开 URL 改用 `ShellExecuteW` 而非启动解析出的浏览器命令行（该命令行可能为 `cmd.exe`，取决于默认浏览器的注册方式）

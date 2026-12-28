@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- LAN sessions now carry client metadata (browser name and version, operating system, mobile flag, language) parsed from request headers, so the owner panel shows a secondary line like `Microsoft Edge 120 · Windows · 192.168.1.20 · laptop-7` under each session title instead of a bare device name
+- LAN session hostname resolution: the server resolves the peer IP to a hostname in the background (PTR DNS, with a NetBIOS NBSTAT fallback on Windows LANs) and records it on the session, best-effort and non-blocking, with a per-IP cache (TTL and capacity bounded)
+- LAN session and pending request rename: the owner can rename a session or a pending pairing request from the owner panel; the new name is sanitized through the same `sanitize_device_name` cleaning the redeem path uses, and the change is recorded in the audit log
+- LAN pairing page now remembers the device name this browser used last time (localStorage) and prefills the form with it; the default device name is built from the browser name and the operating system (`Microsoft Edge · Windows`) instead of the legacy `<Platform> browser`
+
+### Changed
+
+- LAN session default device name: the server replaces the legacy `<Platform> browser` default (e.g. `Windows browser`) with a more informative name built from the client metadata (e.g. `Microsoft Edge · Windows`), so cached old pairing pages no longer produce indistinguishable session titles
+- LAN owner panel session list: the title is the device name (renamed by the owner when set), and a secondary line shows the browser, version, OS, peer IP and hostname; duplicate names are disambiguated with a sequence number in the display only
+
 ### Fixed
 
 - Opening the web UI no longer flashes a black CMD window on Windows: every child process (including the `git --version` probe issued when the Settings page or the setup wizard loads) is now created through a centralized helper that sets `CREATE_NO_WINDOW`, and URL opening uses `ShellExecuteW` instead of spawning the resolved browser command line, which could be `cmd.exe` depending on the default browser registration

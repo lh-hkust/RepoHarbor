@@ -548,6 +548,7 @@ pub async fn handle_redeem(
     authority: &AuthoritySet,
     config: &crate::lan::config::LanConfig,
     peer: SocketAddr,
+    headers: &axum::http::HeaderMap,
     body: axum::body::Bytes,
 ) -> Response<Body> {
     let request: Result<crate::lan::dto::RedeemRequest, _> = serde_json::from_slice(&body);
@@ -555,10 +556,14 @@ pub async fn handle_redeem(
         Ok(request) => request,
         Err(_) => return lan_error_response(LanErrorCode::InvalidRequest),
     };
+    // Parse the client metadata from the request headers, so the session
+    // record carries a more informative name than `<Platform> browser`.
+    let client = crate::lan::client_info::parse_client_info(headers);
     let store_clone = Arc::clone(&store);
     let session_config = config.session;
     let authority_clone = authority.clone();
     let peer_ip = peer.ip();
+    let client_clone = client.clone();
     let result = tokio::task::spawn_blocking(move || {
         store_clone.redeem(
             &session_config,
@@ -567,11 +572,33 @@ pub async fn handle_redeem(
             &request.device_name,
             peer_ip,
             chrono::Utc::now(),
+            Some(client_clone),
         )
     })
     .await;
     match result {
         Ok(Ok(redeemed)) => {
+            let session_id = redeemed.session.id.clone();
+            let peer_ip_for_resolve = peer.ip();
+            let store_for_resolve = Arc::clone(&store);
+            // Resolve the peer hostname in the background, best-effort. The
+            // request path is never blocked: the resolution runs in a
+            // `tokio::spawn` and writes the hostname to the session record
+            // when it finishes. A failure is a debug log line, nothing more.
+            tokio::spawn(async move {
+                let cache = store_for_resolve.hostname_cache();
+                let info = cache.resolve(peer_ip_for_resolve).await;
+                if info.is_empty() {
+                    return;
+                }
+                let now = chrono::Utc::now();
+                let _ = store_for_resolve.update_session_hostname(
+                    &session_id,
+                    info.hostname.clone(),
+                    info.user_name.clone(),
+                    now,
+                );
+            });
             let mut response =
                 json_response(StatusCode::OK, &crate::lan::dto::RedeemResponse::approved());
             set_session_cookies(

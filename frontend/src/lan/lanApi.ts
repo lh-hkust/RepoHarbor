@@ -133,6 +133,15 @@ export interface PendingRequestSummary {
   invite_seq: number;
   state: 'pending' | 'approved' | 'rejected';
   decided_at: string | null;
+  client?: ClientInfo | null;
+}
+
+export interface ClientInfo {
+  browser?: string | null;
+  browser_version?: string | null;
+  os?: string | null;
+  mobile?: boolean;
+  language?: string | null;
 }
 
 export interface PendingListResponse {
@@ -150,6 +159,10 @@ export interface SessionSummary {
   issued_at: string;
   expires_at: string;
   last_seen_at: string | null;
+  client?: ClientInfo | null;
+  peer_ip?: string | null;
+  hostname?: string | null;
+  user_name?: string | null;
 }
 
 export interface SessionListResponse {
@@ -275,7 +288,24 @@ export const lanApi = {
 
   revokeAllSessions: () =>
     lanReq<RevokeAllSessionsResponse>('/sessions/revoke-all', { method: 'POST' }),
+
+  renameSession: (id: string, deviceName: string) =>
+    lanReq<RenameResponse>(`/sessions/${encodeURIComponent(id)}/rename`, {
+      method: 'POST',
+      body: JSON.stringify({ device_name: deviceName }),
+    }),
+
+  renamePending: (id: string, deviceName: string) =>
+    lanReq<RenameResponse>(`/pending/${encodeURIComponent(id)}/rename`, {
+      method: 'POST',
+      body: JSON.stringify({ device_name: deviceName }),
+    }),
 };
+
+export interface RenameResponse {
+  id: string;
+  device_name: string;
+}
 
 /**
  * Probes `GET /api/health` to check whether the LAN session is still

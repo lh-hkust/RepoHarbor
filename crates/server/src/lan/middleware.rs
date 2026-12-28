@@ -305,7 +305,42 @@ async fn admit(
                 return unauthenticated();
             }
             match authenticate(&pipeline, request.headers(), host).await {
-                AuthOutcome::Session(auth) => Access::Session(auth),
+                AuthOutcome::Session(auth) => {
+                    // Lazy hostname resolution: when a session has no hostname
+                    // yet (created by an older version, or a resolution that
+                    // has not yet succeeded), trigger a background resolution
+                    // at most once per CACHE_TTL. The request path is never
+                    // blocked: the resolution runs in a `tokio::spawn` and a
+                    // failure is a debug log line, nothing more.
+                    if !auth.session.has_hostname {
+                        if let Some(peer_ip_text) = &auth.session.peer_ip {
+                            if let Ok(peer_ip) = peer_ip_text.parse::<std::net::IpAddr>() {
+                                let store = std::sync::Arc::clone(&pipeline.store);
+                                let session_id = auth.session.id.clone();
+                                let cache = store.hostname_cache();
+                                // The cache gates the resolution: when a fresh
+                                // entry exists (success or failure within the
+                                // TTL), `resolve` returns it at once and the
+                                // spawn is cheap. When no entry exists, the
+                                // resolution runs in the background.
+                                tokio::spawn(async move {
+                                    let info = cache.resolve(peer_ip).await;
+                                    if info.is_empty() {
+                                        return;
+                                    }
+                                    let now = chrono::Utc::now();
+                                    let _ = store.update_session_hostname(
+                                        &session_id,
+                                        info.hostname.clone(),
+                                        info.user_name.clone(),
+                                        now,
+                                    );
+                                });
+                            }
+                        }
+                    }
+                    Access::Session(auth)
+                }
                 AuthOutcome::Unauthenticated => return unauthenticated(),
                 AuthOutcome::Unavailable => return lan_error(LanErrorCode::LanUnavailable),
             }
@@ -360,10 +395,11 @@ async fn admit(
                     let store = Arc::clone(&pipeline.store);
                     let config = pipeline.config.clone();
                     let authority = pipeline.authority.clone();
+                    let headers = request.headers().clone();
                     let body = axum::body::to_bytes(request.into_body(), 1024 * 1024)
                         .await
                         .unwrap_or_default();
-                    listener::handle_redeem(store, &authority, &config, peer, body).await
+                    listener::handle_redeem(store, &authority, &config, peer, &headers, body).await
                 }
                 Some(PublicRoute::Status) => {
                     let store = Arc::clone(&pipeline.store);
@@ -481,15 +517,21 @@ async fn authenticate(pipeline: &LanPipeline, headers: &HeaderMap, host: &str) -
     if token.is_empty() || token.len() > MAX_PRESENTED_TOKEN_BYTES {
         return AuthOutcome::Unauthenticated;
     }
+    // Parse the client metadata from the request headers, so a session
+    // created by an older version is backfilled on the next request.
+    let client = crate::lan::client_info::parse_client_info(headers);
     let store = Arc::clone(&pipeline.store);
-    let authenticated =
-        match tokio::task::spawn_blocking(move || store.authenticate(&token, Utc::now())).await {
-            Ok(Ok(authenticated)) => authenticated,
-            Ok(Err(_)) => return AuthOutcome::Unavailable,
-            // The task was cancelled or panicked: nothing is known about the
-            // session, which is not a pass.
-            Err(_) => return AuthOutcome::Unavailable,
-        };
+    let authenticated = match tokio::task::spawn_blocking(move || {
+        store.authenticate(&token, Utc::now(), Some(&client))
+    })
+    .await
+    {
+        Ok(Ok(authenticated)) => authenticated,
+        Ok(Err(_)) => return AuthOutcome::Unavailable,
+        // The task was cancelled or panicked: nothing is known about the
+        // session, which is not a pass.
+        Err(_) => return AuthOutcome::Unavailable,
+    };
     let Some(session) = authenticated else {
         return AuthOutcome::Unauthenticated;
     };
