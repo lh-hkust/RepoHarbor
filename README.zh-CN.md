@@ -20,6 +20,8 @@
 
 `Rust (Axum)` · `React + TypeScript` · `15-25MB 内存` · `跨平台`
 
+**v1.9.0** · MIT 许可证
+
 🏗️ 渡口分组管理 · 🔄 镜像模式 · ⏰ 定时同步 · 🛡️ 异常检测 · 🌐 中英双语
 
 [English](README.md) · [中文文档](README.zh-CN.md)

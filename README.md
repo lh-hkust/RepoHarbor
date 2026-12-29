@@ -20,6 +20,8 @@
 
 `Rust (Axum)` · `React + TypeScript` · `15-25MB RSS` · `Cross-platform`
 
+**v1.9.0** · MIT License
+
 🏗️ Dock-based organization · 🔄 Mirror mode · ⏰ Scheduled sync · 🛡️ Anomaly detection · 🌐 EN/ZH bilingual
 
 [English](README.md) · [中文文档](README.zh-CN.md)
