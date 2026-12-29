@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Repository branches: the branch list endpoint accepts `page` and `search` query parameters and reports the repository `default_branch`; the sync-item editor picks the repository's default branch instead of hardcoded `main`, supports keyword search, lazy page loading and manual branch entry, and creating a sync item without a branch on a repository that has no default branch now returns a clear 400 error
+
 ## [1.9.0] - 2026-12-28
 
 ### Added

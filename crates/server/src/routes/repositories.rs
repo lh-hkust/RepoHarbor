@@ -357,9 +357,16 @@ pub struct DeleteRepoQuery {
     pub delete_files: Option<bool>,
 }
 
+#[derive(Deserialize)]
+pub struct ListBranchesQuery {
+    pub page: Option<u32>,
+    pub search: Option<String>,
+}
+
 pub async fn list_branches(
     State(state): State<Arc<AppState>>,
     Path(id): Path<String>,
+    Query(q): Query<ListBranchesQuery>,
 ) -> Json<serde_json::Value> {
     let repo_db = &*state.git_repo;
 
@@ -370,6 +377,8 @@ pub async fn list_branches(
                 "branches": [],
                 "default_branch": null,
                 "truncated": false,
+                "page": q.page.unwrap_or(1),
+                "has_more": false,
                 "error": true,
                 "error_category": "not_found",
                 "error_message": "Repository not found"
@@ -377,13 +386,19 @@ pub async fn list_branches(
         }
     };
 
+    // The DB record carries the platform-reported default branch; surface it
+    // so the picker can pin it regardless of which page was fetched.
+    let db_default_branch = repo.default_branch.clone();
+
     let platform = match state.platform_registry.get(&repo.platform) {
         Some(p) => p,
         None => {
             return Json(serde_json::json!({
                 "branches": [],
-                "default_branch": null,
+                "default_branch": db_default_branch,
                 "truncated": false,
+                "page": q.page.unwrap_or(1),
+                "has_more": false,
                 "error": true,
                 "error_category": "unknown",
                 "error_message": format!("Platform {} not registered", repo.platform)
@@ -398,6 +413,9 @@ pub async fn list_branches(
         .ok()
         .flatten();
 
+    let page = q.page.unwrap_or(1);
+    let search = q.search.as_deref().filter(|s| !s.is_empty());
+
     match platform
         .fetch_branches(
             &repo.owner,
@@ -405,13 +423,17 @@ pub async fn list_branches(
             None,
             token.as_deref(),
             &state.quota_tracker,
+            Some(page),
+            search,
         )
         .await
     {
         Ok(info) => Json(serde_json::json!({
             "branches": info.branches,
-            "default_branch": info.default_branch,
+            "default_branch": db_default_branch,
             "truncated": info.truncated,
+            "page": info.page,
+            "has_more": info.has_more,
             "error": false
         })),
         Err(e) => {
@@ -425,8 +447,10 @@ pub async fn list_branches(
             };
             Json(serde_json::json!({
                 "branches": [],
-                "default_branch": null,
+                "default_branch": db_default_branch,
                 "truncated": false,
+                "page": page,
+                "has_more": false,
                 "error": true,
                 "error_category": category,
                 "error_message": message

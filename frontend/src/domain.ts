@@ -161,6 +161,8 @@ export interface BranchInfo {
   error: boolean;
   error_category?: string;
   error_message?: string;
+  page: number;
+  has_more: boolean;
 }
 
 // Keep RootDirectory and FolderGroup for backward compatibility

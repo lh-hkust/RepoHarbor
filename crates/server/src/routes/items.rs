@@ -113,28 +113,60 @@ pub async fn create_item(
     let branch = match &req.branch {
         Some(b) if !b.is_empty() => b.clone(),
         _ => {
-            let token = state
-                .platform_token_repo
-                .get_token(&repo.platform)
-                .await
-                .ok()
-                .flatten();
-            let default_branch = match state.platform_registry.get(&repo.platform) {
-                Some(platform) => platform
-                    .fetch_repo_info(
-                        &repo.owner,
-                        &repo.repo,
-                        None,
-                        token.as_deref(),
-                        &state.quota_tracker,
-                        None,
-                    )
+            // Prefer the DB-cached default branch first; fall back to a live
+            // platform lookup only when the DB record has none. A repository
+            // with no default branch at all is a 400: callers must name one.
+            let db_default = repo.default_branch.clone().filter(|s| !s.is_empty());
+            if let Some(b) = db_default {
+                b
+            } else {
+                let token = state
+                    .platform_token_repo
+                    .get_token(&repo.platform)
                     .await
                     .ok()
-                    .and_then(|info| info.default_branch),
-                None => None,
-            };
-            default_branch.unwrap_or_else(|| "main".to_string())
+                    .flatten();
+                match state.platform_registry.get(&repo.platform) {
+                    Some(platform) => match platform
+                        .fetch_repo_info(
+                            &repo.owner,
+                            &repo.repo,
+                            None,
+                            token.as_deref(),
+                            &state.quota_tracker,
+                            None,
+                        )
+                        .await
+                    {
+                        Ok(info) => match info.default_branch.filter(|s| !s.is_empty()) {
+                            Some(b) => b,
+                            None => {
+                                return Err(ApiError::BadRequest(
+                                    "branch is required when the repository has no default branch"
+                                        .to_string(),
+                                ));
+                            }
+                        },
+                        Err(e) => {
+                            tracing::warn!(
+                                repo_id = %req.repo_id,
+                                error = %e,
+                                "items: failed to fetch repo info for default branch"
+                            );
+                            return Err(ApiError::BadRequest(
+                                "branch is required when the repository has no default branch"
+                                    .to_string(),
+                            ));
+                        }
+                    },
+                    None => {
+                        return Err(ApiError::BadRequest(
+                            "branch is required when the repository has no default branch"
+                                .to_string(),
+                        ));
+                    }
+                }
+            }
         }
     };
     let source_path = req.source_path.unwrap_or_default();

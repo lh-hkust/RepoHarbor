@@ -223,12 +223,15 @@ impl GitPlatform for GitLabPlatform {
         proxy: Option<&str>,
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
+        page: Option<u32>,
+        search: Option<&str>,
     ) -> Result<BranchInfo, SyncError> {
         let client = build_client(proxy, None)?;
         let project_id = gitlab_project_id(owner, repo);
+        let page_num = page.unwrap_or(1).max(1);
         let url = format!(
-            "{}/api/v4/projects/{}/repository/branches?per_page=100",
-            self.base_url, project_id
+            "{}/api/v4/projects/{}/repository/branches?per_page=100&page={}",
+            self.base_url, project_id, page_num
         );
         let builder = client.get(&url).header("Accept", "application/json");
         let builder = if let Some(t) = token {
@@ -291,11 +294,19 @@ impl GitPlatform for GitLabPlatform {
             );
             SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e))
         })?;
-        let truncated = branches_raw.len() > 100;
+        let has_more = branches_raw.len() >= 100;
+        let mut branches: Vec<String> = branches_raw.into_iter().map(|b| b.name).collect();
+        if let Some(q) = search {
+            let q_lower = q.to_lowercase();
+            branches.retain(|name| name.to_lowercase().contains(&q_lower));
+        }
+        let truncated = has_more;
         Ok(BranchInfo {
-            branches: branches_raw.into_iter().map(|b| b.name).collect(),
+            branches,
             default_branch: None,
             truncated,
+            page: page_num,
+            has_more,
         })
     }
 

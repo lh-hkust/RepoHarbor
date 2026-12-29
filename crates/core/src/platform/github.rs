@@ -247,13 +247,17 @@ impl GitPlatform for GitHubPlatform {
         proxy: Option<&str>,
         token: Option<&str>,
         quota_tracker: &QuotaTracker,
+        page: Option<u32>,
+        search: Option<&str>,
     ) -> Result<BranchInfo, SyncError> {
         let client = build_client(proxy, None)?;
+        let page_num = page.unwrap_or(1).max(1);
         let url = format!(
-            "{}/repos/{}/{}/branches?per_page=100",
+            "{}/repos/{}/{}/branches?per_page=100&page={}",
             self.api_base(),
             url_encode(owner),
-            url_encode(repo)
+            url_encode(repo),
+            page_num
         );
         let builder = client
             .get(&url)
@@ -331,11 +335,19 @@ impl GitPlatform for GitHubPlatform {
             );
             SyncError::Other(anyhow::anyhow!("Failed to parse branches: {}", e))
         })?;
-        let truncated = branches_raw.len() > 100;
+        let has_more = branches_raw.len() >= 100;
+        let mut branches: Vec<String> = branches_raw.into_iter().map(|b| b.name).collect();
+        if let Some(q) = search {
+            let q_lower = q.to_lowercase();
+            branches.retain(|name| name.to_lowercase().contains(&q_lower));
+        }
+        let truncated = has_more;
         Ok(BranchInfo {
-            branches: branches_raw.into_iter().map(|b| b.name).collect(),
+            branches,
             default_branch: None,
             truncated,
+            page: page_num,
+            has_more,
         })
     }
 

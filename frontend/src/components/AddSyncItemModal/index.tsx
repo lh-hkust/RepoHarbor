@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Dialog from '@mui/material/Dialog';
 import DialogTitle from '@mui/material/DialogTitle';
 import DialogContent from '@mui/material/DialogContent';
@@ -66,7 +66,7 @@ export function AddSyncItemModal({
   const [itemType, setItemType] = useState<'source' | 'release'>(
     normalizeItemType(editItem?.item_type) ?? 'source',
   );
-  const [branch, setBranch] = useState(editItem?.branch || 'main');
+  const [branch, setBranch] = useState(editItem?.branch ?? '');
   const [dockId, setDockId] = useState(editItem?.dock_id || defaultDockId || '');
   const [subdirectory, setSubdirectory] = useState(editItem?.source_path || '');
   const [syncFrequencyMode, setSyncFrequencyMode] = useState<string>(CUSTOM_FREQUENCY_VALUE);
@@ -113,6 +113,9 @@ export function AddSyncItemModal({
   const [branchLoading, setBranchLoading] = useState(false);
   const [branchError, setBranchError] = useState(false);
   const [branchErrorCategory, setBranchErrorCategory] = useState<string | null>(null);
+  const [branchHasMore, setBranchHasMore] = useState(false);
+  const [branchPage, setBranchPage] = useState(1);
+  const [branchSearch, setBranchSearch] = useState('');
   const [typeSwitchDialog, setTypeSwitchDialog] = useState<'source' | 'release' | null>(null);
   const [createdItemId, setCreatedItemId] = useState<string | null>(null);
   const [createdBaseline, setCreatedBaseline] = useState<SyncItem | null>(null);
@@ -191,42 +194,79 @@ export function AddSyncItemModal({
     }
   }, [selectedDock, editItem, createdItemId]);
 
-  useEffect(() => {
-    if (!selectedRepoId) return;
-    let cancelled = false;
-    setBranchLoading(true);
-    setBranchError(false);
-    setBranchErrorCategory(null);
-    api
-      .listBranches(selectedRepoId)
-      .then((result: BranchInfo) => {
-        if (cancelled) return;
-        setBranches(result.branches);
+  // Load branches for the selected repository. A change of repo or search
+  // keyword resets to page 1; loading more appends to the existing list.
+  const branchSearchRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const loadBranchesPage = useCallback(
+    async (
+      repoId: string,
+      page: number,
+      search: string,
+      append: boolean,
+    ) => {
+      if (!append) setBranchLoading(true);
+      setBranchError(false);
+      setBranchErrorCategory(null);
+      try {
+        const result: BranchInfo = await api.listBranches(repoId, {
+          page,
+          search: search || undefined,
+        });
+        if (append) {
+          setBranches((prev) => {
+            const seen = new Set(prev);
+            return [...prev, ...result.branches.filter((b) => !seen.has(b))];
+          });
+        } else {
+          setBranches(result.branches);
+        }
         setDefaultBranch(result.default_branch);
         setTruncated(result.truncated);
+        setBranchHasMore(result.has_more);
+        setBranchPage(page);
         setBranchError(result.error);
         if (result.error && result.error_category) {
           setBranchErrorCategory(result.error_category);
         }
-        if (result.default_branch && !editItem?.branch) {
+        if (result.default_branch && !editItem?.branch && !append) {
           setBranch(result.default_branch);
-        } else if (result.branches.length > 0 && !editItem?.branch) {
+        } else if (result.branches.length > 0 && !editItem?.branch && !append) {
           setBranch(result.branches[0]);
         }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setBranchError(true);
-          setBranchErrorCategory('network');
-        }
-      })
-      .finally(() => {
-        if (!cancelled) setBranchLoading(false);
-      });
+      } catch {
+        setBranchError(true);
+        setBranchErrorCategory('network');
+      } finally {
+        if (!append) setBranchLoading(false);
+      }
+    },
+    [editItem?.branch],
+  );
+
+  useEffect(() => {
+    if (!selectedRepoId) return;
+    let cancelled = false;
+    // Debounce search so typing doesn't fire a request per keystroke.
+    if (branchSearchRef.current) clearTimeout(branchSearchRef.current);
+    branchSearchRef.current = setTimeout(() => {
+      if (cancelled) return;
+      void loadBranchesPage(selectedRepoId, 1, branchSearch, false);
+    }, 300);
     return () => {
       cancelled = true;
+      if (branchSearchRef.current) clearTimeout(branchSearchRef.current);
     };
-  }, [selectedRepoId, editItem?.branch]);
+  }, [selectedRepoId, branchSearch, loadBranchesPage]);
+
+  const handleLoadMoreBranches = useCallback(() => {
+    if (!selectedRepoId || branchLoading || !branchHasMore) return;
+    void loadBranchesPage(selectedRepoId, branchPage + 1, branchSearch, true);
+  }, [selectedRepoId, branchLoading, branchHasMore, branchPage, branchSearch, loadBranchesPage]);
+
+  const handleBranchSearchChange = useCallback((value: string) => {
+    setBranchSearch(value);
+  }, []);
 
   useEffect(() => {
     setMaxVisitedStep((prev) => Math.max(prev, activeStep));
@@ -248,7 +288,7 @@ export function AddSyncItemModal({
   const confirmTypeSwitch = () => {
     if (!typeSwitchDialog) return;
     setItemType(typeSwitchDialog);
-    setBranch(defaultBranch || 'main');
+    setBranch(defaultBranch ?? '');
     setSubdirectory('');
     setSourceExcludePatterns([]);
     setSourceExcludeInput('');
@@ -688,6 +728,9 @@ export function AddSyncItemModal({
                 branchError={branchError}
                 branchErrorCategory={branchErrorCategory}
                 truncated={truncated}
+                hasMore={branchHasMore}
+                onLoadMore={handleLoadMoreBranches}
+                onSearchChange={handleBranchSearchChange}
                 subdirectory={subdirectory}
                 onSubdirectoryChange={(v) => {
                   setSubdirectory(v);

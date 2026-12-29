@@ -31,6 +31,9 @@ export function SyncContentStep(props: {
   branchError: boolean;
   branchErrorCategory: string | null;
   truncated: boolean;
+  hasMore: boolean;
+  onLoadMore: () => void;
+  onSearchChange: (v: string) => void;
   subdirectory: string;
   onSubdirectoryChange: (v: string) => void;
   sourceExcludeInput: string;
@@ -71,6 +74,9 @@ export function SyncContentStep(props: {
     branchError,
     branchErrorCategory,
     truncated,
+    hasMore,
+    onLoadMore,
+    onSearchChange,
     subdirectory,
     onSubdirectoryChange,
     sourceExcludeInput,
@@ -100,6 +106,23 @@ export function SyncContentStep(props: {
     props.onArchitecturesChange(next.join(', '));
   };
 
+  // Build the options list: pin the default branch at the top (with a ★
+  // prefix) if it is not already in the current page of results.
+  const defaultBranchLabel = defaultBranch
+    ? `${t('defaultBranchLabel')}: ${defaultBranch}`
+    : null;
+  const pinnedDefault = defaultBranch && !branches.includes(defaultBranch)
+    ? [defaultBranch]
+    : [];
+  const autocompleteOptions = [...pinnedDefault, ...branches];
+
+  const handleListboxScroll = (e: React.UIEvent<HTMLUListElement>) => {
+    const el = e.currentTarget;
+    if (el.scrollHeight - el.scrollTop - el.clientHeight < 40) {
+      onLoadMore();
+    }
+  };
+
   if (itemType === 'source') {
     return (
       <>
@@ -108,15 +131,39 @@ export function SyncContentStep(props: {
             freeSolo
             autoSelect
             aria-label={t('branch')}
-            options={branches}
+            options={autocompleteOptions}
             value={branch}
             onChange={(_, v) => onBranchChange(v || '')}
+            onInputChange={(_, inputValue, reason) => {
+              // Only react to user input, not programmatic resets.
+              if (reason === 'input') {
+                onSearchChange(inputValue);
+              }
+            }}
             loading={branchLoading}
+            renderOption={(renderProps, option) => {
+              const { key, ...optionProps } = renderProps;
+              const isDefault = option === defaultBranch;
+              return (
+                <Box
+                  component="li"
+                  key={key}
+                  {...optionProps}
+                  aria-label={isDefault ? defaultBranchLabel ?? undefined : undefined}
+                  title={isDefault ? defaultBranchLabel ?? undefined : undefined}
+                  sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}
+                >
+                  {isDefault && <span aria-hidden>★</span>}
+                  <Typography variant="body2">{option}</Typography>
+                </Box>
+              );
+            }}
+            ListboxProps={{ onScroll: handleListboxScroll }}
             renderInput={(params) => (
               <TextField
                 {...params}
                 label={t('branch')}
-                placeholder={defaultBranch || 'main'}
+                placeholder={defaultBranch ? `${t('defaultBranchLabel')}: ${defaultBranch}` : t('branchPlaceholder')}
                 helperText={
                   branchError
                     ? branchErrorCategory === 'auth'
@@ -130,7 +177,9 @@ export function SyncContentStep(props: {
                             : t('branchErrorUnknown')
                     : truncated
                       ? t('branchListTruncated')
-                      : undefined
+                      : hasMore
+                        ? t('branchListHasMore')
+                        : undefined
                 }
               />
             )}

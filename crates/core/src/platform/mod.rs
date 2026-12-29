@@ -36,9 +36,20 @@ pub struct BranchInfo {
     pub branches: Vec<String>,
     pub default_branch: Option<String>,
     pub truncated: bool,
+    /// 1-based page number returned by the platform.
+    #[serde(default = "default_page")]
+    pub page: u32,
+    /// True when more pages are likely available on the platform.
+    #[serde(default)]
+    pub has_more: bool,
+}
+
+fn default_page() -> u32 {
+    1
 }
 
 #[async_trait::async_trait]
+#[allow(clippy::too_many_arguments)]
 pub trait GitPlatform: Send + Sync {
     fn name(&self) -> &str;
     async fn fetch_releases(
@@ -70,6 +81,8 @@ pub trait GitPlatform: Send + Sync {
         _proxy: Option<&str>,
         _token: Option<&str>,
         _quota_tracker: &QuotaTracker,
+        _page: Option<u32>,
+        _search: Option<&str>,
     ) -> Result<BranchInfo, SyncError> {
         Err(SyncError::Other(anyhow::anyhow!(
             "fetch_branches not implemented"

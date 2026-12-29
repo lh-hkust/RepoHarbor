@@ -2,7 +2,9 @@
 //!
 //! The branch of the default sync item used to be `main`, always. A request
 //! may now name the branch; whatever it names is also the branch of the
-//! candidate the path check looks at.
+//! candidate the path check looks at. When no branch is named, the
+//! repository's DB-cached `default_branch` is used; if that is also absent
+//! the request is rejected with a 400.
 
 mod common;
 
@@ -11,6 +13,7 @@ use axum::http::{Request, StatusCode};
 use repoharbor_core::models::{ItemFilter, NewSyncItem, SyncItem};
 use repoharbor_server::routes;
 use repoharbor_server::state::AppState;
+use sea_orm::ConnectionTrait;
 use std::sync::Arc;
 use tower::ServiceExt;
 
@@ -132,33 +135,35 @@ async fn a12_the_default_branch_is_trimmed() {
     assert_eq!(fixture.the_default_item().await.branch, "develop");
 }
 
-#[tokio::test]
-async fn a12_without_a_default_branch_the_item_stays_on_main() {
-    // Not sending the field …
-    let without = dock_and_repo("{owner}/{repo}/{type}").await;
-    let (status, _) = without.add(serde_json::json!({})).await;
-    assert_eq!(status, OK);
-    assert_eq!(without.the_default_item().await.branch, "main");
+const BAD: StatusCode = StatusCode::BAD_REQUEST;
 
-    // … and sending it as `null` behave as before the field existed.
+#[tokio::test]
+async fn a12_without_a_default_branch_and_no_repo_default_is_400() {
+    // The repository is created with no default_branch in the DB, and no
+    // platform lookup is performed by this route, so neither source nor
+    // null yields a branch. Both are rejected with 400.
+    let without = dock_and_repo("{owner}/{repo}/{type}").await;
+    let (status, json) = without.add(serde_json::json!({})).await;
+    assert_eq!(status, BAD, "{json}");
+    assert!(without.items().await.is_empty());
+
     let null = dock_and_repo("{owner}/{repo}/{type}").await;
     let (status, _) = null
         .add(serde_json::json!({ "default_branch": null }))
         .await;
-    assert_eq!(status, OK);
-    assert_eq!(null.the_default_item().await.branch, "main");
+    assert_eq!(status, BAD);
+    assert!(null.items().await.is_empty());
 }
 
 #[tokio::test]
-async fn a12_an_empty_default_branch_means_main() {
+async fn a12_an_empty_default_branch_with_no_repo_default_is_400() {
     for blank in ["", "   "] {
         let fixture = dock_and_repo("{owner}/{repo}/{type}").await;
         let (status, json) = fixture
             .add(serde_json::json!({ "default_branch": blank }))
             .await;
-
-        assert_eq!(status, OK, "{json}");
-        assert_eq!(fixture.the_default_item().await.branch, "main", "{blank:?}");
+        assert_eq!(status, BAD, "{json}");
+        assert!(fixture.items().await.is_empty(), "{blank:?}");
     }
 }
 
@@ -254,18 +259,24 @@ async fn a12_the_default_branch_is_not_used_when_no_default_item_is_requested() 
 /// Characterization, not a requirement: what the route does today when the
 /// repository is already in the dock with its default item and the default
 /// request arrives again. The candidate of the path check lands on the place
-/// of the existing default item — both are on `main` — so the request is
-/// refused as a path conflict and nothing changes.
+/// of the existing default item — both are on the same branch — so the
+/// request is refused as a path conflict and nothing changes.
 #[tokio::test]
 async fn a12_re_adding_a_repository_that_has_its_default_item_is_a_path_conflict() {
     let fixture = dock_and_repo("{owner}/{repo}/{type}").await;
     let (status, _) = fixture
-        .add(serde_json::json!({ "create_default_sync_items": true }))
+        .add(serde_json::json!({
+            "create_default_sync_items": true,
+            "default_branch": "develop",
+        }))
         .await;
     assert_eq!(status, OK);
 
     let (status, json) = fixture
-        .add(serde_json::json!({ "create_default_sync_items": true }))
+        .add(serde_json::json!({
+            "create_default_sync_items": true,
+            "default_branch": "develop",
+        }))
         .await;
 
     assert_eq!(status, CONFLICT, "{json}");
@@ -274,7 +285,7 @@ async fn a12_re_adding_a_repository_that_has_its_default_item_is_a_path_conflict
     assert_eq!(json["status"], 409, "{json}");
     // The refusal changes nothing.
     let item = fixture.the_default_item().await;
-    assert_eq!(item.branch, "main");
+    assert_eq!(item.branch, "develop");
     assert_eq!(fixture.repositories_in_dock().await, 1);
 }
 
@@ -284,7 +295,10 @@ async fn a12_re_adding_a_repository_that_has_its_default_item_is_a_path_conflict
 async fn a12_re_adding_without_a_default_item_changes_nothing_and_is_accepted() {
     let fixture = dock_and_repo("{owner}/{repo}/{type}").await;
     fixture
-        .add(serde_json::json!({ "create_default_sync_items": true }))
+        .add(serde_json::json!({
+            "create_default_sync_items": true,
+            "default_branch": "develop",
+        }))
         .await;
     let item_id = fixture.the_default_item().await.id;
 
@@ -300,4 +314,38 @@ async fn a12_re_adding_without_a_default_item_changes_nothing_and_is_accepted() 
         "the existing default item is kept as it is"
     );
     assert_eq!(fixture.repositories_in_dock().await, 1);
+}
+
+/// Set the repository's `default_branch` column in the DB directly, so the
+/// route can pick it up without a live platform call.
+async fn set_repo_default_branch(state: &AppState, repo_id: &str, branch: &str) {
+    state
+        .db
+        .execute_unprepared(&format!(
+            "UPDATE git_repositories SET default_branch = '{branch}' WHERE id = '{repo_id}'"
+        ))
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a12_repo_default_branch_is_used_when_no_branch_is_requested() {
+    let fixture = dock_and_repo("{owner}/{repo}/{type}").await;
+    set_repo_default_branch(&fixture.state, &fixture.repo_id, "dev").await;
+
+    let (status, json) = fixture.add(serde_json::json!({})).await;
+    assert_eq!(status, OK, "{json}");
+    assert_eq!(fixture.the_default_item().await.branch, "dev");
+}
+
+#[tokio::test]
+async fn a12_explicit_branch_overrides_repo_default_branch() {
+    let fixture = dock_and_repo("{owner}/{repo}/{type}").await;
+    set_repo_default_branch(&fixture.state, &fixture.repo_id, "dev").await;
+
+    let (status, json) = fixture
+        .add(serde_json::json!({ "default_branch": "feature/x" }))
+        .await;
+    assert_eq!(status, OK, "{json}");
+    assert_eq!(fixture.the_default_item().await.branch, "feature/x");
 }

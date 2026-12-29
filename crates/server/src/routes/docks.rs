@@ -1351,15 +1351,23 @@ pub struct AddRepoToDockRequest {
     pub repo_id: String,
     pub create_default_sync_items: Option<bool>,
     /// The branch of the default sync item, when one is created. Blank or
-    /// absent means `main`, as before the field existed.
+    /// absent falls back to the repository's `default_branch`; if neither is
+    /// present the request is rejected with a 400.
     pub default_branch: Option<String>,
 }
 
-/// The branch a default sync item of this request is created on.
-fn requested_default_branch(requested: Option<&str>) -> String {
+/// Resolve the branch for a default sync item.
+///
+/// Precedence: an explicit non-empty request value wins; otherwise the
+/// repository's DB-cached `default_branch` is used; if neither is present
+/// the function returns `None` and the caller must reject the request.
+fn requested_default_branch(
+    requested: Option<&str>,
+    repo: &repoharbor_core::models::GitRepository,
+) -> Option<String> {
     match requested.map(str::trim) {
-        Some(branch) if !branch.is_empty() => branch.to_string(),
-        _ => "main".to_string(),
+        Some(branch) if !branch.is_empty() => Some(branch.to_string()),
+        _ => repo.default_branch.clone().filter(|s| !s.is_empty()),
     }
 }
 
@@ -1405,7 +1413,12 @@ pub async fn add_repo_to_dock(
     if req.create_default_sync_items.unwrap_or(true) {
         // The candidate the path check sees must be the item that is
         // created below, branch included.
-        let default_branch = requested_default_branch(req.default_branch.as_deref());
+        let default_branch = requested_default_branch(req.default_branch.as_deref(), &new_repo)
+            .ok_or_else(|| {
+                ApiError::BadRequest(
+                    "branch is required when the repository has no default branch".to_string(),
+                )
+            })?;
         all_items.push(SyncItem {
             id: "__new__".to_string(),
             repo_id: req.repo_id.clone(),
@@ -1466,12 +1479,18 @@ pub async fn add_repo_to_dock(
             .await?
             .is_none()
     {
+        let branch = requested_default_branch(req.default_branch.as_deref(), &new_repo)
+            .ok_or_else(|| {
+                ApiError::BadRequest(
+                    "branch is required when the repository has no default branch".to_string(),
+                )
+            })?;
         item_db
             .create(NewSyncItem {
                 repo_id: req.repo_id.clone(),
                 dock_id: dock_id.clone(),
                 item_type: "source".to_string(),
-                branch: requested_default_branch(req.default_branch.as_deref()),
+                branch,
                 source_path: String::new(),
                 mirror: false,
                 proxy: None,

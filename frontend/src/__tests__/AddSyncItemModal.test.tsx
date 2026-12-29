@@ -99,6 +99,8 @@ vi.mock('../api', () => ({
       default_branch: 'main',
       truncated: false,
       error: false,
+      page: 1,
+      has_more: false,
     }),
     createSyncItem: vi.fn().mockResolvedValue({ id: 'item-1' }),
     updateSyncItem: vi.fn().mockResolvedValue({}),
@@ -223,12 +225,14 @@ describe('AddSyncItemModal', () => {
     expect(screen.getByText('type')).toBeInTheDocument();
   });
 
-  it('previews the resolved storage path under the dock field on the first step', () => {
+  it('previews the resolved storage path under the dock field on the first step', async () => {
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     // dock1 naming strategy {owner}/{repo}/{type} with the default repo and
     // dock selected resolves the primary path up front.
     expect(screen.getByText(/dockPathPreviewLabel/)).toBeInTheDocument();
-    expect(screen.getByText(/\/repos\/default\/test\/repo\/source/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByText(/\/repos\/default\/test\/repo\/source/)).toBeInTheDocument();
+    });
   });
 
   it('refreshes the first-step path preview after the branch changes on the content step', async () => {
@@ -242,8 +246,10 @@ describe('AddSyncItemModal', () => {
       d.id === 'dock1' ? { ...d, naming_strategy: '{owner}/{repo}/{branch}/{type}' } : d,
     );
     renderWithTheme(<AddSyncItemModal {...defaultProps()} docks={branchDocks} />);
-    // Step 0 previews the path with the default branch before any pick.
-    expect(screen.getByText(/\/repos\/default\/test\/repo\/main\/source/)).toBeInTheDocument();
+    // Step 0 previews the path with the default branch once branches load.
+    await waitFor(() => {
+      expect(screen.getByText(/\/repos\/default\/test\/repo\/main\/source/)).toBeInTheDocument();
+    });
 
     // Pick another branch on the sync content step.
     await user.click(screen.getByRole('button', { name: 'stepperNext' }));
@@ -348,6 +354,10 @@ describe('AddSyncItemModal', () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     await navigateToFinalStep(user);
+    // Wait for the branch to load (default_branch: 'main') before submit.
+    await waitFor(() => {
+      expect(api.listBranches).toHaveBeenCalled();
+    });
     await user.click(screen.getByRole('button', { name: 'add' }));
     await waitFor(() => {
       expect(api.createSyncItem).toHaveBeenCalledWith(
@@ -536,11 +546,13 @@ describe('AddSyncItemModal', () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     await waitFor(() => {
-      expect(api.listBranches).toHaveBeenCalledWith('repo1');
+      expect(api.listBranches).toHaveBeenCalledWith('repo1', expect.objectContaining({ page: 1 }));
     });
     // The branch field lives on the Sync Content step.
     await user.click(screen.getByRole('button', { name: 'stepperNext' }));
-    expect(screen.getByDisplayValue('main')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('main')).toBeInTheDocument();
+    });
   });
 
   it('renders the branch field beside subdirectory on the sync content step', async () => {
@@ -549,7 +561,9 @@ describe('AddSyncItemModal', () => {
     // The Basic Info step holds identity fields only: no branch input there.
     expect(screen.queryByDisplayValue('main')).not.toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'stepperNext' }));
-    expect(screen.getByDisplayValue('main')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('main')).toBeInTheDocument();
+    });
     expect(screen.getByPlaceholderText('src/')).toBeInTheDocument();
   });
 
@@ -717,5 +731,124 @@ describe('AddSyncItemModal', () => {
     expect(screen.getByDisplayValue('/picked/path')).toBeInTheDocument();
     expect(api.createSyncItem).not.toHaveBeenCalled();
     expect(props.onClose).not.toHaveBeenCalled();
+  });
+
+  it('defaults the branch to the repository default_branch', async () => {
+    vi.mocked(api.listBranches).mockResolvedValueOnce({
+      branches: ['dev', 'feature/x'],
+      default_branch: 'dev',
+      truncated: false,
+      error: false,
+      page: 1,
+      has_more: false,
+    });
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('dev')).toBeInTheDocument();
+    });
+  });
+
+  it('shows an empty branch when the repository has no default_branch', async () => {
+    vi.mocked(api.listBranches).mockResolvedValueOnce({
+      branches: [],
+      default_branch: null,
+      truncated: false,
+      error: false,
+      page: 1,
+      has_more: false,
+    });
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    // No default branch means the input stays empty — freeSolo lets the
+    // user type a custom branch name.
+    await waitFor(() => {
+      expect(api.listBranches).toHaveBeenCalled();
+    });
+    const branchInput = screen.getByRole('combobox');
+    expect((branchInput as HTMLInputElement).value).toBe('');
+  });
+
+  it('triggers search with debounce when typing in the branch field', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    await waitFor(() => {
+      expect(api.listBranches).toHaveBeenCalledWith('repo1', expect.objectContaining({ page: 1 }));
+    });
+    // Reset call history but keep the mock resolved value intact.
+    vi.mocked(api.listBranches).mockClear();
+    // Type into the Autocomplete's input element (the combobox's inner input).
+    const branchInput = screen.getByRole('combobox');
+    await user.type(branchInput, 'dev');
+    // Wait for the debounce to fire and listBranches to be called with a
+    // search parameter (the final debounced value after typing 'dev').
+    await waitFor(
+      () => {
+        expect(api.listBranches).toHaveBeenCalled();
+        const calls = vi.mocked(api.listBranches).mock.calls;
+        // At least one call should include a search parameter.
+        const hasSearchCall = calls.some(
+          (c) => c[1] && typeof c[1] === 'object' && 'search' in (c[1] as object),
+        );
+        expect(hasSearchCall).toBe(true);
+      },
+      { timeout: 5000 },
+    );
+  });
+
+  it('loads more branches when scrolling to the bottom of the list', async () => {
+    Element.prototype.scrollIntoView = vi.fn();
+    vi.mocked(api.listBranches).mockResolvedValueOnce({
+      branches: ['main', 'develop'],
+      default_branch: 'main',
+      truncated: false,
+      error: false,
+      page: 1,
+      has_more: true,
+    });
+    vi.mocked(api.listBranches).mockResolvedValueOnce({
+      branches: ['feature/a', 'feature/b'],
+      default_branch: null,
+      truncated: false,
+      error: false,
+      page: 2,
+      has_more: false,
+    });
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    await waitFor(() => {
+      expect(api.listBranches).toHaveBeenCalledWith('repo1', expect.objectContaining({ page: 1 }));
+    });
+    // Reset call history only; keep mock resolved values intact.
+    vi.mocked(api.listBranches).mockClear();
+    // Open the autocomplete dropdown and scroll the listbox to the bottom.
+    await user.click(screen.getByDisplayValue('main'));
+    const listbox = await screen.findByRole('listbox');
+    listbox.scrollTop = 9999;
+    fireEvent.scroll(listbox);
+    await waitFor(() => {
+      expect(api.listBranches).toHaveBeenCalledWith(
+        'repo1',
+        expect.objectContaining({ page: 2 }),
+      );
+    });
+  });
+
+  it('freeSolo allows submitting a custom branch name not in the list', async () => {
+    const user = userEvent.setup();
+    renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
+    await user.click(screen.getByRole('button', { name: 'stepperNext' }));
+    await waitFor(() => {
+      expect(api.listBranches).toHaveBeenCalled();
+    });
+    // Type a custom branch name that is not in the options list.
+    const combobox = screen.getByRole('combobox');
+    await user.type(combobox, 'custom-branch');
+    // The typed value is the current branch (freeSolo).
+    expect((combobox as HTMLInputElement).value).toContain('custom-branch');
   });
 });

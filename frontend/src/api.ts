@@ -142,8 +142,13 @@ export const api = {
     }),
   getDeletePreview: (repoId: string) =>
     req<DeletePreview>(`/repositories/${repoId}/delete-preview`),
-  listBranches: (repoId: string) =>
-    req<BranchInfo>(`/repositories/${repoId}/branches`),
+  listBranches: (repoId: string, params?: { page?: number; search?: string }) => {
+    const qs = new URLSearchParams();
+    if (params?.page && params.page > 1) qs.set('page', String(params.page));
+    if (params?.search) qs.set('search', params.search);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return req<BranchInfo>(`/repositories/${repoId}/branches${suffix}`);
+  },
 
   // Dock-Repository association
   addRepoToDock: (dockId: string, repoId: string, createDefaultSyncItems?: boolean, signal?: AbortSignal, defaultBranch?: string) =>

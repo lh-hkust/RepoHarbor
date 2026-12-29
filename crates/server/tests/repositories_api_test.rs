@@ -458,6 +458,65 @@ async fn test_list_branches_non_existent_repo() {
     assert_eq!(json["branches"].as_array().unwrap().len(), 0);
     assert!(json["default_branch"].is_null());
     assert!(!json["truncated"].as_bool().unwrap());
+    // New pagination fields are always present.
+    assert_eq!(json["page"].as_u64().unwrap(), 1);
+    assert!(!json["has_more"].as_bool().unwrap());
+}
+
+#[tokio::test]
+async fn test_list_branches_accepts_page_and_search_params() {
+    let state = common::setup_test_state().await;
+    let repo = state
+        .git_repo
+        .create("https://github.com/octocat/hello-world", &[])
+        .await
+        .unwrap();
+    let app = routes::create_router(state);
+
+    // page=2&search=dev — the route must accept both query params without
+    // erroring even though the platform call will fail (no token / network
+    // in the test environment). The response shape is what we check.
+    let uri = format!("/api/repositories/{}/branches?page=2&search=dev", repo.id);
+    let response = app
+        .oneshot(Request::builder().uri(&uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    // The page field echoes the requested page.
+    assert_eq!(json["page"].as_u64().unwrap(), 2);
+    assert!(json["has_more"].is_boolean());
+    assert!(json["branches"].is_array());
+    assert!(json["error"].is_boolean());
+}
+
+#[tokio::test]
+async fn test_list_branches_default_page_is_1() {
+    let state = common::setup_test_state().await;
+    let repo = state
+        .git_repo
+        .create("https://github.com/octocat/hello-world", &[])
+        .await
+        .unwrap();
+    let app = routes::create_router(state);
+
+    let uri = format!("/api/repositories/{}/branches", repo.id);
+    let response = app
+        .oneshot(Request::builder().uri(&uri).body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    // Without a page param, the response defaults to page 1.
+    assert_eq!(json["page"].as_u64().unwrap(), 1);
 }
 
 #[tokio::test]
