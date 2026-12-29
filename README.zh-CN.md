@@ -13,14 +13,14 @@
 **GitHub 是仓库的海洋，RepoHarbor 是你的本地港口。**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.9.0-green.svg)](CHANGELOG.zh-CN.md)
+[![Version](https://img.shields.io/badge/version-1.10.0-green.svg)](CHANGELOG.zh-CN.md)
 [![Rust](https://img.shields.io/badge/Rust-1.97-orange.svg)](https://www.rust-lang.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#系统要求)
 [![Memory](https://img.shields.io/badge/memory-15--25MB%20RSS-orange.svg)](#设计原则)
 
 `Rust (Axum)` · `React + TypeScript` · `15-25MB 内存` · `跨平台`
 
-**v1.9.0** · MIT 许可证
+**v1.10.0** · MIT 许可证
 
 🏗️ 渡口分组管理 · 🔄 镜像模式 · ⏰ 定时同步 · 🛡️ 异常检测 · 🌐 中英双语
 

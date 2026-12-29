@@ -7,6 +7,8 @@
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-29
+
 ### 新增
 
 - 共享 UI 控件：标签永不与选中值重叠的 `FilterSelect`、带一键清空的 `SearchField`、本地化的 `DateRangeFilter`、保持单行且高度一致并统一图标的 `ButtonBar`，以及 locale 感知的统一日期格式化工具；任务历史筛选栏新增"清除筛选"操作
@@ -868,7 +870,8 @@
 - 仓库设计文档和 Git 约定指南
 - OpenSpec 变更工作流
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...v1.7.0

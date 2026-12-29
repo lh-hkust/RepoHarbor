@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-29
+
 ### Added
 
 - Shared UI controls: a `FilterSelect` whose label never overlaps the value, a `SearchField` with a clear button, a localized `DateRangeFilter` and a `ButtonBar` that keeps button rows on one line with consistent height and icons, plus a locale-aware date formatter; the task-history filter bar gained a clear-filters action
@@ -949,7 +951,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository design document and Git conventions guide
 - OpenSpec change workflow for core sync engine
 
-[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.9.0...HEAD
+[Unreleased]: https://github.com/lh-hkust/RepoHarbor/compare/v1.10.0...HEAD
+[1.10.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.9.0...v1.10.0
 [1.9.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.8.0...v1.9.0
 [1.8.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.7.0...v1.8.0
 [1.7.0]: https://github.com/lh-hkust/RepoHarbor/compare/v1.6.0...v1.7.0

@@ -13,14 +13,14 @@
 **GitHub is the ocean of repositories. RepoHarbor is your local harbor.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.9.0-green.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.10.0-green.svg)](CHANGELOG.md)
 [![Rust](https://img.shields.io/badge/Rust-1.97-orange.svg)](https://www.rust-lang.org/)
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20Linux%20%7C%20macOS-lightgrey.svg)](#system-requirements)
 [![Memory](https://img.shields.io/badge/memory-15--25MB%20RSS-orange.svg)](#design-principles)
 
 `Rust (Axum)` · `React + TypeScript` · `15-25MB RSS` · `Cross-platform`
 
-**v1.9.0** · MIT License
+**v1.10.0** · MIT License
 
 🏗️ Dock-based organization · 🔄 Mirror mode · ⏰ Scheduled sync · 🛡️ Anomaly detection · 🌐 EN/ZH bilingual
 
