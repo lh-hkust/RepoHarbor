@@ -34,6 +34,18 @@ import {
   STEP_STORAGE,
   isValidFrequency,
 } from './constants';
+import {
+  type EditorMode,
+  type SettingsWithEditorMode,
+  type ValidationValues,
+  resolveEditorMode,
+  validateStep,
+  isFormSubmittable,
+  shouldExpandSourceAdvanced,
+  shouldExpandReleaseAdvanced,
+  shouldExpandExecutionAdvanced,
+} from './validate';
+import { SinglePageLayout } from './SinglePageLayout';
 
 export function AddSyncItemModal({
   repoId,
@@ -60,8 +72,12 @@ export function AddSyncItemModal({
   onRepoChange?: (repoId: string | null) => void;
   repositories?: RepositoryListItem[];
 }) {
-  const { t } = useConfig();
+  const { t, settings } = useConfig() as { t: (k: string) => string; settings: SettingsWithEditorMode | null };
   const isEdit = !!editItem;
+  // Defensive read: another batch is adding `sync_item_editor_mode` to the
+  // Settings type. We narrow it locally so this module compiles regardless of
+  // that change. undefined/null/'stepper' -> stepper; 'single-page' -> single.
+  const editorMode: EditorMode = resolveEditorMode(settings);
   const [selectedRepoId, setSelectedRepoId] = useState<string | null>(repoId || null);
   const [itemType, setItemType] = useState<'source' | 'release'>(
     normalizeItemType(editItem?.item_type) ?? 'source',
@@ -342,13 +358,19 @@ export function AddSyncItemModal({
     t('stepStorageTarget'),
   ];
 
-  const isStepValid = (step: number): boolean => {
-    if (step === 0) return !!selectedRepoId && !!dockId;
-    if (step === 2 && syncFrequencyMode === CUSTOM_FREQUENCY_VALUE) {
-      return !customCronError && !!customCron.trim();
-    }
-    return true;
+  // Validation is shared with the single-page layout via validate.ts so the
+  // two modes can never drift apart.
+  const validationValues: ValidationValues = {
+    selectedRepoId,
+    dockId,
+    itemType,
+    branch,
+    syncFrequencyMode,
+    customCron,
+    customCronError,
   };
+
+  const isStepValid = (step: number): boolean => validateStep(step, validationValues);
 
   const handleNext = () => {
     if (!isStepValid(activeStep)) return;
@@ -545,9 +567,16 @@ export function AddSyncItemModal({
           updated_at: '',
         });
 
-        // Keep the wizard open on the storage step so destinations can be
-        // configured right away (US-09) instead of closing on success.
-        setActiveStep(STEP_STORAGE);
+        // Keep the wizard open so destinations can be configured right away
+        // (US-09) instead of closing on success. In stepper mode the wizard
+        // jumps to the storage step; in single-page mode the storage region is
+        // already visible below, so we just clear the dirty flag and hint the
+        // user to scroll down.
+        if (editorMode === 'stepper') {
+          setActiveStep(STEP_STORAGE);
+        } else {
+          onToast({ message: t('singlePageCreatedScrollHint'), type: 'success' });
+        }
         setIsDirty(false);
         await onCreated();
       }
@@ -635,7 +664,8 @@ export function AddSyncItemModal({
     if (role === 'combobox' && target.getAttribute('aria-expanded') !== 'false') return;
     e.preventDefault();
     if (submitting) return;
-    if (activeStep < STEP_COUNT - 1) {
+    // Single-page mode has no steps: Enter always submits.
+    if (editorMode === 'stepper' && activeStep < STEP_COUNT - 1) {
       handleNext();
       return;
     }
@@ -645,7 +675,7 @@ export function AddSyncItemModal({
   const handleFormSubmit = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (submitting) return;
-    if (activeStep < STEP_COUNT - 1) {
+    if (editorMode === 'stepper' && activeStep < STEP_COUNT - 1) {
       handleNext();
       return;
     }
@@ -685,160 +715,310 @@ export function AddSyncItemModal({
             onSubmit={handleFormSubmit}
             onKeyDown={handleFormKeyDown}
           >
-            <Stepper activeStep={activeStep} sx={{ mb: 3 }}>
-              {steps.map((label, idx) => (
-                <Step key={label} completed={idx < activeStep}>
-                  <StepLabel
-                    onClick={() => handleStepClick(idx)}
-                    sx={isStepClickable(idx) ? { cursor: 'pointer' } : undefined}
-                  >
-                    {label}
-                  </StepLabel>
-                </Step>
-              ))}
-            </Stepper>
-            {activeStep === 0 && (
-              <BasicInfoStep
-                repoOptions={repoOptions}
-                selectedRepoId={selectedRepoId}
-                onSelectRepo={handleRepoChange}
-                identityLocked={identityLocked}
-                itemType={itemType}
-                onRequestItemTypeChange={handleItemTypeChange}
-                docks={docks}
-                dockId={dockId}
-                onSelectDock={(v) => {
-                  setDockId(v);
-                  markDirty();
+            {editorMode === 'single-page' ? (
+              <SinglePageLayout
+                identity={{
+                  repoOptions,
+                  selectedRepoId,
+                  onSelectRepo: handleRepoChange,
+                  identityLocked,
+                  itemType,
+                  onRequestItemTypeChange: handleItemTypeChange,
+                  docks,
+                  dockId,
+                  onSelectDock: (v) => {
+                    setDockId(v);
+                    markDirty();
+                  },
+                  primaryPath,
                 }}
-                primaryPath={primaryPath}
-              />
-            )}
-            {activeStep === 1 && (
-              <SyncContentStep
-                itemType={itemType}
-                branch={branch}
-                onBranchChange={(v) => {
-                  setBranch(v);
-                  markDirty();
+                content={{
+                  itemType,
+                  branch,
+                  onBranchChange: (v) => {
+                    setBranch(v);
+                    markDirty();
+                  },
+                  branches,
+                  branchLoading,
+                  defaultBranch,
+                  branchError,
+                  branchErrorCategory,
+                  truncated,
+                  hasMore: branchHasMore,
+                  onLoadMore: handleLoadMoreBranches,
+                  onSearchChange: handleBranchSearchChange,
+                  subdirectory,
+                  onSubdirectoryChange: (v) => {
+                    setSubdirectory(v);
+                    markDirty();
+                  },
+                  sourceExcludeInput,
+                  onSourceExcludeInputChange: (v) => {
+                    setSourceExcludeInput(v);
+                    markDirty();
+                  },
+                  onSourceExcludeAdd: handleSourceExcludeAdd,
+                  onSourceExcludeDelete: handleSourceExcludeDelete,
+                  sourceExcludePatterns,
+                  mirror,
+                  onMirrorChange: (v) => {
+                    setMirror(v);
+                    markDirty();
+                  },
+                  keepVersions,
+                  onKeepVersionsChange: (v) => {
+                    setKeepVersions(v);
+                    markDirty();
+                  },
+                  platforms,
+                  onPlatformsChange: (v) => {
+                    setPlatforms(v);
+                    markDirty();
+                  },
+                  architectures,
+                  onArchitecturesChange: (v) => {
+                    setArchitectures(v);
+                    markDirty();
+                  },
+                  formats,
+                  onFormatsChange: (v) => {
+                    setFormats(v);
+                    markDirty();
+                  },
+                  includePatterns,
+                  onIncludePatternsChange: (v) => {
+                    setIncludePatterns(v);
+                    markDirty();
+                  },
+                  excludePatterns,
+                  onExcludePatternsChange: (v) => {
+                    setExcludePatterns(v);
+                    markDirty();
+                  },
+                  checksumProtection,
+                  onChecksumProtectionChange: (v) => {
+                    setChecksumProtection(v);
+                    markDirty();
+                  },
+                  classifyLoading,
+                  classifyResult,
+                  classifyError,
+                  showClassifyResults,
+                  onAutoDetect: handleAutoDetect,
                 }}
-                branches={branches}
-                branchLoading={branchLoading}
-                defaultBranch={defaultBranch}
-                branchError={branchError}
-                branchErrorCategory={branchErrorCategory}
-                truncated={truncated}
-                hasMore={branchHasMore}
-                onLoadMore={handleLoadMoreBranches}
-                onSearchChange={handleBranchSearchChange}
-                subdirectory={subdirectory}
-                onSubdirectoryChange={(v) => {
-                  setSubdirectory(v);
-                  markDirty();
+                execution={{
+                  syncFrequencyMode,
+                  onFrequencyModeChange: (v) => {
+                    setSyncFrequencyMode(v);
+                    markFrequencyTouched();
+                  },
+                  customCron,
+                  onCustomCronChange: handleCustomCronChange,
+                  customCronError,
+                  priority,
+                  onPriorityChange: (v) => {
+                    setPriority(v);
+                    markDirty();
+                  },
+                  proxy,
+                  onProxyChange: (v) => {
+                    setProxy(v);
+                    markDirty();
+                  },
+                  syncTimeoutMinutes,
+                  onSyncTimeoutChange: (v) => {
+                    setSyncTimeoutMinutes(v);
+                    markDirty();
+                  },
                 }}
-                sourceExcludeInput={sourceExcludeInput}
-                onSourceExcludeInputChange={(v) => {
-                  setSourceExcludeInput(v);
-                  markDirty();
-                }}
-                onSourceExcludeAdd={handleSourceExcludeAdd}
-                onSourceExcludeDelete={handleSourceExcludeDelete}
-                sourceExcludePatterns={sourceExcludePatterns}
-                mirror={mirror}
-                onMirrorChange={(v) => {
-                  setMirror(v);
-                  markDirty();
-                }}
-                keepVersions={keepVersions}
-                onKeepVersionsChange={(v) => {
-                  setKeepVersions(v);
-                  markDirty();
-                }}
-                platforms={platforms}
-                onPlatformsChange={(v) => {
-                  setPlatforms(v);
-                  markDirty();
-                }}
-                architectures={architectures}
-                onArchitecturesChange={(v) => {
-                  setArchitectures(v);
-                  markDirty();
-                }}
-                formats={formats}
-                onFormatsChange={(v) => {
-                  setFormats(v);
-                  markDirty();
-                }}
-                includePatterns={includePatterns}
-                onIncludePatternsChange={(v) => {
-                  setIncludePatterns(v);
-                  markDirty();
-                }}
-                excludePatterns={excludePatterns}
-                onExcludePatternsChange={(v) => {
-                  setExcludePatterns(v);
-                  markDirty();
-                }}
-                checksumProtection={checksumProtection}
-                onChecksumProtectionChange={(v) => {
-                  setChecksumProtection(v);
-                  markDirty();
-                }}
-                classifyLoading={classifyLoading}
-                classifyResult={classifyResult}
-                classifyError={classifyError}
-                showClassifyResults={showClassifyResults}
-                onAutoDetect={handleAutoDetect}
-              />
-            )}
-            {activeStep === 2 && (
-              <ExecutionStep
-                syncFrequencyMode={syncFrequencyMode}
-                onFrequencyModeChange={(v) => {
-                  setSyncFrequencyMode(v);
-                  markFrequencyTouched();
-                }}
-                customCron={customCron}
-                onCustomCronChange={handleCustomCronChange}
-                customCronError={customCronError}
-                priority={priority}
-                onPriorityChange={(v) => {
-                  setPriority(v);
-                  markDirty();
-                }}
-                proxy={proxy}
-                onProxyChange={(v) => {
-                  setProxy(v);
-                  markDirty();
-                }}
-                syncTimeoutMinutes={syncTimeoutMinutes}
-                onSyncTimeoutChange={(v) => {
-                  setSyncTimeoutMinutes(v);
-                  markDirty();
+                storage={{
+                  itemId: editItem?.id ?? createdItemId,
+                  justCreated: !isEdit && !!createdItemId,
+                  onFinish: handleRequestClose,
+                  onToast,
+                  primaryPath,
+                  localPathOverride,
+                  onLocalPathOverrideChange: (v) => {
+                    setLocalPathOverride(v);
+                    markDirty();
+                  },
                 }}
               />
-            )}
-            {activeStep === 3 && (
-              <StorageStep
-                itemId={editItem?.id ?? createdItemId}
-                justCreated={!isEdit && !!createdItemId}
-                onFinish={handleRequestClose}
-                docks={docks}
-                onToast={onToast}
-                primaryPath={primaryPath}
-                localPathOverride={localPathOverride}
-                onLocalPathOverrideChange={(v) => {
-                  setLocalPathOverride(v);
-                  markDirty();
-                }}
-              />
+            ) : (
+              <>
+                <Stepper activeStep={activeStep} sx={{ mb: 3 }}>
+                  {steps.map((label, idx) => (
+                    <Step key={label} completed={idx < activeStep}>
+                      <StepLabel
+                        onClick={() => handleStepClick(idx)}
+                        sx={isStepClickable(idx) ? { cursor: 'pointer' } : undefined}
+                      >
+                        {label}
+                      </StepLabel>
+                    </Step>
+                  ))}
+                </Stepper>
+                {activeStep === 0 && (
+                  <BasicInfoStep
+                    repoOptions={repoOptions}
+                    selectedRepoId={selectedRepoId}
+                    onSelectRepo={handleRepoChange}
+                    identityLocked={identityLocked}
+                    itemType={itemType}
+                    onRequestItemTypeChange={handleItemTypeChange}
+                    docks={docks}
+                    dockId={dockId}
+                    onSelectDock={(v) => {
+                      setDockId(v);
+                      markDirty();
+                    }}
+                    primaryPath={primaryPath}
+                  />
+                )}
+                {activeStep === 1 && (
+                  <SyncContentStep
+                    itemType={itemType}
+                    branch={branch}
+                    onBranchChange={(v) => {
+                      setBranch(v);
+                      markDirty();
+                    }}
+                    branches={branches}
+                    branchLoading={branchLoading}
+                    defaultBranch={defaultBranch}
+                    branchError={branchError}
+                    branchErrorCategory={branchErrorCategory}
+                    truncated={truncated}
+                    hasMore={branchHasMore}
+                    onLoadMore={handleLoadMoreBranches}
+                    onSearchChange={handleBranchSearchChange}
+                    subdirectory={subdirectory}
+                    onSubdirectoryChange={(v) => {
+                      setSubdirectory(v);
+                      markDirty();
+                    }}
+                    sourceExcludeInput={sourceExcludeInput}
+                    onSourceExcludeInputChange={(v) => {
+                      setSourceExcludeInput(v);
+                      markDirty();
+                    }}
+                    onSourceExcludeAdd={handleSourceExcludeAdd}
+                    onSourceExcludeDelete={handleSourceExcludeDelete}
+                    sourceExcludePatterns={sourceExcludePatterns}
+                    mirror={mirror}
+                    onMirrorChange={(v) => {
+                      setMirror(v);
+                      markDirty();
+                    }}
+                    keepVersions={keepVersions}
+                    onKeepVersionsChange={(v) => {
+                      setKeepVersions(v);
+                      markDirty();
+                    }}
+                    platforms={platforms}
+                    onPlatformsChange={(v) => {
+                      setPlatforms(v);
+                      markDirty();
+                    }}
+                    architectures={architectures}
+                    onArchitecturesChange={(v) => {
+                      setArchitectures(v);
+                      markDirty();
+                    }}
+                    formats={formats}
+                    onFormatsChange={(v) => {
+                      setFormats(v);
+                      markDirty();
+                    }}
+                    includePatterns={includePatterns}
+                    onIncludePatternsChange={(v) => {
+                      setIncludePatterns(v);
+                      markDirty();
+                    }}
+                    excludePatterns={excludePatterns}
+                    onExcludePatternsChange={(v) => {
+                      setExcludePatterns(v);
+                      markDirty();
+                    }}
+                    checksumProtection={checksumProtection}
+                    onChecksumProtectionChange={(v) => {
+                      setChecksumProtection(v);
+                      markDirty();
+                    }}
+                    classifyLoading={classifyLoading}
+                    classifyResult={classifyResult}
+                    classifyError={classifyError}
+                    showClassifyResults={showClassifyResults}
+                    onAutoDetect={handleAutoDetect}
+                    sourceAdvancedDefaultExpanded={shouldExpandSourceAdvanced({
+                      mirror,
+                      sourceExcludePatterns,
+                    })}
+                    releaseAdvancedDefaultExpanded={shouldExpandReleaseAdvanced({
+                      includePatterns,
+                      excludePatterns,
+                      checksumProtection,
+                    })}
+                  />
+                )}
+                {activeStep === 2 && (
+                  <ExecutionStep
+                    syncFrequencyMode={syncFrequencyMode}
+                    onFrequencyModeChange={(v) => {
+                      setSyncFrequencyMode(v);
+                      markFrequencyTouched();
+                    }}
+                    customCron={customCron}
+                    onCustomCronChange={handleCustomCronChange}
+                    customCronError={customCronError}
+                    priority={priority}
+                    onPriorityChange={(v) => {
+                      setPriority(v);
+                      markDirty();
+                    }}
+                    proxy={proxy}
+                    onProxyChange={(v) => {
+                      setProxy(v);
+                      markDirty();
+                    }}
+                    syncTimeoutMinutes={syncTimeoutMinutes}
+                    onSyncTimeoutChange={(v) => {
+                      setSyncTimeoutMinutes(v);
+                      markDirty();
+                    }}
+                    advancedDefaultExpanded={shouldExpandExecutionAdvanced({
+                      priority,
+                      proxy,
+                      syncTimeoutMinutes,
+                    })}
+                  />
+                )}
+                {activeStep === 3 && (
+                  <StorageStep
+                    itemId={editItem?.id ?? createdItemId}
+                    justCreated={!isEdit && !!createdItemId}
+                    onFinish={handleRequestClose}
+                    docks={docks}
+                    onToast={onToast}
+                    primaryPath={primaryPath}
+                    localPathOverride={localPathOverride}
+                    onLocalPathOverrideChange={(v) => {
+                      setLocalPathOverride(v);
+                      markDirty();
+                    }}
+                  />
+                )}
+              </>
             )}
           </form>
         </DialogContent>
         <DialogActions>
           <Button onClick={handleRequestClose}>{t('cancel')}</Button>
-          {activeStep > 0 && <Button onClick={handleBack}>{t('stepperBack')}</Button>}
-          {activeStep < STEP_COUNT - 1 ? (
+          {editorMode === 'stepper' && activeStep > 0 && (
+            <Button onClick={handleBack}>{t('stepperBack')}</Button>
+          )}
+          {editorMode === 'stepper' && activeStep < STEP_COUNT - 1 ? (
             <Button variant="contained" onClick={handleNext} disabled={!isStepValid(activeStep)}>
               {t('stepperNext')}
             </Button>
@@ -846,7 +1026,7 @@ export function AddSyncItemModal({
             <Button
               variant="contained"
               onClick={() => void handleSubmit()}
-              disabled={!dockId || !selectedRepoId || submitting}
+              disabled={!isFormSubmittable(validationValues) || submitting}
             >
               {identityLocked ? t('save') : t('add')}
             </Button>

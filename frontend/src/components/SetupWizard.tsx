@@ -17,6 +17,7 @@ import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import { FolderPickerModal } from './FolderPickerModal';
 import { FormField } from './shared';
+import { systemDrive } from './shared/systemDrive';
 import { usePathValidation } from '../hooks/usePathValidation';
 import { isWindowsPlatform, getPathSeparator } from '../utils/platform';
 import { logger } from '../utils/logger';
@@ -45,12 +46,12 @@ function categorizeError(msg: string): ErrorCategory {
 }
 
 function getDefaultRepoPath(): string {
-  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\RepoHarbor` : '~/RepoHarbor';
+  return isWindowsPlatform() ? `${systemDrive()}\\RepoHarbor` : '~/RepoHarbor';
 }
 
 function getDefaultDockPath(): string {
   const sep = getPathSeparator();
-  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\RepoHarbor${sep}default` : `~/RepoHarbor${sep}default`;
+  return isWindowsPlatform() ? `${systemDrive()}\\RepoHarbor${sep}default` : `~/RepoHarbor${sep}default`;
 }
 
 function WizardStepIcon(props: StepIconProps) {

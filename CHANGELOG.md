@@ -13,15 +13,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Repository branches: the branch list endpoint accepts `page` and `search` query parameters and reports the repository `default_branch`; the sync-item editor picks the repository's default branch instead of hardcoded `main`, supports keyword search, lazy page loading and manual branch entry, and creating a sync item without a branch on a repository that has no default branch now returns a clear 400 error
 - List sorting: the repository list gained an "Added At" column and the list and the sync-item list now persist the user's chosen sort column and direction per browser (localStorage); the sync-item list's "Last Synced" column is now sortable
 - Global default sync frequency and sync-item editor preference: a new settings field applies a fallback sync frequency when a dock has no default of its own at item-creation time, and a second setting chooses the stepper or single-page editor layout
+- Sync-item editor single-page mode: a new `sync_item_editor_mode` preference (`stepper` default, `single-page` alternative) renders all sync-item fields on one scrolling page with identity, content, execution, advanced and storage sections; both modes share the same field set and validation rules extracted into `AddSyncItemModal/validate.ts`
+- Collapsible "Advanced" accordions in the sync-item editor: low-frequency source fields (mirror, exclude patterns), release fields (include/exclude patterns, checksum protection) and execution fields (priority, timeout, proxy) are collapsed by default and auto-expand when editing an item that already has non-default values
 
 ### Changed
 
 - Default sort for the repository list is now "Added At" descending (the just-added repo lands on top); the sync-item list defaults to "Last Synced" descending so the most recent or next-due items are visible first
 - Sync-item creation frequency fallback chain: an explicit value (including explicit null = manual) wins, then the dock default, then the new global default, then manual
 
+### Changed
+
+- Sync-item editor validation is now shared between stepper and single-page modes via pure functions in `AddSyncItemModal/validate.ts` (`validateField`, `validateStep`, `collectFieldErrors`, `isFormSubmittable`), so the two modes can never drift apart
+
 ### Fixed
 
 - Settings and list layouts: the account and size filter labels no longer overlap their values, search boxes gained a clear button, the task-history date filter shows a localized placeholder with floating labels instead of a mixed-language one, settings rows align consistently, and the settings button rows no longer wrap or vary in height — action buttons carry icons uniformly; the dock default sync frequency is a preset dropdown instead of free text
+- Dev mode crash: `SetupWizard` and `FolderPickerModal` accessed `process.env.SystemDrive` directly, which crashed `npm run dev` in the browser where `process` is undefined; a new `systemDrive()` helper reads it defensively and falls back to `C:`
 
 ## [1.9.0] - 2026-12-28
 

@@ -1,4 +1,7 @@
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Box,
   FormControl,
   FormHelperText,
@@ -7,6 +10,7 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
+import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined';
 import { FormField } from '../../shared/FormField';
 import { useConfig } from '../../../context/ConfigContext';
 import {
@@ -28,11 +32,15 @@ export function ExecutionStep(props: {
   onProxyChange: (v: string) => void;
   syncTimeoutMinutes: string;
   onSyncTimeoutChange: (v: string) => void;
+  /** When true (e.g. editing an item with non-default advanced values) the
+   *  advanced section starts expanded so the editor sees them right away. */
+  advancedDefaultExpanded?: boolean;
 }) {
   const { t } = useConfig();
 
   return (
     <>
+      {/* sync_frequency is the most-used execution field — it sits on top. */}
       <Box sx={{ mb: 2 }}>
         <FormField label={t('syncFrequency')} helpText={t('syncFrequencyHint')}>
           <FormControl fullWidth>
@@ -64,49 +72,61 @@ export function ExecutionStep(props: {
         </FormField>
       </Box>
 
-      <Box sx={{ mb: 2 }}>
-        <FormField label={t('priority')} helpText={t('priorityHint')}>
-          <FormControl fullWidth>
-            <Select
-              value={props.priority}
-              onChange={(e) => props.onPriorityChange(Number(e.target.value))}
-            >
-              {PRIORITY_OPTIONS.map((opt) => (
-                <MenuItem key={opt.value} value={opt.value}>
-                  {t(opt.labelKey)}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-        </FormField>
-      </Box>
+      {/* Low-frequency execution fields (priority / timeout / proxy) live in a
+          collapsed "Advanced" accordion so the common path stays short. */}
+      <Accordion
+        defaultExpanded={props.advancedDefaultExpanded}
+        slotProps={{ transition: { unmountOnExit: true } }}
+      >
+        <AccordionSummary expandIcon={<ExpandMoreOutlined />}>
+          <Typography variant="subtitle2">{t('advancedSectionTitle')}</Typography>
+        </AccordionSummary>
+        <AccordionDetails>
+          <Box sx={{ mb: 2 }}>
+            <FormField label={t('priority')} helpText={t('priorityHint')}>
+              <FormControl fullWidth>
+                <Select
+                  value={props.priority}
+                  onChange={(e) => props.onPriorityChange(Number(e.target.value))}
+                >
+                  {PRIORITY_OPTIONS.map((opt) => (
+                    <MenuItem key={opt.value} value={opt.value}>
+                      {t(opt.labelKey)}
+                    </MenuItem>
+                  ))}
+                </Select>
+              </FormControl>
+            </FormField>
+          </Box>
 
-      <Box sx={{ mb: 2 }}>
-        <FormField label={t('releaseSyncTimeout')} helpText={t('releaseSyncTimeoutHint')}>
-          <TextField
-            fullWidth
-            type="number"
-            slotProps={{ htmlInput: { min: 1 } }}
-            placeholder="10"
-            value={props.syncTimeoutMinutes}
-            onChange={(e) => props.onSyncTimeoutChange(e.target.value)}
-          />
-        </FormField>
-      </Box>
+          <Box sx={{ mb: 2 }}>
+            <FormField label={t('releaseSyncTimeout')} helpText={t('releaseSyncTimeoutHint')}>
+              <TextField
+                fullWidth
+                type="number"
+                slotProps={{ htmlInput: { min: 1 } }}
+                placeholder="10"
+                value={props.syncTimeoutMinutes}
+                onChange={(e) => props.onSyncTimeoutChange(e.target.value)}
+              />
+            </FormField>
+          </Box>
 
-      <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, color: 'text.secondary' }}>
-        {t('networkAccessGroup')}
-      </Typography>
-      <Box sx={{ mb: 2 }}>
-        <FormField label={t('proxyField')} helpText={t('proxyFieldHint')}>
-          <TextField
-            fullWidth
-            placeholder="http://127.0.0.1:7890"
-            value={props.proxy}
-            onChange={(e) => props.onProxyChange(e.target.value)}
-          />
-        </FormField>
-      </Box>
+          <Typography variant="subtitle2" sx={{ mt: 2, mb: 1, color: 'text.secondary' }}>
+            {t('networkAccessGroup')}
+          </Typography>
+          <Box sx={{ mb: 2 }}>
+            <FormField label={t('proxyField')} helpText={t('proxyFieldHint')}>
+              <TextField
+                fullWidth
+                placeholder="http://127.0.0.1:7890"
+                value={props.proxy}
+                onChange={(e) => props.onProxyChange(e.target.value)}
+              />
+            </FormField>
+          </Box>
+        </AccordionDetails>
+      </Accordion>
     </>
   );
 }

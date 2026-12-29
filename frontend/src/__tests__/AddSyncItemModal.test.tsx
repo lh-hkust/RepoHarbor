@@ -120,7 +120,7 @@ vi.mock('../context/ConfigContext', () => {
   // (destination reload) must not refetch on every keystroke.
   const t = (key: string) => key;
   return {
-    useConfig: () => ({ t }),
+    useConfig: () => ({ t, settings: null }),
   };
 });
 
@@ -409,6 +409,10 @@ describe('AddSyncItemModal', () => {
     const user = userEvent.setup();
     renderWithTheme(<AddSyncItemModal {...defaultProps()} />);
     await navigateToFrequencyStep(user);
+    // The advanced accordion is collapsed by default in create mode; expand
+    // it to reach the proxy field and network access group inside.
+    const advancedSummary = screen.getByText('advancedSectionTitle');
+    await user.click(advancedSummary);
     expect(screen.getByText('networkAccessGroup')).toBeInTheDocument();
     expect(screen.getByText('proxyField')).toBeInTheDocument();
     // The sync timeout stays above the group title in the DOM: it belongs to

@@ -1,4 +1,7 @@
 import {
+  Accordion,
+  AccordionDetails,
+  AccordionSummary,
   Autocomplete,
   Box,
   Button,
@@ -17,6 +20,7 @@ import {
   Typography,
 } from '@mui/material';
 import AddOutlined from '@mui/icons-material/AddOutlined';
+import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined';
 import type { ClassifyResponse } from '../../../domain';
 import { FormField } from '../../shared/FormField';
 import { useConfig } from '../../../context/ConfigContext';
@@ -62,6 +66,12 @@ export function SyncContentStep(props: {
   classifyError: string | null;
   showClassifyResults: boolean;
   onAutoDetect: () => void;
+  /** When true, the source advanced section (mirror / exclude_patterns)
+   *  starts expanded. */
+  sourceAdvancedDefaultExpanded?: boolean;
+  /** When true, the release advanced section (include/exclude patterns,
+   *  checksum_protection) starts expanded. */
+  releaseAdvancedDefaultExpanded?: boolean;
 }) {
   const { t } = useConfig();
   const {
@@ -197,58 +207,74 @@ export function SyncContentStep(props: {
           </FormField>
         </Box>
 
-        <Box sx={{ mb: 2 }}>
-          <FormField label={t('excludePatterns')} helpText={t('sourceExcludePatternsHint')}>
-            <TextField
-              fullWidth
-              placeholder="*.log, node_modules/"
-              value={sourceExcludeInput}
-              onChange={(e) => onSourceExcludeInputChange(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  onSourceExcludeAdd();
-                }
-              }}
-              slotProps={{
-                input: {
-                  endAdornment: (
-                    <InputAdornment position="end">
-                      <IconButton onClick={onSourceExcludeAdd} edge="end" size="small">
-                        <AddOutlined />
-                      </IconButton>
-                    </InputAdornment>
-                  ),
-                },
-              }}
-            />
-            {sourceExcludePatterns.length > 0 && (
-              <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 1 }}>
-                {sourceExcludePatterns.map((pattern) => (
-                  <Chip
-                    key={pattern}
-                    label={pattern}
-                    size="small"
-                    onDelete={() => onSourceExcludeDelete(pattern)}
-                  />
-                ))}
-              </Box>
-            )}
-          </FormField>
-        </Box>
+        {/* Low-frequency source fields (exclude_patterns / mirror) live in a
+            collapsed "Advanced" accordion so the common path stays short. */}
+        <Accordion
+          defaultExpanded={props.sourceAdvancedDefaultExpanded}
+          slotProps={{ transition: { unmountOnExit: true } }}
+        >
+          <AccordionSummary expandIcon={<ExpandMoreOutlined />}>
+            <Typography variant="subtitle2">{t('advancedSectionTitle')}</Typography>
+          </AccordionSummary>
+          <AccordionDetails>
+            <Box sx={{ mb: 2 }}>
+              <FormField label={t('excludePatterns')} helpText={t('sourceExcludePatternsHint')}>
+                <TextField
+                  fullWidth
+                  placeholder="*.log, node_modules/"
+                  value={sourceExcludeInput}
+                  onChange={(e) => onSourceExcludeInputChange(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onSourceExcludeAdd();
+                    }
+                  }}
+                  slotProps={{
+                    input: {
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton onClick={onSourceExcludeAdd} edge="end" size="small">
+                            <AddOutlined />
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                    },
+                  }}
+                />
+                {sourceExcludePatterns.length > 0 && (
+                  <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, mt: 1 }}>
+                    {sourceExcludePatterns.map((pattern) => (
+                      <Chip
+                        key={pattern}
+                        label={pattern}
+                        size="small"
+                        onDelete={() => onSourceExcludeDelete(pattern)}
+                      />
+                    ))}
+                  </Box>
+                )}
+              </FormField>
+            </Box>
 
-        <Box sx={{ mb: 2 }}>
-          <FormControlLabel
-            control={
-              <Checkbox checked={mirror} onChange={(e) => onMirrorChange(e.target.checked)} />
-            }
-            label={t('mirrorMode')}
-          />
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-            {t('mirrorModeHint')}
-          </Typography>
-        </Box>
+            <Box sx={{ mb: 2 }}>
+              <FormControlLabel
+                control={
+                  <Checkbox checked={mirror} onChange={(e) => onMirrorChange(e.target.checked)} />
+                }
+                label={t('mirrorMode')}
+              />
+              <Typography
+                variant="caption"
+                color="text.secondary"
+                sx={{ display: 'block', mt: 0.5 }}
+              >
+                {t('mirrorModeHint')}
+              </Typography>
+            </Box>
+          </AccordionDetails>
+        </Accordion>
       </>
     );
   }
@@ -386,44 +412,66 @@ export function SyncContentStep(props: {
           />
         </FormField>
       </Box>
-      <Box sx={{ mb: 2 }}>
-        <FormField label={t('releaseIncludePatterns')} helpText={t('releaseIncludePatternsHint')}>
-          <TextField
-            fullWidth
-            multiline
-            rows={2}
-            placeholder=".*windows.*"
-            value={props.includePatterns}
-            onChange={(e) => props.onIncludePatternsChange(e.target.value)}
-          />
-        </FormField>
-      </Box>
-      <Box sx={{ mb: 2 }}>
-        <FormField label={t('releaseExcludePatterns')} helpText={t('releaseExcludePatternsHint')}>
-          <TextField
-            fullWidth
-            multiline
-            rows={2}
-            placeholder=".*-debug.*"
-            value={props.excludePatterns}
-            onChange={(e) => props.onExcludePatternsChange(e.target.value)}
-          />
-        </FormField>
-      </Box>
-      <Box sx={{ mb: 2 }}>
-        <FormControlLabel
-          control={
-            <Checkbox
-              checked={props.checksumProtection}
-              onChange={(e) => props.onChecksumProtectionChange(e.target.checked)}
+      {/* Low-frequency release fields (include/exclude patterns,
+          checksum_protection) live in a collapsed "Advanced" accordion. */}
+      <Accordion
+        defaultExpanded={props.releaseAdvancedDefaultExpanded}
+        slotProps={{ transition: { unmountOnExit: true } }}
+      >
+        <AccordionSummary expandIcon={<ExpandMoreOutlined />}>
+          <Typography variant="subtitle2">{t('advancedSectionTitle')}</Typography>
+        </AccordionSummary>
+        <AccordionDetails>
+          <Box sx={{ mb: 2 }}>
+            <FormField
+              label={t('releaseIncludePatterns')}
+              helpText={t('releaseIncludePatternsHint')}
+            >
+              <TextField
+                fullWidth
+                multiline
+                rows={2}
+                placeholder=".*windows.*"
+                value={props.includePatterns}
+                onChange={(e) => props.onIncludePatternsChange(e.target.value)}
+              />
+            </FormField>
+          </Box>
+          <Box sx={{ mb: 2 }}>
+            <FormField
+              label={t('releaseExcludePatterns')}
+              helpText={t('releaseExcludePatternsHint')}
+            >
+              <TextField
+                fullWidth
+                multiline
+                rows={2}
+                placeholder=".*-debug.*"
+                value={props.excludePatterns}
+                onChange={(e) => props.onExcludePatternsChange(e.target.value)}
+              />
+            </FormField>
+          </Box>
+          <Box sx={{ mb: 2 }}>
+            <FormControlLabel
+              control={
+                <Checkbox
+                  checked={props.checksumProtection}
+                  onChange={(e) => props.onChecksumProtectionChange(e.target.checked)}
+                />
+              }
+              label={t('releaseChecksumProtection')}
             />
-          }
-          label={t('releaseChecksumProtection')}
-        />
-        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-          {t('releaseChecksumProtectionHint')}
-        </Typography>
-      </Box>
+            <Typography
+              variant="caption"
+              color="text.secondary"
+              sx={{ display: 'block', mt: 0.5 }}
+            >
+              {t('releaseChecksumProtectionHint')}
+            </Typography>
+          </Box>
+        </AccordionDetails>
+      </Accordion>
     </>
   );
 }

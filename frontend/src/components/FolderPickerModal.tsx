@@ -28,6 +28,7 @@ import { toastError } from '../utils/errorMapping';
 import type { DirEntry } from '../domain';
 import { logger } from '../utils/logger';
 import { isWindowsPlatform } from '../utils/platform';
+import { systemDrive } from './shared/systemDrive';
 
 interface DriveInfo {
   drive: string;
@@ -36,7 +37,7 @@ interface DriveInfo {
 }
 
 function getDefaultBrowsePath(): string {
-  return isWindowsPlatform() ? `${process.env.SystemDrive || 'C:'}\\` : '/';
+  return isWindowsPlatform() ? `${systemDrive()}\\` : '/';
 }
 
 function formatBytes(bytes: number): string {
@@ -259,7 +260,7 @@ const [selecting, setSelecting] = useState(false);
     if (!isWindows || drives.length === 0) return '';
     const match = path.match(/^([A-Za-z]:[\\/])/);
     if (match) return match[1];
-    return drives[0]?.drive || `${process.env.SystemDrive || 'C:'}\\`;
+    return drives[0]?.drive || `${systemDrive()}\\`;
   })();
 
   return (
