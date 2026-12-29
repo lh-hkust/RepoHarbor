@@ -1635,7 +1635,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                               value={tokenInputs[p.platform] || ''}
                               onChange={e => setTokenInputs({ ...tokenInputs, [p.platform]: e.target.value })}
                             />
-                            <Button size="small" variant="outlined" onClick={() => validateToken(p.platform)} disabled={!!tokenValidating[p.platform]} startIcon={tokenValidating[p.platform] ? undefined : <CheckCircleOutlined />}>
+                            <Button size="small" variant="outlined" onClick={() => validateToken(p.platform)} disabled={!!tokenValidating[p.platform]} startIcon={tokenValidating[p.platform] ? undefined : <CheckCircleOutlined />} sx={{ flexShrink: 0, minWidth: 'max-content' }}>
                               {tokenValidating[p.platform] ? <CircularProgress size={18} /> : t('validateToken')}
                             </Button>
                           </Box>
@@ -2019,7 +2019,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <FormField label={t('cacheDirPath')} helpText={t('cacheDirPathHelp')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth value={settings.cache_dir_path || ''} onChange={e => { setSettings({ ...settings, cache_dir_path: e.target.value }); markDirty('advanced'); }} placeholder={t('cacheDirPathPlaceholder')} />
-                    <Button variant="outlined" onClick={() => setShowCachePathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
+                    <Button variant="outlined" onClick={() => setShowCachePathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />} sx={{ flexShrink: 0, minWidth: 'max-content' }}>{t('browse')}</Button>
                   </Box>
                 </FormField>
                 <FormField label={t('cacheCleanupInterval')}>
@@ -2069,7 +2069,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth type="password" placeholder={settings.llm_api_key_set ? t('llmApiKeyPlaceholderConfigured') : t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => { setSettings({ ...settings, llm_api_key: e.target.value }); markDirty('advanced'); }} />
                     {settings.llm_api_key_set && (
-                      <Button variant="outlined" size="small" color="error" onClick={() => { setSettings({ ...settings, llm_api_key: '' }); markDirty('advanced'); }} startIcon={<DeleteOutline />}>
+                      <Button variant="outlined" size="small" color="error" onClick={() => { setSettings({ ...settings, llm_api_key: '' }); markDirty('advanced'); }} startIcon={<DeleteOutline />} sx={{ flexShrink: 0, minWidth: 'max-content' }}>
                         {t('llmApiKeyRemove')}
                       </Button>
                     )}

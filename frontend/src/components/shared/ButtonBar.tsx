@@ -32,6 +32,11 @@ export function ButtonBar({ children, wrap = false, sx }: ButtonBarProps) {
           size: 'small',
           whiteSpace: 'nowrap',
           minHeight: 36,
+          // A button never compresses below its content width: a squeezed
+          // MUI button stacks the icon above the text and turns into a tall
+          // square, which is exactly what this bar exists to prevent.
+          flexShrink: 0,
+          minWidth: 'max-content',
         },
         ...sx,
       }}
@@ -54,5 +59,7 @@ export const buttonBarSx: SxProps<Theme> = {
   '& .MuiButton-root': {
     whiteSpace: 'nowrap',
     minHeight: 36,
+    flexShrink: 0,
+    minWidth: 'max-content',
   },
 };
