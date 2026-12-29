@@ -34,7 +34,15 @@ async fn add_repo_to_dock(state: &Arc<AppState>, dock_id: &str, repo_id: &str) -
         .uri(format!("/api/docks/{dock_id}/repositories"))
         .header("content-type", "application/json")
         .body(Body::from(
-            serde_json::json!({"repo_id": repo_id, "create_default_sync_items": true}).to_string(),
+            // The fixture repository carries no DB default_branch, so the
+            // request names the branch explicitly — the route rejects a
+            // branchless add for a repository without a default branch.
+            serde_json::json!({
+                "repo_id": repo_id,
+                "create_default_sync_items": true,
+                "default_branch": "main"
+            })
+            .to_string(),
         ))
         .unwrap();
     let resp = app.oneshot(req).await.unwrap();
