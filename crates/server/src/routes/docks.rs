@@ -1485,6 +1485,45 @@ pub async fn add_repo_to_dock(
                     "branch is required when the repository has no default branch".to_string(),
                 )
             })?;
+        // D-05: the default sync item's frequency falls back to the dock's
+        // default_sync_frequency, then the global settings default, then
+        // manual — same chain as the create-item endpoint. An invalid dock or
+        // global default is ignored (the item stays manual).
+        let global_default = state
+            .settings
+            .read()
+            .unwrap_or_else(|e| {
+                tracing::warn!("docks: settings RwLock poisoned, recovering");
+                e.into_inner()
+            })
+            .default_sync_frequency
+            .clone();
+        let sync_frequency = match dock.default_sync_frequency.as_deref() {
+            Some(freq) if !freq.is_empty() && scheduler::parse_frequency(freq).is_some() => {
+                Some(freq.to_string())
+            }
+            Some(freq) if !freq.is_empty() => {
+                tracing::warn!(
+                    dock_id = %dock_id,
+                    frequency = %freq,
+                    "docks: ignoring invalid dock default_sync_frequency, item stays manual"
+                );
+                match global_default.as_deref() {
+                    Some(gfreq)
+                        if !gfreq.is_empty() && scheduler::parse_frequency(gfreq).is_some() =>
+                    {
+                        Some(gfreq.to_string())
+                    }
+                    _ => None,
+                }
+            }
+            _ => match global_default.as_deref() {
+                Some(gfreq) if !gfreq.is_empty() && scheduler::parse_frequency(gfreq).is_some() => {
+                    Some(gfreq.to_string())
+                }
+                _ => None,
+            },
+        };
         item_db
             .create(NewSyncItem {
                 repo_id: req.repo_id.clone(),
@@ -1497,7 +1536,7 @@ pub async fn add_repo_to_dock(
                 exclude_patterns: vec![],
                 release_filter: None,
                 local_path_override: None,
-                sync_frequency: None,
+                sync_frequency,
                 sync_timeout_seconds: None,
                 dirty: false,
                 dirty_old_path: None,

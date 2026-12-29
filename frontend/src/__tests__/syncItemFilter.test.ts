@@ -244,4 +244,50 @@ describe('compareSyncItems / sortSyncItems', () => {
     expect(desc.map(i => i.id)).toEqual(['item-1', 'item-3', 'item-2']);
     expect(input.map(i => i.id)).toEqual(['item-1', 'item-2', 'item-3']);
   });
+
+  describe('last_synced_at / created_at sort', () => {
+    const early = makeItem({
+      id: 'ts-1', repo_id: 'repo-z', dock_id: 'dock-1', item_type: 'source',
+      branch: 'a', storage_size: 1,
+      last_synced_at: '2026-01-01T00:00:00Z',
+      created_at: '2026-01-01T00:00:00Z',
+    });
+    const late = makeItem({
+      id: 'ts-2', repo_id: 'repo-z', dock_id: 'dock-1', item_type: 'source',
+      branch: 'b', storage_size: 1,
+      last_synced_at: '2026-06-01T00:00:00Z',
+      created_at: '2026-06-01T00:00:00Z',
+    });
+    const never = makeItem({
+      id: 'ts-3', repo_id: 'repo-z', dock_id: 'dock-1', item_type: 'source',
+      branch: 'c', storage_size: 1,
+      last_synced_at: null,
+      created_at: '',
+    });
+
+    it('last_synced_at asc: earlier first, nulls last', () => {
+      const out = sortSyncItems([never, late, early], 'last_synced_at', 'asc', lookup);
+      expect(out.map(i => i.id)).toEqual(['ts-1', 'ts-2', 'ts-3']);
+    });
+
+    it('last_synced_at desc: later first, nulls still last', () => {
+      const out = sortSyncItems([never, early, late], 'last_synced_at', 'desc', lookup);
+      expect(out.map(i => i.id)).toEqual(['ts-2', 'ts-1', 'ts-3']);
+    });
+
+    it('created_at asc: earlier first, nulls last', () => {
+      const out = sortSyncItems([never, late, early], 'created_at', 'asc', lookup);
+      expect(out.map(i => i.id)).toEqual(['ts-1', 'ts-2', 'ts-3']);
+    });
+
+    it('created_at desc: later first, nulls still last', () => {
+      const out = sortSyncItems([never, early, late], 'created_at', 'desc', lookup);
+      expect(out.map(i => i.id)).toEqual(['ts-2', 'ts-1', 'ts-3']);
+    });
+
+    it('compareSyncItems last_synced_at: null sorts after a date', () => {
+      expect(compareSyncItems(early, never, 'last_synced_at', lookup)).toBeLessThan(0);
+      expect(compareSyncItems(never, early, 'last_synced_at', lookup)).toBeGreaterThan(0);
+    });
+  });
 });

@@ -827,6 +827,8 @@ pub fn config_to_settings(config: &Config) -> Settings {
         cache_cleanup_interval: 0,
         last_cache_cleanup: None,
         open_browser_on_tray_fail: Some(true),
+        default_sync_frequency: None,
+        sync_item_editor_mode: None,
     }
 }
 

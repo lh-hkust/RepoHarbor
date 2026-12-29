@@ -37,6 +37,7 @@ import { formatDateTime } from '../utils/formatDateTime';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations } from '../hooks/useBatchOperations';
 import { ACCOUNT_FILTER_PARAMS, useAccountRepoFilter } from '../hooks/useAccountRepoFilter';
+import { useSortPreference } from '../hooks/useSortPreference';
 import { SYNC_TERMINAL_EVENT_TYPES, TASK_PARKED_STATUSES, isTaskFailureEvent } from '../domain';
 import { RepositoryStatusChip } from './RepositoryStatusChip';
 import { logger } from '../utils/logger';
@@ -94,8 +95,16 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState(searchParams.get('search') ?? '');
   const [selectedDock, setSelectedDock] = useState<string | null>(null);
-  const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
-  const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
+  // D-01/D-02: the repo list sort is persisted per browser (the user's last
+  // choice survives a refresh). Default is created_at desc — the repo just
+  // added is at the top, the most common next step being to configure it.
+  const [sortPreference, setSortPreference] = useSortPreference<'name' | 'dock' | 'status' | 'size' | 'created_at'>(
+    'repoharbor:repoListSort',
+    'created_at',
+    'desc',
+  );
+  const sortBy = sortPreference.by;
+  const sortOrder = sortPreference.order;
   const [selectedRepoIds, setSelectedRepoIds] = useState<string[]>([]);
   const [sizeRangeFilter, setSizeRangeFilter] = useState<'all' | 'lt1gb' | '1to10gb' | 'gt10gb'>('all');
   // LF-T2: the page and its size live in the URL the way the account filter
@@ -355,11 +364,32 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const sortedRepos = useMemo(() => {
     return [...filteredRepos].sort((a, b) => {
       let cmp = 0;
+      let nullsLast = false;
       switch (sortBy) {
         case 'name': cmp = a.repo.localeCompare(b.repo); break;
         case 'dock': cmp = (a.dock_names[0] || '').localeCompare(b.dock_names[0] || ''); break;
         case 'status': cmp = (STATUS_PRIORITY[a.aggregated_status] ?? 4) - (STATUS_PRIORITY[b.aggregated_status] ?? 4); break;
         case 'size': cmp = a.total_size - b.total_size; break;
+        case 'created_at': {
+          nullsLast = true;
+          const ta = a.created_at ? new Date(a.created_at).getTime() : NaN;
+          const tb = b.created_at ? new Date(b.created_at).getTime() : NaN;
+          const aNull = !Number.isFinite(ta);
+          const bNull = !Number.isFinite(tb);
+          if (aNull && bNull) cmp = 0;
+          else if (aNull) cmp = 1;
+          else if (bNull) cmp = -1;
+          else cmp = ta - tb;
+          break;
+        }
+      }
+      // For nullsLast columns, a null row stays after a dated row in both
+      // directions (the negation below does not flip the null sentinel).
+      if (nullsLast) {
+        const aNull = sortBy === 'created_at' && !a.created_at;
+        const bNull = sortBy === 'created_at' && !b.created_at;
+        if (aNull !== bNull) return aNull ? 1 : -1;
+        if (aNull && bNull) return 0;
       }
       return sortOrder === 'asc' ? cmp : -cmp;
     });
@@ -431,12 +461,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     }, { replace: true });
   }, [setSearchParams]);
 
-  const handleSort = (column: 'name' | 'dock' | 'status' | 'size') => {
+  const handleSort = (column: 'name' | 'dock' | 'status' | 'size' | 'created_at') => {
     if (sortBy === column) {
-      setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
+      setSortPreference(prev => ({ by: prev.by, order: prev.order === 'asc' ? 'desc' : 'asc' }));
     } else {
-      setSortBy(column);
-      setSortOrder('desc');
+      setSortPreference({ by: column, order: 'desc' });
     }
     resetPage();
   };

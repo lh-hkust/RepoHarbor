@@ -365,6 +365,16 @@ pub struct Settings {
     pub cache_cleanup_interval: u32,
     pub last_cache_cleanup: Option<String>,
     pub open_browser_on_tray_fail: Option<bool>,
+    /// Global default sync frequency applied when a dock has no default of its
+    /// own at item-creation time. `None`/empty means manual. Backward
+    /// compatible: old state without the field deserializes to `None`.
+    #[serde(default)]
+    pub default_sync_frequency: Option<String>,
+    /// Preferred sync-item editor surface: `"stepper"` (default) or
+    /// `"single-page"`. Backward compatible: old state → `None`, treated as
+    /// `"stepper"` by the frontend.
+    #[serde(default)]
+    pub sync_item_editor_mode: Option<String>,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -556,6 +566,8 @@ impl Settings {
                 .get("open_browser_on_tray_fail")
                 .map(|v| is_truthy_str(v))
                 .or(Some(true)),
+            default_sync_frequency: parse("default_sync_frequency")?,
+            sync_item_editor_mode: parse("sync_item_editor_mode")?,
         })
     }
 }
@@ -610,6 +622,8 @@ impl Default for Settings {
             cache_cleanup_interval: 0,
             last_cache_cleanup: None,
             open_browser_on_tray_fail: Some(true),
+            default_sync_frequency: None,
+            sync_item_editor_mode: None,
         }
     }
 }
@@ -818,6 +832,34 @@ mod settings_tests {
             "expected SettingsParse for listen_port, got {:?}",
             err
         );
+    }
+
+    #[test]
+    fn test_settings_default_sync_frequency_and_editor_mode_absent() {
+        let s = Settings::default();
+        assert_eq!(s.default_sync_frequency, None);
+        assert_eq!(s.sync_item_editor_mode, None);
+    }
+
+    #[test]
+    fn test_from_map_parses_default_sync_frequency_and_editor_mode() {
+        let mut map = std::collections::HashMap::new();
+        map.insert("default_sync_frequency".to_string(), "1h".to_string());
+        map.insert(
+            "sync_item_editor_mode".to_string(),
+            "single-page".to_string(),
+        );
+        let s = Settings::from_map(&map).unwrap();
+        assert_eq!(s.default_sync_frequency.as_deref(), Some("1h"));
+        assert_eq!(s.sync_item_editor_mode.as_deref(), Some("single-page"));
+    }
+
+    #[test]
+    fn test_from_map_default_sync_frequency_and_editor_mode_absent_returns_none() {
+        let map = std::collections::HashMap::new();
+        let s = Settings::from_map(&map).unwrap();
+        assert_eq!(s.default_sync_frequency, None);
+        assert_eq!(s.sync_item_editor_mode, None);
     }
 }
 

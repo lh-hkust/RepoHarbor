@@ -688,6 +688,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
         scheduled_checksum_action: settings.scheduled_checksum_action,
         disk_space_threshold_gb: settings.disk_space_threshold_gb,
         scheduler_interval_secs: schedulerInterval,
+        default_sync_frequency: settings.default_sync_frequency ?? null,
       });
       await refresh();
       const updated = await api.getSettings();
@@ -1547,6 +1548,12 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <MenuItem value="settings">{t('navSettings')}</MenuItem>
               </Select>
             </FormField>
+            <FormField label={t('syncItemEditorMode')} helpText={t('syncItemEditorModeHint')}>
+              <Select size="small" value={settings.sync_item_editor_mode || 'stepper'} onChange={e => handleInstantSave('sync_item_editor_mode', e.target.value)}>
+                <MenuItem value="stepper">{t('editorModeStepper')}</MenuItem>
+                <MenuItem value="single-page">{t('editorModeSinglePage')}</MenuItem>
+              </Select>
+            </FormField>
             <Box id="setting-auto-start" sx={highlightedSetting === 'setting-auto-start' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
             <FormField label={t('autoStart')} helpText={isLinuxServer ? t('platformNotSupported') : undefined}>
               <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
@@ -1762,6 +1769,50 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 </FormField>
                 <FormField id="setting-disk-space-threshold" label={t('diskSpaceThreshold')} helpText={t('diskSpaceThresholdHint')}>
                   <TextField size="small" type="number" sx={{ width: t => t.spacing(15) }} inputProps={{ min: 1 }} value={settings.disk_space_threshold_gb ?? 1} onChange={e => { setSettings({ ...settings, disk_space_threshold_gb: safeNumber(e.target.value, settings.disk_space_threshold_gb ?? 1) }); markDirty('sync'); }} />
+                </FormField>
+                <FormField id="setting-default-sync-frequency" label={t('defaultSyncFrequencyGlobal')} helpText={t('dockDefaultSyncFrequencyHint')}>
+                  <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                    <FilterSelect
+                      label={t('defaultSyncFrequencyGlobal')}
+                      value={(() => {
+                        const f = settings.default_sync_frequency || '';
+                        if (f === '' || f === MANUAL_FREQUENCY_VALUE) return MANUAL_FREQUENCY_VALUE;
+                        const isPreset = FREQUENCY_OPTIONS.some(o => o.value === f);
+                        return isPreset ? f : CUSTOM_FREQUENCY_VALUE;
+                      })()}
+                      onChange={(v) => {
+                        if (v === CUSTOM_FREQUENCY_VALUE) {
+                          setSettings({ ...settings, default_sync_frequency: '' });
+                        } else if (v === MANUAL_FREQUENCY_VALUE) {
+                          setSettings({ ...settings, default_sync_frequency: '' });
+                        } else {
+                          setSettings({ ...settings, default_sync_frequency: v });
+                        }
+                        markDirty('sync');
+                      }}
+                      minWidth={180}
+                      ariaLabel={t('defaultSyncFrequencyGlobal')}
+                    >
+                      {FREQUENCY_OPTIONS.map((opt) => (
+                        <MenuItem key={opt.value} value={opt.value}>{t(opt.labelKey)}</MenuItem>
+                      ))}
+                    </FilterSelect>
+                    {(() => {
+                      const f = settings.default_sync_frequency || '';
+                      const isPreset = FREQUENCY_OPTIONS.some(o => o.value === f);
+                      const isManualOrEmpty = f === '' || f === MANUAL_FREQUENCY_VALUE;
+                      if (isManualOrEmpty || isPreset) return null;
+                      return (
+                        <TextField
+                          size="small"
+                          value={f}
+                          onChange={e => { setSettings({ ...settings, default_sync_frequency: e.target.value }); markDirty('sync'); }}
+                          placeholder={t('dockDefaultSyncFrequencyHint')}
+                          sx={{ flexGrow: 1, minWidth: 140 }}
+                        />
+                      );
+                    })()}
+                  </Box>
                 </FormField>
                 <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
                   <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleProgramSave()) clearDirty('sync'); }} disabled={savingSync}>{savingSync ? t('saving') : t('save')}</Button>

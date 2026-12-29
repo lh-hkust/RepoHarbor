@@ -78,16 +78,34 @@ export function syncItemMatchesSearch(item: SyncItem, query: string, lookup: Syn
   return values.some((value) => value !== null && value !== '' && value.toLowerCase().includes(q));
 }
 
-export type SyncItemSortBy = 'size' | 'name' | 'branch';
+export type SyncItemSortBy = 'size' | 'name' | 'branch' | 'last_synced_at' | 'created_at';
 export type SyncItemSortOrder = 'asc' | 'desc';
 
 /**
+ * Compares two ISO timestamp strings for sort. `null`/empty timestamps sort
+ * last (treated as "never"), regardless of direction — a user scanning the
+ * list by recency wants the unsynced rows out of the way, not at the top.
+ */
+function compareTimestamps(a: string | null | undefined, b: string | null | undefined): number {
+  const ta = a ? new Date(a).getTime() : NaN;
+  const tb = b ? new Date(b).getTime() : NaN;
+  const aNull = !Number.isFinite(ta);
+  const bNull = !Number.isFinite(tb);
+  if (aNull && bNull) return 0;
+  if (aNull) return 1; // null sorts after non-null
+  if (bNull) return -1;
+  return ta - tb;
+}
+
+/**
  * Sort key semantics shared by the sync item table and card views:
- * - 'size'   compares stored size.
- * - 'name'   follows the row's primary display value: the repository full
- *            name, with the displayed branch as tiebreaker.
- * - 'branch' compares the displayed branch value; release items all render
- *            the same placeholder, so they keep their relative order.
+ * - 'size'           compares stored size.
+ * - 'name'           follows the row's primary display value: the repository full
+ *                    name, with the displayed branch as tiebreaker.
+ * - 'branch'         compares the displayed branch value; release items all render
+ *                    the same placeholder, so they keep their relative order.
+ * - 'last_synced_at' compares the last sync completion time; nulls sort last.
+ * - 'created_at'     compares the item creation time; nulls sort last.
  */
 export function compareSyncItems(
   a: SyncItem,
@@ -107,6 +125,10 @@ export function compareSyncItems(
     }
     case 'branch':
       return getSyncItemBranchDisplayValue(a).localeCompare(getSyncItemBranchDisplayValue(b));
+    case 'last_synced_at':
+      return compareTimestamps(a.last_synced_at, b.last_synced_at);
+    case 'created_at':
+      return compareTimestamps(a.created_at, b.created_at);
   }
 }
 
@@ -117,8 +139,22 @@ export function sortSyncItems(
   order: SyncItemSortOrder,
   lookup: SyncItemLookup,
 ): SyncItem[] {
+  // Timestamp columns keep nulls last in both directions: a row that never
+  // synced should not jump to the top of a "most recent first" list.
+  const nullsLast = sortBy === 'last_synced_at' || sortBy === 'created_at';
   return [...items].sort((a, b) => {
     const cmp = compareSyncItems(a, b, sortBy, lookup);
+    if (nullsLast) {
+      const aNull = isTimestampEmpty(a, sortBy);
+      const bNull = isTimestampEmpty(b, sortBy);
+      if (aNull !== bNull) return aNull ? 1 : -1;
+      if (aNull && bNull) return 0;
+    }
     return order === 'asc' ? cmp : -cmp;
   });
+}
+
+function isTimestampEmpty(item: SyncItem, sortBy: SyncItemSortBy): boolean {
+  const value = sortBy === 'last_synced_at' ? item.last_synced_at : item.created_at;
+  return !value;
 }

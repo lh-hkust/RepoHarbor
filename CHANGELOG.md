@@ -11,6 +11,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Shared UI controls: a `FilterSelect` whose label never overlaps the value, a `SearchField` with a clear button, a localized `DateRangeFilter` and a `ButtonBar` that keeps button rows on one line with consistent height and icons, plus a locale-aware date formatter; the task-history filter bar gained a clear-filters action
 - Repository branches: the branch list endpoint accepts `page` and `search` query parameters and reports the repository `default_branch`; the sync-item editor picks the repository's default branch instead of hardcoded `main`, supports keyword search, lazy page loading and manual branch entry, and creating a sync item without a branch on a repository that has no default branch now returns a clear 400 error
+- List sorting: the repository list gained an "Added At" column and the list and the sync-item list now persist the user's chosen sort column and direction per browser (localStorage); the sync-item list's "Last Synced" column is now sortable
+- Global default sync frequency and sync-item editor preference: a new settings field applies a fallback sync frequency when a dock has no default of its own at item-creation time, and a second setting chooses the stepper or single-page editor layout
+
+### Changed
+
+- Default sort for the repository list is now "Added At" descending (the just-added repo lands on top); the sync-item list defaults to "Last Synced" descending so the most recent or next-due items are visible first
+- Sync-item creation frequency fallback chain: an explicit value (including explicit null = manual) wins, then the dock default, then the new global default, then manual
 
 ### Fixed
 

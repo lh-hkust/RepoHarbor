@@ -35,20 +35,23 @@ pub struct CreateItemRequest {
 /// selects manual (`None`, not scheduled) directly without a fallback; a
 /// missing field (or an empty-string value, treated as not provided) falls
 /// back to the dock's `default_sync_frequency`; if the dock has no default
-/// either, the item stays manual. An invalid dock default is ignored (the
-/// item stays manual) because the scheduler would silently skip an
-/// unparseable frequency anyway.
+/// either, the global `settings.default_sync_frequency` is tried; if that is
+/// also absent/invalid, the item stays manual. An invalid dock or global
+/// default is ignored (the item stays manual) because the scheduler would
+/// silently skip an unparseable frequency anyway.
 fn resolve_initial_sync_frequency(
     requested: Option<&Option<String>>,
     dock_default: Option<&str>,
+    global_default: Option<&str>,
     dock_id: &str,
 ) -> Option<String> {
     match requested {
-        // Explicit null: manual, without consulting the dock default.
+        // Explicit null: manual, without consulting any default.
         Some(None) => None,
         // Explicit non-empty value: used as-is.
         Some(Some(freq)) if !freq.is_empty() => Some(freq.clone()),
-        // Absent (or empty string, treated as not provided): dock default.
+        // Absent (or empty string, treated as not provided): dock default,
+        // then global default, then manual.
         _ => match dock_default.filter(|f| !f.is_empty()) {
             Some(freq) if scheduler::parse_frequency(freq).is_some() => Some(freq.to_string()),
             Some(freq) => {
@@ -57,9 +60,35 @@ fn resolve_initial_sync_frequency(
                     frequency = %freq,
                     "items: ignoring invalid dock default_sync_frequency, item stays manual"
                 );
-                None
+                match global_default.filter(|f| !f.is_empty()) {
+                    Some(gfreq) if scheduler::parse_frequency(gfreq).is_some() => {
+                        Some(gfreq.to_string())
+                    }
+                    Some(gfreq) => {
+                        tracing::warn!(
+                            dock_id = %dock_id,
+                            frequency = %gfreq,
+                            "items: ignoring invalid global default_sync_frequency, item stays manual"
+                        );
+                        None
+                    }
+                    None => None,
+                }
             }
-            None => None,
+            None => match global_default.filter(|f| !f.is_empty()) {
+                Some(gfreq) if scheduler::parse_frequency(gfreq).is_some() => {
+                    Some(gfreq.to_string())
+                }
+                Some(gfreq) => {
+                    tracing::warn!(
+                        dock_id = %dock_id,
+                        frequency = %gfreq,
+                        "items: ignoring invalid global default_sync_frequency, item stays manual"
+                    );
+                    None
+                }
+                None => None,
+            },
         },
     }
 }
@@ -179,11 +208,23 @@ pub async fn create_item(
     }
     // A missing/empty request frequency falls back to the dock's
     // default_sync_frequency at creation time; an explicit null selects
-    // manual directly. The resolved value is copied once; later changes to
-    // the dock default do not affect existing items.
+    // manual directly. When the dock has no default either, the global
+    // settings.default_sync_frequency is tried before the item stays manual.
+    // The resolved value is copied once; later changes to the dock or
+    // global default do not affect existing items.
+    let global_default = state
+        .settings
+        .read()
+        .unwrap_or_else(|e| {
+            tracing::warn!("items: settings RwLock poisoned, recovering");
+            e.into_inner()
+        })
+        .default_sync_frequency
+        .clone();
     let sync_frequency = resolve_initial_sync_frequency(
         req.sync_frequency.as_ref(),
         dock.default_sync_frequency.as_deref(),
+        global_default.as_deref(),
         &dock.id,
     );
     let item = db

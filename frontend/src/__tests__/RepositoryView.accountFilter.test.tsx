@@ -324,6 +324,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  window.localStorage.clear();
 });
 
 describe('T5-A1: the account filter row above the table', () => {

@@ -4,6 +4,7 @@ use crate::state::AppState;
 use axum::{extract::State, Json};
 use repoharbor_core::keyring;
 use repoharbor_core::models::Settings;
+use repoharbor_core::scheduler;
 use repoharbor_core::task_manager::TaskError;
 use repoharbor_core::utils::redact_credentials;
 use serde::{Deserialize, Serialize};
@@ -71,6 +72,8 @@ pub struct SettingsResponse {
     pub cache_cleanup_interval: u32,
     pub last_cache_cleanup: Option<String>,
     pub open_browser_on_tray_fail: bool,
+    pub default_sync_frequency: Option<String>,
+    pub sync_item_editor_mode: Option<String>,
 }
 
 pub async fn get_settings(
@@ -132,6 +135,8 @@ pub async fn get_settings(
         cache_cleanup_interval: s.cache_cleanup_interval,
         last_cache_cleanup: s.last_cache_cleanup,
         open_browser_on_tray_fail: s.open_browser_on_tray_fail.unwrap_or(true),
+        default_sync_frequency: s.default_sync_frequency,
+        sync_item_editor_mode: s.sync_item_editor_mode,
     }))
 }
 
@@ -185,6 +190,16 @@ pub struct UpdateSettingsBody {
     pub cache_dir_path: Option<Option<String>>,
     pub cache_cleanup_interval: Option<u32>,
     pub open_browser_on_tray_fail: Option<bool>,
+    /// Global default sync frequency. `None` (absent) leaves the stored value;
+    /// `Some(None)` (explicit null/empty) clears it to manual; `Some(Some(f))`
+    /// sets it. A non-empty value must be a valid frequency.
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub default_sync_frequency: Option<Option<String>>,
+    /// Preferred sync-item editor surface. `None` leaves it; `Some(None)`
+    /// clears it; `Some(Some(m))` sets it. Must be `"stepper"` or
+    /// `"single-page"` when non-empty.
+    #[serde(default, deserialize_with = "deserialize_nullable_string")]
+    pub sync_item_editor_mode: Option<Option<String>>,
 }
 
 pub async fn update_settings(
@@ -352,6 +367,26 @@ pub async fn update_settings(
             return Err(ApiError::BadRequestField {
                 field: "mass_deletion_threshold_percent".to_string(),
                 reason: "must be between 1 and 100".to_string(),
+            });
+        }
+    }
+    // D-05: global default sync frequency — empty/null means manual; a
+    // non-empty value must parse as a valid frequency (same check the dock
+    // default and the item create path use).
+    if let Some(Some(ref freq)) = body.default_sync_frequency {
+        if !freq.is_empty() && scheduler::parse_frequency(freq).is_none() {
+            return Err(ApiError::BadRequestField {
+                field: "default_sync_frequency".to_string(),
+                reason: format!("Invalid default_sync_frequency value: {freq}"),
+            });
+        }
+    }
+    // Editor preference: only the two supported surfaces are accepted.
+    if let Some(Some(ref mode)) = body.sync_item_editor_mode {
+        if !mode.is_empty() && !matches!(mode.as_str(), "stepper" | "single-page") {
+            return Err(ApiError::BadRequestField {
+                field: "sync_item_editor_mode".to_string(),
+                reason: "must be one of: stepper, single-page".to_string(),
             });
         }
     }
@@ -573,6 +608,25 @@ pub async fn update_settings(
     }
     if let Some(v) = body.open_browser_on_tray_fail {
         batch.push(("open_browser_on_tray_fail".to_string(), v.to_string()));
+    }
+    match body.default_sync_frequency {
+        Some(Some(ref freq)) if !freq.is_empty() => {
+            batch.push(("default_sync_frequency".to_string(), freq.clone()));
+        }
+        Some(_) => {
+            // Explicit null or empty string: clear to manual.
+            post_batch_deletes.push("default_sync_frequency");
+        }
+        None => {}
+    }
+    match body.sync_item_editor_mode {
+        Some(Some(ref mode)) if !mode.is_empty() => {
+            batch.push(("sync_item_editor_mode".to_string(), mode.clone()));
+        }
+        Some(_) => {
+            post_batch_deletes.push("sync_item_editor_mode");
+        }
+        None => {}
     }
 
     if let Some(v) = autostart_enable {
@@ -1159,6 +1213,8 @@ mod tests {
             cache_cleanup_interval: 0,
             last_cache_cleanup: None,
             open_browser_on_tray_fail: true,
+            default_sync_frequency: None,
+            sync_item_editor_mode: None,
         }
     }
 

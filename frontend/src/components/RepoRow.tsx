@@ -16,6 +16,7 @@ import type { RepositoryListItem, SyncItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import { api } from '../api';
 import { formatSize } from '../utils/format';
+import { formatDateTime } from '../utils/formatDateTime';
 import { StatusPopover } from './StatusPopover';
 import { SizePopover } from './SizePopover';
 import { StatusDot } from './shared/StatusDot';
@@ -232,6 +233,9 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
             />
           )}
         </TableCell>
+        <TableCell sx={(theme) => ({ maxWidth: theme.spacing(22.5), overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' })}>
+          <Typography variant="body2">{formatDateTime(repo.created_at)}</Typography>
+        </TableCell>
         <TableCell>
           <Box sx={{ display: 'flex', gap: 0.5, alignItems: 'center' }}>
             {hasActiveTasks ? (
@@ -311,7 +315,7 @@ export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused
       </TableRow>
       {expanded && (
         <TableRow>
-          <TableCell colSpan={draggable ? 7 : 6} sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
+          <TableCell colSpan={draggable ? 8 : 7} sx={{ borderBottom: 1, borderColor: 'divider', bgcolor: 'background.default' }}>
             <Box sx={{ p: 2, display: 'flex', flexDirection: 'column', gap: 1 }}>
               <Typography variant="body2">
                 <Typography component="strong" fontWeight="bold">{t('repoExpandedPath')}:</Typography> <InteractiveUrl url={repo.url} />

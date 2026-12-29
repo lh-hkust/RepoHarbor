@@ -179,6 +179,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   activeRepos = mockRepos;
+  // D-01: useSortPreference persists the chosen sort to localStorage; clear
+  // it between tests so each starts from the default created_at desc.
+  window.localStorage.clear();
 });
 
 beforeEach(() => {

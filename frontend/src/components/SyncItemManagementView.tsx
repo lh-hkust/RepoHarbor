@@ -8,6 +8,7 @@ import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations, createSyncBatchEntry } from '../hooks/useBatchOperations';
 import { useUrlState } from '../hooks/useUrlState';
 import { useDebouncedSearchValue } from '../hooks/useDebouncedSearchValue';
+import { useSortPreference } from '../hooks/useSortPreference';
 import { api } from '../api';
 import { SyncItemTableRow } from './SyncItemTableRow';
 import { AddSyncItemModal } from './AddSyncItemModal';
@@ -65,8 +66,16 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
   // link drives the globally selected repository (T18 semantics), but a user
   // pick narrows only this page's filter, exactly like before.
   const userRepoPickRef = useRef<string | null>(null);
-  const [syncSortBy, setSyncSortBy] = useState<SyncItemSortBy>('size');
-  const [syncSortOrder, setSyncSortOrder] = useState<'asc' | 'desc'>('desc');
+  // D-03/D-04: default sort is last_synced_at desc — the user cares most
+  // about what just synced or is about to. Persisted per browser so a
+  // refresh keeps the chosen column and direction.
+  const [syncSortPreference, setSyncSortPreference] = useSortPreference<SyncItemSortBy>(
+    'repoharbor:syncItemListSort',
+    'last_synced_at',
+    'desc',
+  );
+  const syncSortBy = syncSortPreference.by;
+  const syncSortOrder = syncSortPreference.order;
   const [syncSizeRangeIndex, setSyncSizeRangeIndex] = useState(0);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [showFilters, setShowFilters] = useState(false);
@@ -156,12 +165,11 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
 
   const handleSortChange = useCallback((column: SyncItemSortBy) => {
     if (syncSortBy === column) {
-      setSyncSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
+      setSyncSortPreference(prev => ({ by: prev.by, order: prev.order === 'asc' ? 'desc' : 'asc' }));
     } else {
-      setSyncSortBy(column);
-      setSyncSortOrder('asc');
+      setSyncSortPreference({ by: column, order: 'asc' });
     }
-  }, [syncSortBy, setSyncSortBy, setSyncSortOrder]);
+  }, [syncSortBy, setSyncSortPreference]);
 
   // T4.6: shared batch runner (real per-item results, real retry, delayed
   // dialog for quick reversible batches).
@@ -463,7 +471,15 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
                       {t('size')}
                     </TableSortLabel>
                   </TableCell>
-                  <TableCell>{t('lastSynced')}</TableCell>
+                  <TableCell sortDirection={syncSortBy === 'last_synced_at' ? syncSortOrder : false}>
+                    <TableSortLabel
+                      active={syncSortBy === 'last_synced_at'}
+                      direction={syncSortBy === 'last_synced_at' ? syncSortOrder : 'asc'}
+                      onClick={() => handleSortChange('last_synced_at')}
+                    >
+                      {t('lastSynced')}
+                    </TableSortLabel>
+                  </TableCell>
                   <TableCell>{t('actions')}</TableCell>
                 </TableRow>
               </TableHead>

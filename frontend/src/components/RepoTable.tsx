@@ -31,7 +31,7 @@ import {
   Typography,
 } from '@mui/material';
 
-type SortColumn = 'name' | 'dock' | 'status' | 'size';
+type SortColumn = 'name' | 'dock' | 'status' | 'size' | 'created_at';
 type SizeRangeFilter = 'all' | 'lt1gb' | '1to10gb' | 'gt10gb';
 
 /**
@@ -125,11 +125,12 @@ interface RepoTableProps {
   onPageSizeChange?: (pageSize: number) => void;
 }
 
-const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size'; width: string; maxWidth: number }[] = [
+const columns: { key: SortColumn; labelKey: 'repo' | 'dock' | 'syncStatus' | 'size' | 'addedAt'; width: string; maxWidth: number }[] = [
   { key: 'name', labelKey: 'repo', width: '28%', maxWidth: 300 },
   { key: 'dock', labelKey: 'dock', width: '16%', maxWidth: 200 },
   { key: 'status', labelKey: 'syncStatus', width: '14%', maxWidth: 180 },
   { key: 'size', labelKey: 'size', width: '14%', maxWidth: 150 },
+  { key: 'created_at', labelKey: 'addedAt', width: '14%', maxWidth: 180 },
 ];
 
 /** Where the settings page keeps the accounts: the sync tab. */
@@ -432,7 +433,7 @@ export function RepoTable({
           <TableBody>
             {displayRepos.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={draggable ? 7 : 6}>
+                <TableCell colSpan={draggable ? 8 : 7}>
                   {emptyReason === 'filtered' ? (
                     // Filters emptied a table of a library that has repositories:
                     // the state says so and offers the way back to every repository.
@@ -476,7 +477,7 @@ export function RepoTable({
             <TableFooter>
               <TableRow>
                 <TablePagination
-                  colSpan={draggable ? 7 : 6}
+                  colSpan={draggable ? 8 : 7}
                   count={repos.length}
                   page={Math.min(currentPage, pageCount(repos.length, effectivePageSize) - 1)}
                   rowsPerPage={effectivePageSize}

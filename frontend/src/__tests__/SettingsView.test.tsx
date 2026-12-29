@@ -1471,9 +1471,10 @@ describe('T16 landing page selector terminology', () => {
     await waitFor(() => expect(screen.getByText('settingsDefaultLandingPage')).toBeInTheDocument());
 
     // The general tab renders its selects in a fixed order: theme, language,
-    // font size, landing page. The landing page selector is the last one.
+    // font size, landing page, sync-item editor. The landing page selector is
+    // the second-to-last combobox (the editor mode selector follows it).
     const combos = screen.getAllByRole('combobox');
-    await user.click(combos[combos.length - 1]);
+    await user.click(combos[combos.length - 2]);
 
     const options = await screen.findAllByRole('option');
     expect(options).toHaveLength(6);

@@ -225,6 +225,7 @@ afterEach(() => {
   configState.syncItems = mockSyncItems;
   configState.repositories = mockRepos;
   syncEventCallback = null;
+  window.localStorage.clear();
 });
 
 beforeEach(() => {

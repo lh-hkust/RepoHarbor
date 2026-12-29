@@ -173,11 +173,14 @@ function makeItem(partial: Partial<SyncItem> & Pick<SyncItem, 'id' | 'repo_id' |
 }
 
 const items: SyncItem[] = [
-  // failed items feed the status filter tests
-  makeItem({ id: 'item-s1', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'zeta', storage_size: 100, last_status: 'failed' }),
-  makeItem({ id: 'item-s2', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'alpha', storage_size: 200, last_status: 'success' }),
-  makeItem({ id: 'item-r1', repo_id: 'repo-fj', dock_id: 'dock-2', item_type: 'release', branch: 'main', storage_size: 50, last_status: 'success' }),
-  makeItem({ id: 'item-f1', repo_id: 'repo-fj', dock_id: 'dock-1', item_type: 'source', branch: 'beta', storage_size: 300, last_status: 'failed' }),
+  // failed items feed the status filter tests.
+  // D-03: last_synced_at values are set so the default sort (last_synced_at
+  // desc) produces the same order the tests expect (size desc): beta, alpha,
+  // zeta, release.
+  makeItem({ id: 'item-s1', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'zeta', storage_size: 100, last_status: 'failed', last_synced_at: '2026-03-01T00:00:00Z' }),
+  makeItem({ id: 'item-s2', repo_id: 'repo-hw', dock_id: 'dock-1', item_type: 'source', branch: 'alpha', storage_size: 200, last_status: 'success', last_synced_at: '2026-06-01T00:00:00Z' }),
+  makeItem({ id: 'item-r1', repo_id: 'repo-fj', dock_id: 'dock-2', item_type: 'release', branch: 'main', storage_size: 50, last_status: 'success', last_synced_at: '2026-01-01T00:00:00Z' }),
+  makeItem({ id: 'item-f1', repo_id: 'repo-fj', dock_id: 'dock-1', item_type: 'source', branch: 'beta', storage_size: 300, last_status: 'failed', last_synced_at: '2026-09-01T00:00:00Z' }),
 ];
 
 function renderManagementView(before?: ReactNode) {
@@ -215,6 +218,9 @@ afterEach(() => {
   vi.useRealTimers();
   vi.clearAllMocks();
   mockRouter.searchParams = new URLSearchParams();
+  // D-03: useSortPreference persists the chosen sort to localStorage; clear
+  // it between tests so each test starts from the default last_synced_at desc.
+  window.localStorage.clear();
 });
 
 beforeEach(() => {
@@ -313,7 +319,9 @@ describe('SyncItemManagementView search semantics', () => {
 });
 
 describe('SyncItemManagementView sort semantics', () => {
-  it('sorts by size descending by default', () => {
+  // D-03: the default sort is last_synced_at desc. The test items' timestamps
+  // are set so this order matches the previous size-desc order.
+  it('defaults to last_synced_at desc', () => {
     renderManagementView();
     expect(rowLabels()).toEqual([
       'alibaba/fastjson|beta',

@@ -229,6 +229,10 @@ export interface Settings {
   llm_api_key_set?: boolean;
   max_concurrent_release_syncs?: number;
   mass_deletion_threshold_percent?: number;
+  /** Global default sync frequency (manual when null/empty). */
+  default_sync_frequency?: string | null;
+  /** Preferred sync-item editor surface: 'stepper' | 'single-page'. */
+  sync_item_editor_mode?: 'stepper' | 'single-page' | null;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }

@@ -49,7 +49,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
   const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationProgress, onOperationCompleted } = useNotifications();
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size'>('size');
+  const [sortBy, setSortBy] = useState<'name' | 'dock' | 'status' | 'size' | 'created_at'>('size');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('desc');
   const [dockSyncItems, setDockSyncItems] = useState<SyncItem[]>([]);
   const [showAddSyncItem, setShowAddSyncItem] = useState(false);
@@ -232,6 +232,17 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
         case 'dock': cmp = (a.dock_names[0] || '').localeCompare(b.dock_names[0] || ''); break;
         case 'status': cmp = (STATUS_PRIORITY[a.aggregated_status] ?? 4) - (STATUS_PRIORITY[b.aggregated_status] ?? 4); break;
         case 'size': cmp = a.total_size - b.total_size; break;
+        case 'created_at': {
+          const ta = a.created_at ? new Date(a.created_at).getTime() : NaN;
+          const tb = b.created_at ? new Date(b.created_at).getTime() : NaN;
+          const aNull = !Number.isFinite(ta);
+          const bNull = !Number.isFinite(tb);
+          if (aNull && bNull) cmp = 0;
+          else if (aNull) cmp = 1;
+          else if (bNull) cmp = -1;
+          else cmp = ta - tb;
+          break;
+        }
       }
       return sortOrder === 'asc' ? cmp : -cmp;
     });
@@ -255,7 +266,7 @@ export function DockCenterView({ onToast }: { onToast: (t: { message: string; ty
     return dockRepos.reduce((sum, r) => sum + r.total_size, 0);
   }, [dockRepos]);
 
-  const handleSort = (column: 'name' | 'dock' | 'status' | 'size') => {
+  const handleSort = (column: 'name' | 'dock' | 'status' | 'size' | 'created_at') => {
     if (sortBy === column) {
       setSortOrder(prev => prev === 'asc' ? 'desc' : 'asc');
     } else {
