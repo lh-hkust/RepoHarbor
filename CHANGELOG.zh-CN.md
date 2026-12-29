@@ -18,6 +18,7 @@
 
 ### 变更
 
+- README 重设计：主视觉 logo、比喻表与架构图（中英文同步更新）
 - 仓库列表默认排序改为"添加时间"降序（刚添加的仓库在最上方）；同步项列表默认按"最近同步"降序，优先展示最近/即将同步的项
 - 同步项创建频率回退链：显式值（含显式 null=手动）优先，其次渡口默认，再次新增的全局默认，最后为手动
 - 同步项编辑器校验逻辑抽取为 `AddSyncItemModal/validate.ts` 中的纯函数（`validateField`、`validateStep`、`collectFieldErrors`、`isFormSubmittable`），分步与单页两种模式共用，避免规则漂移

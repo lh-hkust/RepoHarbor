@@ -18,6 +18,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- README redesign: a hero logo, a metaphor table and an architecture diagram, in both languages
 - Default sort for the repository list is now "Added At" descending (the just-added repo lands on top); the sync-item list defaults to "Last Synced" descending so the most recent or next-due items are visible first
 - Sync-item creation frequency fallback chain: an explicit value (including explicit null = manual) wins, then the dock default, then the new global default, then manual
 - Sync-item editor validation is now shared between stepper and single-page modes via pure functions in `AddSyncItemModal/validate.ts` (`validateField`, `validateStep`, `collectFieldErrors`, `isFormSubmittable`), so the two modes can never drift apart
