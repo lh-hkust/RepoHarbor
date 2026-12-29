@@ -33,6 +33,7 @@ import { StatusCell } from './StatusCell';
 import { FileChangesCell } from './FileChangesCell';
 import { ErrorCell } from './ErrorCell';
 import { formatSize } from '../utils/format';
+import { formatDateTime } from '../utils/formatDateTime';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations } from '../hooks/useBatchOperations';
 import { ACCOUNT_FILTER_PARAMS, useAccountRepoFilter } from '../hooks/useAccountRepoFilter';
@@ -955,7 +956,7 @@ selectedRepoIds={selectedRepoIds}
                             .map(v => new Date(v).getTime())
                             .filter(ts => !Number.isNaN(ts));
                           if (lastSyncedTimes.length === 0) return t('notSynced');
-                          return new Date(Math.max(...lastSyncedTimes)).toLocaleString();
+                          return formatDateTime(new Date(Math.max(...lastSyncedTimes)).toISOString());
                         })()}
                       </Typography>
                     </Box>
@@ -1048,7 +1049,7 @@ selectedRepoIds={selectedRepoIds}
                             </Typography>
                             {lastSynced && (
                               <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                                {t('lastSyncedLabel')} {new Date(lastSynced).toLocaleString()}
+                                {t('lastSyncedLabel')} {formatDateTime(lastSynced)}
                               </Typography>
                             )}
                             {lastSynced && freq && freq !== 'manual' && (() => {
@@ -1074,7 +1075,7 @@ selectedRepoIds={selectedRepoIds}
                               if (!parsed) return null;
                               return (
                                 <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>
-                                  {t('nextRun')} {next.toLocaleString()}
+                                  {t('nextRun')} {formatDateTime(next.toISOString())}
                                 </Typography>
                               );
                             })()}
@@ -1171,7 +1172,7 @@ selectedRepoIds={selectedRepoIds}
                                   <StatusCell status={task.status} />
                                 </TableCell>
                                 <TableCell>{itemType}</TableCell>
-                                <TableCell>{new Date(task.started_at).toLocaleString()}</TableCell>
+                                <TableCell>{formatDateTime(task.started_at)}</TableCell>
                                 <TableCell>
                                   {duration !== null ? `${duration}s` : '—'}
                                 </TableCell>

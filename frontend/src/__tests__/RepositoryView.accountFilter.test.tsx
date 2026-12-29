@@ -18,6 +18,7 @@ import type {
 import { getTranslator, translations } from '../i18n';
 import { renderWithTheme } from '../test-utils';
 import { logger } from '../utils/logger';
+import { formatDateTime } from '../utils/formatDateTime';
 import { RepositoryView } from '../components/RepositoryView';
 import { RepoTable } from '../components/RepoTable';
 
@@ -248,7 +249,7 @@ function renderPage(url = '/repositories', libraries: RepositoryListItem[] = rep
 
 const accountSelect = (): HTMLElement => screen.getByRole('combobox', { name: en.repoAccountFilterAccount });
 const listSwitch = (): HTMLElement => screen.getByRole('group', { name: en.repoAccountFilterListLabel });
-const fetchedTime = (): string => `List fetched ${new Date(STARRED_FETCHED_AT).toLocaleString()}`;
+const fetchedTime = (): string => `List fetched ${formatDateTime(STARRED_FETCHED_AT)}`;
 
 /** Picks an account in the filter row. `name` is the label of its entry. */
 async function chooseAccount(user: ReturnType<typeof userEvent.setup>, name: string): Promise<void> {
@@ -589,7 +590,7 @@ describe('T5-A4: the time the list was fetched', () => {
     await user.click(fetchNow);
 
     await waitFor(() => expect(syncList()).toHaveBeenCalledWith('account-1', 'watched'));
-    expect(await screen.findByText('List fetched ' + new Date('2026-05-06T07:08:09Z').toLocaleString())).toBeInTheDocument();
+    expect(await screen.findByText('List fetched ' + formatDateTime('2026-05-06T07:08:09Z'))).toBeInTheDocument();
     expect(screen.queryByText(en.repoAccountFilterNeverSynced)).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: en.repoAccountFilterSyncNow })).toBeEnabled();
     // The fetched list names a repository of the library: the filter keeps it.

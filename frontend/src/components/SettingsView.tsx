@@ -9,6 +9,12 @@ import TuneOutlined from '@mui/icons-material/TuneOutlined';
 import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncOutlined from '@mui/icons-material/SyncOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
+import SaveOutlined from '@mui/icons-material/SaveOutlined';
+import DeleteOutlined from '@mui/icons-material/DeleteOutlined';
+import DeleteOutline from '@mui/icons-material/DeleteOutline';
+import RestartAltOutlined from '@mui/icons-material/RestartAltOutlined';
+import VisibilityOutlined from '@mui/icons-material/VisibilityOutlined';
+import DeleteSweepOutlined from '@mui/icons-material/DeleteSweepOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useColorMode } from '../context/ColorModeContext';
 import type { FontSize } from '../theme/index';
@@ -21,6 +27,9 @@ import { PageHeader } from './shared/PageHeader';
 import { FormField } from './shared/FormField';
 import { EmptyState } from './shared/EmptyState';
 import { PageContainer } from './shared/PageContainer';
+import { ButtonBar } from './shared/ButtonBar';
+import { FilterSelect } from './shared/FilterSelect';
+import { FREQUENCY_OPTIONS, MANUAL_FREQUENCY_VALUE, CUSTOM_FREQUENCY_VALUE } from '../shared/frequencyPresets';
 import { detectPathOverlaps } from '../utils/pathOverlap';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
@@ -1539,13 +1548,11 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
               </Select>
             </FormField>
             <Box id="setting-auto-start" sx={highlightedSetting === 'setting-auto-start' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-              <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} disabled={isLinuxServer} size="small" />
-              <Typography variant="body2">{t('autoStart')}</Typography>
-              {isLinuxServer && (
-                <Typography variant="caption" color="text.secondary">{t('platformNotSupported')}</Typography>
-              )}
-            </Box>
+            <FormField label={t('autoStart')} helpText={isLinuxServer ? t('platformNotSupported') : undefined}>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                <Switch checked={settings.auto_start} onChange={handleAutoStartToggle} disabled={isLinuxServer} size="small" />
+              </Box>
+            </FormField>
           </Box>
           </Box>
           {guidedTours && <ToursSettingsSection />}
@@ -1628,14 +1635,14 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                               value={tokenInputs[p.platform] || ''}
                               onChange={e => setTokenInputs({ ...tokenInputs, [p.platform]: e.target.value })}
                             />
-                            <Button size="small" variant="outlined" onClick={() => validateToken(p.platform)} disabled={!!tokenValidating[p.platform]}>
+                            <Button size="small" variant="outlined" onClick={() => validateToken(p.platform)} disabled={!!tokenValidating[p.platform]} startIcon={tokenValidating[p.platform] ? undefined : <CheckCircleOutlined />}>
                               {tokenValidating[p.platform] ? <CircularProgress size={18} /> : t('validateToken')}
                             </Button>
                           </Box>
-                          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                            <Button size="small" variant="contained" onClick={() => handleSaveToken(p.platform)} disabled={!tokenInputs[p.platform]}>{t('save')}</Button>
+                          <ButtonBar sx={{ mt: 0.5 }}>
+                            <Button size="small" variant="contained" onClick={() => handleSaveToken(p.platform)} disabled={!tokenInputs[p.platform]} startIcon={<SaveOutlined />}>{t('save')}</Button>
                             {tokenStatuses[p.platform] && (
-                              <Button size="small" variant="contained" color="error" onClick={() => handleDeleteToken(p.platform)}>{t('delete')}</Button>
+                              <Button size="small" variant="contained" color="error" onClick={() => handleDeleteToken(p.platform)} startIcon={<DeleteOutlined />}>{t('delete')}</Button>
                             )}
                             {tokenValidationMessage[p.platform] && (
                               <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }}>
@@ -1645,7 +1652,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                                 </Typography>
                               </Box>
                             )}
-                          </Box>
+                          </ButtonBar>
                         </Box>
                       </Box>
                     );
@@ -1852,10 +1859,53 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <TextField size="small" fullWidth value={dockDefaults.proxy} onChange={e => { setDockDefaults({ ...dockDefaults, proxy: e.target.value }); markDirty('docks'); }} placeholder={t('dockDefaultProxyPlaceholder')} />
               </FormField>
               <FormField label={t('dockDefaultSyncFrequency')} helpText={t('dockDefaultSyncFrequencyHint')}>
-                <TextField size="small" fullWidth value={dockDefaults.syncFrequency} onChange={e => { setDockDefaults({ ...dockDefaults, syncFrequency: e.target.value }); markDirty('docks'); }} />
+                <Box sx={{ display: 'flex', gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
+                  <FilterSelect
+                    label={t('dockDefaultSyncFrequency')}
+                    value={(() => {
+                      const f = dockDefaults.syncFrequency || '';
+                      if (f === '' || f === MANUAL_FREQUENCY_VALUE) return MANUAL_FREQUENCY_VALUE;
+                      const isPreset = FREQUENCY_OPTIONS.some(o => o.value === f);
+                      return isPreset ? f : CUSTOM_FREQUENCY_VALUE;
+                    })()}
+                    onChange={(v) => {
+                      if (v === CUSTOM_FREQUENCY_VALUE) {
+                        setDockDefaults({ ...dockDefaults, syncFrequency: '' });
+                      } else if (v === MANUAL_FREQUENCY_VALUE) {
+                        setDockDefaults({ ...dockDefaults, syncFrequency: '' });
+                      } else {
+                        setDockDefaults({ ...dockDefaults, syncFrequency: v });
+                      }
+                      markDirty('docks');
+                    }}
+                    minWidth={180}
+                    ariaLabel={t('dockDefaultSyncFrequency')}
+                  >
+                    {FREQUENCY_OPTIONS.map((opt) => (
+                      <MenuItem key={opt.value} value={opt.value}>{t(opt.labelKey)}</MenuItem>
+                    ))}
+                  </FilterSelect>
+                  {(() => {
+                    const f = dockDefaults.syncFrequency || '';
+                    const isPreset = FREQUENCY_OPTIONS.some(o => o.value === f);
+                    const isManualOrEmpty = f === '' || f === MANUAL_FREQUENCY_VALUE;
+                    // Show the free-text field only when the user picked "custom"
+                    // (not a preset, not manual/empty): they type their own interval.
+                    if (isManualOrEmpty || isPreset) return null;
+                    return (
+                      <TextField
+                        size="small"
+                        value={f}
+                        onChange={e => { setDockDefaults({ ...dockDefaults, syncFrequency: e.target.value }); markDirty('docks'); }}
+                        placeholder={t('dockDefaultSyncFrequencyHint')}
+                        sx={{ flexGrow: 1, minWidth: 140 }}
+                      />
+                    );
+                  })()}
+                </Box>
               </FormField>
               <Box>
-                <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleDockDefaultsSave()) clearDirty('docks'); }} disabled={savingDockDefaults}>{savingDockDefaults ? t('saving') : t('save')}</Button>
+                <Button variant={unsavedChanges ? "outlined" : "contained"} onClick={async () => { if (await handleDockDefaultsSave()) clearDirty('docks'); }} disabled={savingDockDefaults} startIcon={<SaveOutlined />}>{savingDockDefaults ? t('saving') : t('save')}</Button>
               </Box>
             </Box>
 
@@ -1944,7 +1994,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <FormField label={t('listenPort')} helpText={t('settingsHelpListenPort')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" type="number" inputProps={{ min: 1, max: 65535 }} sx={{ width: t => t.spacing(15) }} value={settings.listen_port ?? 8427} onChange={e => { const port = safeNumber(e.target.value, settings.listen_port ?? 8427); setSettings({ ...settings, listen_port: port >= 1 && port <= 65535 ? port : settings.listen_port ?? 8427 }); markDirty('advanced'); }} />
-                    <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
+                    <Button variant="contained" onClick={handlePortSaveAndRestart} disabled={savingPort || restartCountdown !== null} startIcon={<RestartAltOutlined />}>{savingPort ? t('saving') : t('saveAndRestart')}</Button>
                   </Box>
                 </FormField>
               </Box>
@@ -1952,8 +2002,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                 <FormField label={t('dataPath')} helpText={t('settingsHelpDbPath')}>
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth value={settings.db_path || ''} onChange={e => { setSettings({ ...settings, db_path: e.target.value }); markDirty('advanced'); }} placeholder={t('dataPathPlaceholder')} />
-                    <Button variant="outlined" onClick={() => setShowDataPathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
-                    <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={savingDataPath || restartCountdown !== null}>{savingDataPath ? t('saving') : t('saveAndRestart')}</Button>
+                    <ButtonBar>
+                      <Button variant="outlined" onClick={() => setShowDataPathPicker(true)} startIcon={<FolderOutlined sx={{ fontSize: 20 }} />}>{t('browse')}</Button>
+                      <Button variant="contained" onClick={handleDataPathSaveAndRestart} disabled={savingDataPath || restartCountdown !== null} startIcon={<RestartAltOutlined />}>{savingDataPath ? t('saving') : t('saveAndRestart')}</Button>
+                    </ButtonBar>
                   </Box>
                 </FormField>
               </Box>
@@ -2017,7 +2069,7 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                   <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
                     <TextField size="small" fullWidth type="password" placeholder={settings.llm_api_key_set ? t('llmApiKeyPlaceholderConfigured') : t('llmApiKeyPlaceholder')} value={settings.llm_api_key || ''} onChange={e => { setSettings({ ...settings, llm_api_key: e.target.value }); markDirty('advanced'); }} />
                     {settings.llm_api_key_set && (
-                      <Button variant="outlined" size="small" color="error" onClick={() => { setSettings({ ...settings, llm_api_key: '' }); markDirty('advanced'); }}>
+                      <Button variant="outlined" size="small" color="error" onClick={() => { setSettings({ ...settings, llm_api_key: '' }); markDirty('advanced'); }} startIcon={<DeleteOutline />}>
                         {t('llmApiKeyRemove')}
                       </Button>
                     )}
@@ -2156,10 +2208,10 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
                     <MenuItem value="scheduler">{t('logSourceScheduler')}</MenuItem>
                   </Select>
                 </FormField>
-                <Box sx={{ display: 'flex', gap: 1, mt: 1 }}>
-                  <Button variant="outlined" color="warning" disabled={logCleaningUp} onClick={handlePreviewCleanup}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</Button>
-                  <Button variant="contained" color="warning" disabled={logCleaningUp || !logPreviewResult} onClick={handleConfirmCleanup}>{t('logConfirmCleanup')}</Button>
-                </Box>
+                <ButtonBar sx={{ mt: 1 }}>
+                  <Button variant="outlined" color="warning" disabled={logCleaningUp} onClick={handlePreviewCleanup} startIcon={<VisibilityOutlined />}>{logCleaningUp ? t('loading') : t('logPreviewCleanup')}</Button>
+                  <Button variant="contained" color="warning" disabled={logCleaningUp || !logPreviewResult} onClick={handleConfirmCleanup} startIcon={<DeleteSweepOutlined />}>{t('logConfirmCleanup')}</Button>
+                </ButtonBar>
                 {logPreviewResult !== null && (
                   <Typography variant="caption" color="warning.main">
                     {t('logWouldDelete').replace('{count}', String(logPreviewResult))}

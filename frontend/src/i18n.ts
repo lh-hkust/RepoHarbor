@@ -32,6 +32,9 @@ export const translations = {
 
     // Repository view
     searchRepos: 'Search repositories...',
+    searchClear: 'Clear search',
+    dateFormatHint: 'YYYY-MM-DD',
+    clearFilters: 'Clear filters',
     addRepo: 'Add Repository',
     noRepos: 'No repositories yet',
     noReposHint: 'Add a Git repository URL to start mirroring. Create a dock first if you haven\'t.',
@@ -2065,6 +2068,9 @@ export const translations = {
 
     // Repository view
     searchRepos: '搜索仓库...',
+    searchClear: '清除搜索',
+    dateFormatHint: 'YYYY-MM-DD',
+    clearFilters: '清除筛选',
     addRepo: '添加仓库',
     noRepos: '暂无仓库',
     noReposHint: '添加 Git 仓库地址以开始镜像。如果还没有创建渡口，请先创建一个。',

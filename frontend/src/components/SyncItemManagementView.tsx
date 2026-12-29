@@ -17,7 +17,7 @@ import { SourceSyncConfirmModal } from './SourceSyncConfirmModal';
 import { BatchToolbar } from './BatchToolbar';
 import { BatchEditPropertiesModal } from './BatchEditPropertiesModal';
 import { BatchProgressDialog } from './BatchProgressDialog';
-import { EmptyState } from './shared';
+import { EmptyState, FilterSelect, SearchField } from './shared';
 import { Breadcrumbs } from './Breadcrumbs';
 import { PageHeader } from './shared/PageHeader';
 import { PageContainer } from './shared/PageContainer';
@@ -329,23 +329,26 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
               )}
               aria-label={t('filterByRepo')}
             />
-            <Select
-              size="small"
+            <FilterSelect
+              label={t('filterByDock')}
               value={filterDockId || ''}
-              onChange={(e) => setUrlFilters({ dock_id: e.target.value || null })}
+              onChange={(v) => setUrlFilters({ dock_id: v || null })}
               displayEmpty
-              sx={{ minWidth: 140 }}
+              minWidth={140}
               renderValue={(value) => value ? (dockMap.get(value as string)?.name || '') : t('allDocks')}
+              ariaLabel={t('filterByDock')}
             >
               <MenuItem value="">{t('allDocks')}</MenuItem>
               {docks.map(d => <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>)}
-            </Select>
-            <TextField
-              size="small"
+            </FilterSelect>
+            <SearchField
               placeholder={t('searchItems')}
               value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              sx={{ flexGrow: 1, minWidth: 180 }}
+              onChange={setSearchInput}
+              clearLabel={t('searchClear')}
+              fullWidth={false}
+              minWidth={180}
+              sx={{ flexGrow: 1 }}
             />
             <Button
               size="small"
@@ -368,11 +371,12 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
                     {idx === 0 ? t('allSizes') : range.label}
                   </Button>
                 ))}
-                <Select
-                  size="small"
+                <FilterSelect
+                  label={t('status')}
                   value={statusFilter}
-                  onChange={(e) => setUrlFilters({ status: e.target.value === 'all' ? '' : e.target.value })}
-                  sx={{ minWidth: 120 }}
+                  onChange={(v) => setUrlFilters({ status: v === 'all' ? '' : v })}
+                  minWidth={120}
+                  ariaLabel={t('status')}
                 >
                   <MenuItem value="all">{t('allStatuses')}</MenuItem>
                   <MenuItem value="success">{t('statusSuccess')}</MenuItem>
@@ -381,17 +385,18 @@ export function SyncItemManagementView({ onToast }: { onToast: (t: { message: st
                   <MenuItem value="pending">{t('statusPending')}</MenuItem>
                   <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
                   <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
-                </Select>
-                <Select
-                  size="small"
+                </FilterSelect>
+                <FilterSelect
+                  label={t('type')}
                   value={typeFilter}
-                  onChange={(e) => setUrlFilters({ type: e.target.value === 'all' ? '' : e.target.value })}
-                  sx={{ minWidth: 120 }}
+                  onChange={(v) => setUrlFilters({ type: v === 'all' ? '' : v })}
+                  minWidth={120}
+                  ariaLabel={t('type')}
                 >
                   <MenuItem value="all">{t('allTypes')}</MenuItem>
                   <MenuItem value="source">{t('source')}</MenuItem>
                   <MenuItem value="release">{t('releases')}</MenuItem>
-                </Select>
+                </FilterSelect>
               </Box>
             </Collapse>
           </Box>

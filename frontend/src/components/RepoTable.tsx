@@ -1,12 +1,12 @@
-import { useId } from 'react';
 import type { PlatformAccount, PlatformAccountListStatus, RepositoryListItem } from '../domain';
 import { useConfig } from '../context/ConfigContext';
 import type { AccountRepoFilterSelection } from '../hooks/useAccountRepoFilter';
 import { getAccountErrorMessageKey, getAccountErrorRetrySeconds } from '../utils/accountErrors';
 import type { TranslateFn } from '../utils/errorMapping';
 import { pageSlice, pageCount, ACCOUNT_REPO_VIEW_PAGE_SIZE } from '../utils/accountRepoImport';
+import { formatDateTime } from '../utils/formatDateTime';
 import { RepoRow } from './RepoRow';
-import { EmptyState } from './shared';
+import { EmptyState, FilterSelect } from './shared';
 import FolderOffOutlined from '@mui/icons-material/FolderOffOutlined';
 import SearchOffOutlined from '@mui/icons-material/SearchOffOutlined';
 import { Link as RouterLink } from 'react-router-dom';
@@ -16,10 +16,7 @@ import {
   Button,
   Checkbox,
   CircularProgress,
-  FormControl,
-  InputLabel,
   MenuItem,
-  Select,
   Table,
   TableBody,
   TableCell,
@@ -159,8 +156,8 @@ function accountLabel(account: Pick<PlatformAccount, 'login' | 'display_name'>):
 
 /** A timestamp from the server in the reader's local format; the raw value when it is no date. */
 function localTime(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : date.toLocaleString();
+  const formatted = formatDateTime(value);
+  return formatted === '—' ? value : formatted;
 }
 
 /** The line the status of the chosen list takes under the controls of the row. */
@@ -287,7 +284,6 @@ function AccountFilterStatus({ filter }: { filter: RepoTableAccountFilter }) {
 
 function AccountFilterRow({ filter }: { filter: RepoTableAccountFilter }) {
   const { t } = useConfig();
-  const labelId = useId();
   const selection = filter.selection;
 
   const chooseAccount = (accountId: string): void => {
@@ -303,21 +299,20 @@ function AccountFilterRow({ filter }: { filter: RepoTableAccountFilter }) {
 
   return (
     <>
-      <FormControl size="small" sx={{ minWidth: 200, maxWidth: '100%' }}>
-        <InputLabel id={labelId}>{t('repoAccountFilterAccount')}</InputLabel>
-        <Select
-          labelId={labelId}
-          value={selection?.accountId ?? ''}
-          displayEmpty
-          label={t('repoAccountFilterAccount')}
-          onChange={(event) => chooseAccount(event.target.value)}
-        >
-          <MenuItem value="">{t('repoAccountFilterAllAccounts')}</MenuItem>
-          {filter.accounts.map((account) => (
-            <MenuItem key={account.id} value={account.id}>{accountLabel(account)}</MenuItem>
-          ))}
-        </Select>
-      </FormControl>
+      <FilterSelect
+        label={t('repoAccountFilterAccount')}
+        value={selection?.accountId ?? ''}
+        onChange={chooseAccount}
+        displayEmpty
+        minWidth={200}
+        sx={{ maxWidth: '100%' }}
+        ariaLabel={t('repoAccountFilterAccount')}
+      >
+        <MenuItem value="">{t('repoAccountFilterAllAccounts')}</MenuItem>
+        {filter.accounts.map((account) => (
+          <MenuItem key={account.id} value={account.id}>{accountLabel(account)}</MenuItem>
+        ))}
+      </FilterSelect>
       <ToggleButtonGroup
         size="small"
         exclusive
@@ -395,19 +390,17 @@ export function RepoTable({
     <Box>
       {/* The account filter may need more width than the row has, so the row wraps once it is there. */}
       <Box sx={{ p: 1, display: 'flex', gap: 2, alignItems: 'center', ...(accountFilter ? { flexWrap: 'wrap' } : {}) }}>
-        <FormControl size="small" sx={{ minWidth: 160 }}>
-          <InputLabel>{t('filterSizeRange')}</InputLabel>
-          <Select
-            value={sizeRangeFilter}
-            label={t('filterSizeRange')}
-            onChange={(e) => onSizeRangeChange(e.target.value as SizeRangeFilter)}
-          >
-            <MenuItem value="all">{t('filterAllSizes')}</MenuItem>
-            <MenuItem value="lt1gb">{t('filterLessThan1GB')}</MenuItem>
-            <MenuItem value="1to10gb">{t('filter1To10GB')}</MenuItem>
-            <MenuItem value="gt10gb">{t('filterGreaterThan10GB')}</MenuItem>
-          </Select>
-        </FormControl>
+        <FilterSelect
+          label={t('filterSizeRange')}
+          value={sizeRangeFilter}
+          onChange={(v) => onSizeRangeChange(v as SizeRangeFilter)}
+          minWidth={160}
+        >
+          <MenuItem value="all">{t('filterAllSizes')}</MenuItem>
+          <MenuItem value="lt1gb">{t('filterLessThan1GB')}</MenuItem>
+          <MenuItem value="1to10gb">{t('filter1To10GB')}</MenuItem>
+          <MenuItem value="gt10gb">{t('filterGreaterThan10GB')}</MenuItem>
+        </FilterSelect>
         {accountFilter && <AccountFilterRow filter={accountFilter} />}
       </Box>
       <TableContainer>

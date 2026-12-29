@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
 import { renderWithTheme } from '../test-utils';
 import type { RepositoryListItem, SyncItem, SyncTask } from '../domain';
+import { formatDateTime } from '../utils/formatDateTime';
 
 /**
  * T17 (H13) tests for RepositoryView's refresh self-heal loop:
@@ -111,7 +112,7 @@ function taskListResponse(tasks: SyncTask[]) {
 
 /** The task row shows the start time, which identifies a task on screen. */
 function taskStartDateText(task: SyncTask) {
-  return new Date(task.started_at).toLocaleString();
+  return formatDateTime(task.started_at);
 }
 
 async function settle() {
@@ -343,7 +344,7 @@ describe('RepositoryView last-sync from items (T17/IN-36)', () => {
   it('shows the latest item last_synced_at and "not synced" when none', async () => {
     await openDrawer();
     // One item has 2026-12-10T01:00:00Z, the other null -> show the time.
-    expect(screen.getByText(new Date('2026-12-10T01:00:00Z').toLocaleString())).toBeInTheDocument();
+    expect(screen.getByText(formatDateTime('2026-12-10T01:00:00Z'))).toBeInTheDocument();
 
     // All-null case renders the explicit "not synced" wording, not nothing.
     const nullItems = mockSyncItems.map(item => ({ ...item, last_synced_at: null }));

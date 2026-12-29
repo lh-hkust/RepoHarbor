@@ -1,8 +1,8 @@
-import { Box, TextField, InputAdornment, FormControl, Select, MenuItem, Button, ToggleButtonGroup, ToggleButton } from '@mui/material';
-import SearchIcon from '@mui/icons-material/Search';
+import { Box, Button, FormControl, Select, MenuItem, ToggleButtonGroup, ToggleButton } from '@mui/material';
 import { useSearchParams } from 'react-router-dom';
 import { useConfig } from '../context/ConfigContext';
 import type { DockListItem } from '../domain';
+import { SearchField } from './shared';
 
 interface RepoToolbarProps {
   docks: DockListItem[];
@@ -33,13 +33,12 @@ export function RepoToolbar({ docks, selectedDock, searchQuery, onDockChange, on
 
   return (
     <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', px: 2, py: 1.5, flexWrap: 'wrap' }}>
-      <TextField
-        size="small"
+      <SearchField
         placeholder={t('searchRepos')}
         value={searchQuery}
-        onChange={(e) => onSearchChange(e.target.value)}
+        onChange={onSearchChange}
+        clearLabel={t('searchClear')}
         sx={{ flex: 1, minWidth: 200 }}
-        slotProps={{ input: { startAdornment: <InputAdornment position="start"><SearchIcon /></InputAdornment> } }}
       />
       <FormControl size="small" sx={{ minWidth: 140, flexShrink: 0 }}>
         <Select

@@ -9,7 +9,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Shared UI controls: a `FilterSelect` whose label never overlaps the value, a `SearchField` with a clear button, a localized `DateRangeFilter` and a `ButtonBar` that keeps button rows on one line with consistent height and icons, plus a locale-aware date formatter; the task-history filter bar gained a clear-filters action
 - Repository branches: the branch list endpoint accepts `page` and `search` query parameters and reports the repository `default_branch`; the sync-item editor picks the repository's default branch instead of hardcoded `main`, supports keyword search, lazy page loading and manual branch entry, and creating a sync item without a branch on a repository that has no default branch now returns a clear 400 error
+
+### Fixed
+
+- Settings and list layouts: the account and size filter labels no longer overlap their values, search boxes gained a clear button, the task-history date filter shows a localized placeholder with floating labels instead of a mixed-language one, settings rows align consistently, and the settings button rows no longer wrap or vary in height — action buttons carry icons uniformly; the dock default sync frequency is a preset dropdown instead of free text
 
 ## [1.9.0] - 2026-12-28
 

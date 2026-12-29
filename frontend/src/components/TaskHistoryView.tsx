@@ -1,12 +1,12 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Typography, Select, MenuItem, TextField, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, FormControl, InputLabel, Link, Chip, IconButton } from '@mui/material';
+import { Box, Typography, MenuItem, Button, Alert, CircularProgress, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Link, Chip, IconButton } from '@mui/material';
 import DownloadIcon from '@mui/icons-material/Download';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import StopCircleOutlined from '@mui/icons-material/StopCircleOutlined';
 import CancelOutlined from '@mui/icons-material/CancelOutlined';
 import ReplayOutlined from '@mui/icons-material/ReplayOutlined';
-import { EmptyState } from './shared';
+import { EmptyState, FilterSelect, DateRangeFilter } from './shared';
 import { Breadcrumbs } from './Breadcrumbs';
 import { PageHeader } from './shared/PageHeader';
 import { PageContainer } from './shared/PageContainer';
@@ -22,6 +22,7 @@ import { ErrorCell } from './ErrorCell';
 import { SortableHeader } from './SortableHeader';
 import { ConfigSnapshotCell } from './ConfigSnapshotCell';
 import { logger } from '../utils/logger';
+import { formatDateTime } from '../utils/formatDateTime';
 
 const ERROR_CATEGORIES = ['', 'network', 'auth', 'not_found', 'git_error', 'api_rate_limit', 'disk_space', 'checksum_mismatch', 'unknown'] as const;
 
@@ -326,6 +327,16 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
     repoFilter || dockFilter || statusFilter || errorCategoryFilter || taskTypeFilter || dateFrom || dateTo,
   );
 
+  // D-18: clear every filter on this page in one action, mirroring the
+  // RepoTable "clear filters" affordance.
+  const handleClearFilters = useCallback(() => {
+    setUrlFilters({ filter: '', repo: '', dock: '' });
+    setErrorCategoryFilter('');
+    setTaskTypeFilter('');
+    setDateFrom('');
+    setDateTo('');
+  }, [setUrlFilters]);
+
   const totalPages = Math.ceil(total / limit);
   const currentPage = Math.floor(offset / limit) + 1;
 
@@ -348,57 +359,82 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
       />
 
       <Box sx={{ display: 'flex', gap: 1, mb: 2, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-        <FormControl size="small" sx={{ minWidth: 180 }}>
-          <InputLabel>{t('filterByRepo')}</InputLabel>
-          <Select label={t('filterByRepo')} value={repoFilter} onChange={(e) => setUrlFilters({ repo: e.target.value })}>
-            <MenuItem value="">{t('allRepositories')}</MenuItem>
-            {repositories.map(r => (
-              <MenuItem key={r.id} value={r.id}>{`${r.owner}/${r.repo}`}</MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        <FormControl size="small" sx={{ minWidth: 140 }}>
-          <InputLabel>{t('filterByDock')}</InputLabel>
-          <Select label={t('filterByDock')} value={dockFilter} onChange={(e) => setUrlFilters({ dock: e.target.value })}>
-            <MenuItem value="">{t('allDocks')}</MenuItem>
-            {docks.map(d => (
-              <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
-            ))}
-          </Select>
-        </FormControl>
-        <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel>{t('status')}</InputLabel>
-          <Select label={t('status')} value={statusFilter} onChange={(e) => setUrlFilters({ filter: e.target.value })}>
-            <MenuItem value="">{t('allStatuses')}</MenuItem>
-            <MenuItem value="success">{t('statusSuccess')}</MenuItem>
-            <MenuItem value="failed">{t('statusFailed')}</MenuItem>
-            <MenuItem value="running">{t('statusRunning')}</MenuItem>
-            <MenuItem value="pending">{t('statusPending')}</MenuItem>
-            <MenuItem value="awaiting_confirmation">{t('statusAwaitingConfirmation')}</MenuItem>
-            <MenuItem value="partial">{t('statusPartial')}</MenuItem>
-            <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
-            <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
-          </Select>
-        </FormControl>
-        <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel>{t('errorCategory')}</InputLabel>
-          <Select label={t('errorCategory')} value={errorCategoryFilter} onChange={(e) => setErrorCategoryFilter(e.target.value)}>
-            <MenuItem value="">{t('allErrorCategories')}</MenuItem>
-            {ERROR_CATEGORIES.filter(c => c).map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
-          </Select>
-        </FormControl>
-        <FormControl size="small" sx={{ minWidth: 120 }}>
-          <InputLabel>{t('taskTypeColumn')}</InputLabel>
-          <Select label={t('taskTypeColumn')} value={taskTypeFilter} onChange={(e) => setTaskTypeFilter(e.target.value)}>
-            <MenuItem value="">{t('allTaskTypes')}</MenuItem>
-            <MenuItem value="sync">{t('taskTypeSync')}</MenuItem>
-            <MenuItem value="migrate">{t('taskTypeMigrate')}</MenuItem>
-          </Select>
-        </FormControl>
-        <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-end' }}>
-          <TextField type="date" size="small" label={t('dateFrom')} value={dateFrom} onChange={(e) => setDateFrom(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-          <TextField type="date" size="small" label={t('dateTo')} value={dateTo} onChange={(e) => setDateTo(e.target.value)} slotProps={{ inputLabel: { shrink: true } }} />
-        </Box>
+        <FilterSelect
+          label={t('filterByRepo')}
+          value={repoFilter}
+          onChange={(v) => setUrlFilters({ repo: v })}
+          minWidth={180}
+          ariaLabel={t('filterByRepo')}
+        >
+          <MenuItem value="">{t('allRepositories')}</MenuItem>
+          {repositories.map(r => (
+            <MenuItem key={r.id} value={r.id}>{`${r.owner}/${r.repo}`}</MenuItem>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          label={t('filterByDock')}
+          value={dockFilter}
+          onChange={(v) => setUrlFilters({ dock: v })}
+          minWidth={140}
+          ariaLabel={t('filterByDock')}
+        >
+          <MenuItem value="">{t('allDocks')}</MenuItem>
+          {docks.map(d => (
+            <MenuItem key={d.id} value={d.id}>{d.name}</MenuItem>
+          ))}
+        </FilterSelect>
+        <FilterSelect
+          label={t('status')}
+          value={statusFilter}
+          onChange={(v) => setUrlFilters({ filter: v })}
+          minWidth={120}
+          ariaLabel={t('status')}
+        >
+          <MenuItem value="">{t('allStatuses')}</MenuItem>
+          <MenuItem value="success">{t('statusSuccess')}</MenuItem>
+          <MenuItem value="failed">{t('statusFailed')}</MenuItem>
+          <MenuItem value="running">{t('statusRunning')}</MenuItem>
+          <MenuItem value="pending">{t('statusPending')}</MenuItem>
+          <MenuItem value="awaiting_confirmation">{t('statusAwaitingConfirmation')}</MenuItem>
+          <MenuItem value="partial">{t('statusPartial')}</MenuItem>
+          <MenuItem value="cancelled">{t('statusCancelled')}</MenuItem>
+          <MenuItem value="interrupted">{t('statusInterrupted')}</MenuItem>
+        </FilterSelect>
+        <FilterSelect
+          label={t('errorCategory')}
+          value={errorCategoryFilter}
+          onChange={setErrorCategoryFilter}
+          minWidth={120}
+          ariaLabel={t('errorCategory')}
+        >
+          <MenuItem value="">{t('allErrorCategories')}</MenuItem>
+          {ERROR_CATEGORIES.filter(c => c).map(c => <MenuItem key={c} value={c}>{c}</MenuItem>)}
+        </FilterSelect>
+        <FilterSelect
+          label={t('taskTypeColumn')}
+          value={taskTypeFilter}
+          onChange={setTaskTypeFilter}
+          minWidth={120}
+          ariaLabel={t('taskTypeColumn')}
+        >
+          <MenuItem value="">{t('allTaskTypes')}</MenuItem>
+          <MenuItem value="sync">{t('taskTypeSync')}</MenuItem>
+          <MenuItem value="migrate">{t('taskTypeMigrate')}</MenuItem>
+        </FilterSelect>
+        <DateRangeFilter
+          fromLabel={t('dateFrom')}
+          toLabel={t('dateTo')}
+          formatHint={t('dateFormatHint')}
+          fromValue={dateFrom}
+          toValue={dateTo}
+          onFromChange={setDateFrom}
+          onToChange={setDateTo}
+        />
+        {hasActiveFilters && (
+          <Button size="small" variant="outlined" onClick={handleClearFilters} sx={{ whiteSpace: 'nowrap' }}>
+            {t('clearFilters')}
+          </Button>
+        )}
       </Box>
 
       {taskId && (
@@ -480,7 +516,7 @@ export function TaskHistoryView({ onToast }: { onToast: (toast: { message: strin
                   <TableCell><FileChangesCell added={task.files_added} modified={task.files_modified} deleted={task.files_deleted} /></TableCell>
                   <TableCell><ErrorCell message={task.error_message} category={task.error_category} /></TableCell>
                   <TableCell><ConfigSnapshotCell snapshot={task.runtime_config_snapshot} /></TableCell>
-                  <TableCell><Typography variant="caption" color="text.secondary">{new Date(task.started_at).toLocaleString()}</Typography></TableCell>
+                  <TableCell><Typography variant="caption" color="text.secondary">{formatDateTime(task.started_at)}</Typography></TableCell>
                   <TableCell>
                     {task.status === 'running' && (
                       <IconButton
