@@ -37,6 +37,15 @@ export function createMockApi() {
     addRepoToDock: vi.fn().mockResolvedValue({}),
     removeRepoFromDock: vi.fn().mockResolvedValue({}),
 
+    // Collections (fleets): empty-tree / no-op defaults (CT0)
+    listCollections: vi.fn().mockResolvedValue([]),
+    listCollectionStats: vi.fn().mockResolvedValue([]),
+    createCollection: vi.fn().mockResolvedValue({}),
+    updateCollection: vi.fn().mockResolvedValue({}),
+    deleteCollection: vi.fn().mockResolvedValue(undefined),
+    addReposToCollection: vi.fn().mockResolvedValue({ added: 0, skipped: 0 }),
+    removeReposFromCollection: vi.fn().mockResolvedValue({ removed: 0 }),
+
     listSyncItems: vi.fn().mockResolvedValue([]),
     createSyncItem: vi.fn().mockResolvedValue({}),
     getSyncItem: vi.fn().mockResolvedValue({}),

@@ -1981,6 +1981,21 @@ export const translations = {
     errorCodeAccountNoServer: 'The browser could not reach RepoHarbor. Check that the server is running and reachable, then retry.',
     errorCodeAccountUnsupported: 'Account import is not available for this platform.',
     errorCodeAccountInvalidList: 'The requested list is not supported. Only starred and watched lists can be imported.',
+    // Collections (fleets): the generic nouns of the concept. The display
+    // name is Fleet while code identifiers stay neutral `collection*`
+    // (collections design §1.2); panel/center/dialog copy lands with the
+    // UI tasks. No placeholders, so en/zh stay placeholder-symmetric.
+    collectionNoun: 'Fleet',
+    collectionNounPlural: 'Fleets',
+    // Collections: copy for the seven collection error codes of the
+    // collections endpoints (collections design §4.4).
+    errorCodeCollectionNotFound: 'This fleet no longer exists. Refresh the list and try again.',
+    errorCodeCollectionParentNotFound: 'The parent fleet no longer exists. Refresh the list and try again.',
+    errorCodeCollectionRepoNotFound: 'One of the repositories no longer exists. Refresh the list and try again.',
+    errorCodeCollectionNameConflict: 'A fleet with this name already exists at this level. Choose another name.',
+    errorCodeCollectionCycle: 'A fleet cannot be moved under itself or one of its descendants.',
+    errorCodeCollectionDepthExceeded: 'Fleets cannot be nested more than 10 levels deep.',
+    errorCodeCollectionBatchLimit: 'Up to 100 repositories can be added or removed at once. Split the selection and retry.',
     // LAN access owner panel
     lanAccessSectionTitle: 'LAN Access',
     lanRiskWarningTitle: 'Remote = Local Admin',
@@ -4020,6 +4035,19 @@ export const translations = {
     errorCodeAccountNoServer: '浏览器无法连接 RepoHarbor，请确认服务正在运行且可访问后重试。',
     errorCodeAccountUnsupported: '该平台暂不支持通过账号导入。',
     errorCodeAccountInvalidList: '请求的列表类型不受支持，只能导入星标与关注列表。',
+    // 船队（collections）：概念的通用名词。显示名为「船队」，代码标识保持中性
+    // `collection*`（02 设计 §1.2）；面板/中心页/弹窗文案由后续 UI 任务补齐。
+    // 无占位符，中英占位符集合保持一致。
+    collectionNoun: '船队',
+    collectionNounPlural: '船队',
+    // 船队：船队接口七个错误码的文案（02 设计 §4.4）。
+    errorCodeCollectionNotFound: '该船队已不存在，请刷新列表后重试。',
+    errorCodeCollectionParentNotFound: '父级船队已不存在，请刷新列表后重试。',
+    errorCodeCollectionRepoNotFound: '部分仓库已不存在，请刷新列表后重试。',
+    errorCodeCollectionNameConflict: '同级已存在同名船队，请更换名称。',
+    errorCodeCollectionCycle: '船队不能移动到自身或其子级之下。',
+    errorCodeCollectionDepthExceeded: '船队嵌套不能超过 10 层。',
+    errorCodeCollectionBatchLimit: '单次最多编入或移出 100 个仓库，请分批后重试。',
     lanAccessSectionTitle: '局域网访问',
     lanRiskWarningTitle: '远程 = 本机管理员',
     lanRiskWarningText: '局域网上已配对的设备与本机管理员拥有相同控制权。不需要时请停用局域网访问。',

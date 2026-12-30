@@ -5,6 +5,8 @@ import type {
   AccountRepoCounts,
   AccountRepoState,
   AccountType,
+  Collection,
+  CollectionStats,
   OAuthDeviceFallback,
   OAuthDeviceStart,
   OAuthLoginStatus,
@@ -606,5 +608,201 @@ describe('createMockApi() platform account methods (contract §4.2)', () => {
       item_count: 0,
       truncated: false,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Collections (fleets) CT0 contract: types, endpoints, query params, mocks
+// ---------------------------------------------------------------------------
+
+describe('collection types (contract §4.2/§3.3)', () => {
+  it('shapes Collection exactly as contracted', () => {
+    expectTypeOf<Collection>().toEqualTypeOf<{
+      id: string;
+      parent_id: string | null;
+      name: string;
+      position: number;
+      created_at: string;
+      updated_at: string;
+      repo_count: number;
+      repo_count_recursive: number;
+    }>();
+  });
+
+  it('shapes CollectionStats with the five status buckets and a nullable last_sync_at', () => {
+    expectTypeOf<CollectionStats>().toEqualTypeOf<{
+      id: string;
+      repo_count: number;
+      repo_count_recursive: number;
+      total_size: number;
+      item_count: number;
+      status_breakdown: { success: number; failed: number; paused: number; in_progress: number; other: number };
+      last_sync_at: string | null;
+    }>();
+  });
+});
+
+describe('collection endpoints (contract §4.1)', () => {
+  beforeEach(stubJsonResponse);
+
+  const endpoints: Array<{ name: string; call: (api: Api) => Promise<unknown>; url: string; method?: string; body?: string }> = [
+    { name: 'listCollections', call: (api) => api.listCollections(), url: '/api/collections' },
+    { name: 'listCollectionStats', call: (api) => api.listCollectionStats(), url: '/api/collections/stats' },
+    {
+      name: 'createCollection',
+      call: (api) => api.createCollection({ name: 'Firmware', parent_id: 'c-parent', position: 2 }),
+      url: '/api/collections',
+      method: 'POST',
+      body: JSON.stringify({ name: 'Firmware', parent_id: 'c-parent', position: 2 }),
+    },
+    {
+      name: 'createCollection (name only)',
+      call: (api) => api.createCollection({ name: 'Firmware' }),
+      url: '/api/collections',
+      method: 'POST',
+      body: JSON.stringify({ name: 'Firmware' }),
+    },
+    {
+      name: 'updateCollection',
+      call: (api) => api.updateCollection('c-1', { name: 'Firmware 2', position: 3 }),
+      url: '/api/collections/c-1',
+      method: 'PATCH',
+      body: JSON.stringify({ name: 'Firmware 2', position: 3 }),
+    },
+    {
+      name: 'addReposToCollection',
+      call: (api) => api.addReposToCollection('c-1', ['repo-1', 'repo-2']),
+      url: '/api/collections/c-1/repos',
+      method: 'POST',
+      body: JSON.stringify({ repo_ids: ['repo-1', 'repo-2'] }),
+    },
+    {
+      name: 'removeReposFromCollection',
+      call: (api) => api.removeReposFromCollection('c-1', ['repo-1', 'repo-2']),
+      url: '/api/collections/c-1/repos',
+      method: 'DELETE',
+      body: JSON.stringify({ repo_ids: ['repo-1', 'repo-2'] }),
+    },
+  ];
+
+  it.each(endpoints)('$name requests $url with the contracted method and body', async ({ call, url, method, body }) => {
+    const { api } = await import('../api');
+    // The response body is echoed back to the caller.
+    await expect(call(api)).resolves.toEqual({});
+    const request = singleRequest();
+    expect(request.url).toBe(url);
+    expect(request.init.method).toBe(method);
+    // `undefined` means a GET; the DELETE-member endpoint is the one that
+    // sends a body.
+    expect(request.init.body).toBe(body);
+  });
+});
+
+describe('deleteCollection 204 response (contract §4.1)', () => {
+  it('resolves undefined on the empty 204 the delete endpoint answers', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({ ok: true, status: 204 } as unknown as Response),
+    );
+    const { api } = await import('../api');
+    await expect(api.deleteCollection('c-1')).resolves.toBeUndefined();
+    const request = singleRequest();
+    expect(request.url).toBe('/api/collections/c-1');
+    expect(request.init.method).toBe('DELETE');
+    expect(request.init.body).toBeUndefined();
+  });
+});
+
+describe('listRepositories collection filter (contract §4.1/§4.3)', () => {
+  beforeEach(stubJsonResponse);
+
+  /** Calls `listRepositories` with the given args and returns the request URL. */
+  const requestUrlWith = async (
+    dockId?: string,
+    params?: Parameters<Api['listRepositories']>[1],
+  ): Promise<string> => {
+    const { api } = await import('../api');
+    await api.listRepositories(dockId, params);
+    return singleRequest().url;
+  };
+
+  it('keeps the bare URL unchanged', async () => {
+    expect(await requestUrlWith()).toBe('/api/repositories');
+  });
+
+  it('keeps the established dock-only URL unchanged', async () => {
+    expect(await requestUrlWith('dock-1')).toBe('/api/repositories?dock_id=dock-1');
+  });
+
+  it('appends collection_id when set', async () => {
+    expect(await requestUrlWith(undefined, { collection_id: 'c-1' })).toBe('/api/repositories?collection_id=c-1');
+  });
+
+  it('omits an empty collection_id', async () => {
+    expect(await requestUrlWith(undefined, { collection_id: '' })).toBe('/api/repositories');
+  });
+
+  it('appends include_descendants=true when true', async () => {
+    expect(await requestUrlWith(undefined, { collection_id: 'c-1', include_descendants: true })).toBe(
+      '/api/repositories?collection_id=c-1&include_descendants=true',
+    );
+  });
+
+  it('sends include_descendants=false explicitly when false', async () => {
+    expect(await requestUrlWith(undefined, { collection_id: 'c-1', include_descendants: false })).toBe(
+      '/api/repositories?collection_id=c-1&include_descendants=false',
+    );
+  });
+
+  it('omits include_descendants when not given', async () => {
+    expect(await requestUrlWith(undefined, { collection_id: 'c-1' })).toBe('/api/repositories?collection_id=c-1');
+  });
+
+  it('combines the collection filter with the established params', async () => {
+    const url = await requestUrlWith('dock-1', {
+      collection_id: 'c-1',
+      include_descendants: true,
+      sort_by: 'size',
+      sort_order: 'desc',
+    });
+    expect(url).toBe('/api/repositories?dock_id=dock-1&sort_by=size&sort_order=desc&collection_id=c-1&include_descendants=true');
+  });
+});
+
+describe('createMockApi() collection methods (contract §4.1)', () => {
+  const COLLECTION_METHODS = [
+    'listCollections',
+    'listCollectionStats',
+    'createCollection',
+    'updateCollection',
+    'deleteCollection',
+    'addReposToCollection',
+    'removeReposFromCollection',
+  ] as const;
+
+  it('defines every collection method of the real api as a mock', async () => {
+    const mock = createMockApi() as unknown as Record<string, unknown>;
+    const real = await import('../api').then((module) => Object.keys(module.api));
+    for (const method of COLLECTION_METHODS) {
+      expect(real, method).toContain(method);
+      expect(vi.isMockFunction(mock[method]), method).toBe(true);
+    }
+  });
+
+  it('gives the list endpoints empty arrays and the operations no-op defaults', async () => {
+    const mock = createMockApi();
+    await expect(mock.listCollections()).resolves.toEqual([]);
+    await expect(mock.listCollectionStats()).resolves.toEqual([]);
+    await expect(mock.createCollection({ name: 'Firmware' })).resolves.toEqual({});
+    await expect(mock.updateCollection('c-1', { name: 'Firmware' })).resolves.toEqual({});
+    await expect(mock.deleteCollection('c-1')).resolves.toBeUndefined();
+    await expect(mock.addReposToCollection('c-1', ['repo-1'])).resolves.toEqual({ added: 0, skipped: 0 });
+    await expect(mock.removeReposFromCollection('c-1', ['repo-1'])).resolves.toEqual({ removed: 0 });
+  });
+
+  it('keeps the established mock defaults untouched', async () => {
+    const mock = createMockApi();
+    await expect(mock.listRepositories()).resolves.toEqual([]);
+    await expect(mock.listDocks()).resolves.toEqual([]);
   });
 });

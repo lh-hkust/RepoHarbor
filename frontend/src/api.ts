@@ -19,6 +19,7 @@ import type {
   PlatformAccount, PlatformAccountListStatus,
   PlatformAccountRepoPage, PlatformAccountRepoQuery, AccountListKind,
   OAuthMethod, OAuthStartAnswer, OAuthPollAnswer,
+  Collection, CollectionStats,
 } from './domain';
 import { logger } from './utils/logger';
 import { mergeLanHeaders, handleLan401, isLan401 } from './lan/lanSession';
@@ -81,6 +82,10 @@ async function req<T>(path: string, options?: RequestInit & { timeoutMs?: number
         throw new ApiRequestError(text || res.statusText, undefined, res.status);
       }
     }
+    // A 204 carries no body by definition (the collections delete
+    // contract): resolve with undefined instead of parsing an empty
+    // payload as JSON.
+    if (res.status === 204) return undefined as unknown as T;
     return res.json();
   } finally {
     clearTimeout(timeoutId);
@@ -119,13 +124,33 @@ export const api = {
     req<{ status: string }>('/docks/reorder', { method: 'PUT', body: JSON.stringify({ dock_ids: dockIds }) }),
 
   // Repositories
-  listRepositories: (dockId?: string, params?: { sort_by?: string; sort_order?: string; size_min?: number; size_max?: number }) => {
+  listRepositories: (
+    dockId?: string,
+    params?: {
+      sort_by?: string;
+      sort_order?: string;
+      size_min?: number;
+      size_max?: number;
+      collection_id?: string;
+      include_descendants?: boolean;
+    },
+  ) => {
     const qs = new URLSearchParams();
     if (dockId) qs.set('dock_id', dockId);
     if (params?.sort_by) qs.set('sort_by', params.sort_by);
     if (params?.sort_order) qs.set('sort_order', params.sort_order);
     if (params?.size_min !== undefined) qs.set('size_min', String(params.size_min));
     if (params?.size_max !== undefined) qs.set('size_max', String(params.size_max));
+    // Collection filter (design §4.3): `collection_id` is sent only when it
+    // has a value. `include_descendants` is tri-state — undefined is not
+    // sent (the server defaults to the recursive subtree), while `true`
+    // and `false` are both sent explicitly: direct-only filtering is only
+    // expressible as an explicit `false`, which carries the
+    // collection_filter_recursive setting of the UI.
+    if (params?.collection_id) qs.set('collection_id', params.collection_id);
+    if (params?.include_descendants !== undefined) {
+      qs.set('include_descendants', String(params.include_descendants));
+    }
     const query = qs.toString();
     return req<RepositoryListItem[]>(`/repositories${query ? `?${query}` : ''}`);
   },
@@ -165,6 +190,28 @@ export const api = {
     }),
   removeRepoFromDock: (dockId: string, repoId: string) =>
     req(`/docks/${dockId}/repositories/${repoId}`, { method: 'DELETE' }),
+
+  // Collections (fleets): pure-metadata grouping of repositories — these
+  // operations never move files or touch sync items (design INV-RC-1).
+  // Field names and paths mirror the API contract (design §4.1) exactly.
+  listCollections: () => req<Collection[]>('/collections'),
+  listCollectionStats: () => req<CollectionStats[]>('/collections/stats'),
+  createCollection: (data: { name: string; parent_id?: string; position?: number }) =>
+    req<Collection>('/collections', { method: 'POST', body: JSON.stringify(data) }),
+  updateCollection: (id: string, patch: { name?: string; parent_id?: string; position?: number }) =>
+    req<Collection>(`/collections/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
+  deleteCollection: (id: string) =>
+    req<void>(`/collections/${id}`, { method: 'DELETE' }),
+  addReposToCollection: (id: string, repoIds: string[]) =>
+    req<{ added: number; skipped: number }>(`/collections/${id}/repos`, {
+      method: 'POST',
+      body: JSON.stringify({ repo_ids: repoIds }),
+    }),
+  removeReposFromCollection: (id: string, repoIds: string[]) =>
+    req<{ removed: number }>(`/collections/${id}/repos`, {
+      method: 'DELETE',
+      body: JSON.stringify({ repo_ids: repoIds }),
+    }),
 
   // Sync Items
   listSyncItems: (params?: { dock_id?: string; repo_id?: string; status?: string; sort_by?: string; sort_order?: string; size_min?: number; size_max?: number }) => {

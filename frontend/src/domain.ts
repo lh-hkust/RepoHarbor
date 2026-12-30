@@ -948,3 +948,53 @@ export interface OAuthPollAnswer {
   /** `error`: why the login failed. */
   message?: string;
 }
+
+/**
+ * A collection (displayed as「船队 / Fleet」): a pure-metadata named
+ * container that groups repositories in a nested tree. A repository can
+ * belong to any number of collections, and collection operations never
+ * move files or touch sync items (design INV-RC-1). Field names mirror
+ * the API payloads exactly, so they keep snake_case like the rest of
+ * this file.
+ */
+export interface Collection {
+  id: string;
+  /** Parent collection id; null = root level. */
+  parent_id: string | null;
+  name: string;
+  /** Sibling sort order within the same parent. */
+  position: number;
+  created_at: string;
+  updated_at: string;
+  /** Direct member repositories of this collection. */
+  repo_count: number;
+  /** Member repositories of this collection and its whole subtree. */
+  repo_count_recursive: number;
+}
+
+/**
+ * Aggregated metrics of one collection over its member repositories,
+ * computed recursively over the subtree (design §3.3). Mirrors the
+ * payload of `GET /api/collections/stats` exactly.
+ */
+export interface CollectionStats {
+  id: string;
+  /** Direct member repositories. */
+  repo_count: number;
+  /** Member repositories of the whole subtree. */
+  repo_count_recursive: number;
+  /** Sum of the members' total sizes (recursive). */
+  total_size: number;
+  /** Sum of the members' sync item counts (recursive). */
+  item_count: number;
+  /** Sync health of the members, bucketed into five counts. */
+  status_breakdown: {
+    success: number;
+    failed: number;
+    paused: number;
+    in_progress: number;
+    other: number;
+  };
+  /** Latest sync completion time of any member; null when never synced. */
+  last_sync_at: string | null;
+}
