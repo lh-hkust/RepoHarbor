@@ -317,13 +317,10 @@ export function useCollectionFilter({ t, onToast, settings }: UseCollectionFilte
   const collectionId = searchParams.get(COLLECTION_FILTER_PARAM);
   const selection = collectionId === null || collectionId === '' ? null : collectionId;
 
-  // The recursive setting: the typed Settings shape gets the key with CT6;
-  // until then the raw key is read with a narrow cast (the
-  // collection_panel_visible precedent), and a missing key falls back to
-  // the documented default: include sub-fleets.
-  const includeDescendants =
-    (settings as { collection_filter_recursive?: boolean } | null | undefined)
-      ?.collection_filter_recursive ?? true;
+  // The recursive setting: the typed Settings field (CT6) carries the key
+  // and a missing key falls back to the documented default — include
+  // sub-fleets.
+  const includeDescendants = settings?.collection_filter_recursive ?? true;
 
   // A request that settles after the page closed must not touch the state.
   const mountedRef = useRef(true);

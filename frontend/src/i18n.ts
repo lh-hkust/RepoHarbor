@@ -2082,6 +2082,19 @@ export const translations = {
     collectionMembersEmptyHint: 'Drag repositories onto the fleet tree, or select rows and choose Add to Fleet…',
     collectionMembersLoading: 'Loading fleet members',
     collectionMembersFailed: 'Failed to load fleet members',
+    // CT6: the fleet settings block of the general tab (design §5.6). The
+    // three collection_* keys of §3.4 as instant-save controls; copy uses
+    // the Fleet display name (§1.2) and stays placeholder-free so en/zh
+    // remain symmetric.
+    collectionSettingsSection: 'Fleet',
+    collectionSettingsRemovalBehavior: 'Default when removing from a fleet',
+    // D8/INV-RC-5: removal never deletes — the ask behavior only confirms.
+    collectionSettingsRemovalHint: 'Removing from a fleet never deletes repositories, sync items, or files.',
+    collectionSettingsRemovalAsk: 'Ask every time',
+    collectionSettingsPanelVisible: 'Show fleet panel on the repositories page',
+    collectionSettingsPanelVisibleHint: 'Hides the panel only; the fleet center page and navigation are unaffected.',
+    collectionSettingsFilterRecursive: 'Include sub-fleets when filtering by a fleet',
+    collectionSettingsFilterRecursiveHint: 'Off means a fleet click lists only its direct members.',
     // LAN access owner panel
     lanAccessSectionTitle: 'LAN Access',
     lanRiskWarningTitle: 'Remote = Local Admin',
@@ -4214,6 +4227,18 @@ export const translations = {
     collectionMembersEmptyHint: '将仓库拖到左侧船队树上，或勾选后「编入船队…」。',
     collectionMembersLoading: '正在加载船队成员',
     collectionMembersFailed: '船队成员加载失败',
+    // CT6：设置页常规标签的「船队」区块（02 设计 §5.6）。§3.4 三个
+    // collection_* 键的即时保存控件；文案使用「船队」显示名（§1.2），
+    // 无占位符，中英保持对称。
+    collectionSettingsSection: '船队',
+    collectionSettingsRemovalBehavior: '移出船队时的默认行为',
+    // D8/INV-RC-5：移出永不删除——「每次询问」也只做确认。
+    collectionSettingsRemovalHint: '移出船队永不删除仓库、同步项或文件。',
+    collectionSettingsRemovalAsk: '每次询问',
+    collectionSettingsPanelVisible: '在仓库页显示船队面板',
+    collectionSettingsPanelVisibleHint: '仅隐藏面板；船队中心页与导航不受影响。',
+    collectionSettingsFilterRecursive: '点击船队筛选时包含子船队',
+    collectionSettingsFilterRecursiveHint: '关闭后点击船队仅列出直属成员。',
     lanAccessSectionTitle: '局域网访问',
     lanRiskWarningTitle: '远程 = 本机管理员',
     lanRiskWarningText: '局域网上已配对的设备与本机管理员拥有相同控制权。不需要时请停用局域网访问。',

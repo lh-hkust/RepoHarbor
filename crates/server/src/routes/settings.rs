@@ -74,6 +74,9 @@ pub struct SettingsResponse {
     pub open_browser_on_tray_fail: bool,
     pub default_sync_frequency: Option<String>,
     pub sync_item_editor_mode: Option<String>,
+    pub collection_removal_behavior: String,
+    pub collection_panel_visible: bool,
+    pub collection_filter_recursive: bool,
 }
 
 pub async fn get_settings(
@@ -137,6 +140,9 @@ pub async fn get_settings(
         open_browser_on_tray_fail: s.open_browser_on_tray_fail.unwrap_or(true),
         default_sync_frequency: s.default_sync_frequency,
         sync_item_editor_mode: s.sync_item_editor_mode,
+        collection_removal_behavior: s.collection_removal_behavior,
+        collection_panel_visible: s.collection_panel_visible,
+        collection_filter_recursive: s.collection_filter_recursive,
     }))
 }
 
@@ -200,6 +206,14 @@ pub struct UpdateSettingsBody {
     /// `"single-page"` when non-empty.
     #[serde(default, deserialize_with = "deserialize_nullable_string")]
     pub sync_item_editor_mode: Option<Option<String>>,
+    /// Fleet (collections) removal behavior (§3.4/D8). Must be
+    /// `"remove_only"` or `"ask"` when present — no value can imply a
+    /// deletion (removal never cascades, INV-RC-5).
+    pub collection_removal_behavior: Option<String>,
+    /// Whether the repositories page shows the fleet panel.
+    pub collection_panel_visible: Option<bool>,
+    /// Whether clicking a fleet filters recursively (sub-fleets included).
+    pub collection_filter_recursive: Option<bool>,
 }
 
 pub async fn update_settings(
@@ -387,6 +401,19 @@ pub async fn update_settings(
             return Err(ApiError::BadRequestField {
                 field: "sync_item_editor_mode".to_string(),
                 reason: "must be one of: stepper, single-page".to_string(),
+            });
+        }
+    }
+    // Fleet removal behavior (§5.4/D8): the enum is closed so no value can
+    // ever express a deletion — removal stays remove-only or asks (INV-RC-5).
+    if let Some(ref v) = body.collection_removal_behavior {
+        if !Settings::ALLOWED_COLLECTION_REMOVAL_BEHAVIORS.contains(&v.as_str()) {
+            return Err(ApiError::BadRequestField {
+                field: "collection_removal_behavior".to_string(),
+                reason: format!(
+                    "must be one of: {}",
+                    Settings::ALLOWED_COLLECTION_REMOVAL_BEHAVIORS.join(", ")
+                ),
             });
         }
     }
@@ -627,6 +654,15 @@ pub async fn update_settings(
             post_batch_deletes.push("sync_item_editor_mode");
         }
         None => {}
+    }
+    if let Some(v) = body.collection_removal_behavior {
+        batch.push(("collection_removal_behavior".to_string(), v));
+    }
+    if let Some(v) = body.collection_panel_visible {
+        batch.push(("collection_panel_visible".to_string(), v.to_string()));
+    }
+    if let Some(v) = body.collection_filter_recursive {
+        batch.push(("collection_filter_recursive".to_string(), v.to_string()));
     }
 
     if let Some(v) = autostart_enable {
@@ -1215,6 +1251,9 @@ mod tests {
             open_browser_on_tray_fail: true,
             default_sync_frequency: None,
             sync_item_editor_mode: None,
+            collection_removal_behavior: "remove_only".to_string(),
+            collection_panel_visible: true,
+            collection_filter_recursive: true,
         }
     }
 
@@ -1228,6 +1267,15 @@ mod tests {
         assert!(json.contains("log_rotation_count"));
         assert!(json.contains("webhook_configured"));
         assert!(json.contains("webhook_payload_template"));
+    }
+
+    #[test]
+    fn test_settings_response_includes_collection_fields() {
+        let resp = default_response_fields();
+        let json = serde_json::to_value(&resp).unwrap();
+        assert_eq!(json["collection_removal_behavior"], "remove_only");
+        assert_eq!(json["collection_panel_visible"], true);
+        assert_eq!(json["collection_filter_recursive"], true);
     }
 
     #[test]

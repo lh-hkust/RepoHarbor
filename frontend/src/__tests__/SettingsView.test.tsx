@@ -156,6 +156,7 @@ vi.mock('../lan/lanApi', async (importOriginal) => {
 import { SettingsView } from '../components/SettingsView';
 import { ErrorBoundary } from '../components/ErrorBoundary';
 import { useSseReconnect } from '../hooks/useSseReconnect';
+import { useConfig, type ConfigState } from '../context/ConfigContext';
 
 const defaultConfig = {
   docks: mockDocks,
@@ -1471,10 +1472,10 @@ describe('T16 landing page selector terminology', () => {
     await waitFor(() => expect(screen.getByText('settingsDefaultLandingPage')).toBeInTheDocument());
 
     // The general tab renders its selects in a fixed order: theme, language,
-    // font size, landing page, sync-item editor. The landing page selector is
-    // the second-to-last combobox (the editor mode selector follows it).
+    // font size, landing page, sync-item editor, then the fleet removal
+    // behavior (CT6). The landing page selector is the fourth combobox.
     const combos = screen.getAllByRole('combobox');
-    await user.click(combos[combos.length - 2]);
+    await user.click(combos[3]);
 
     const options = await screen.findAllByRole('option');
     expect(options).toHaveLength(6);
@@ -1614,5 +1615,151 @@ describe('Factory reset SSE feedback', () => {
     expect(onToast).toHaveBeenCalledWith(expect.objectContaining({ type: 'error' }));
     // A failed reset does not restart the server, so no reconnect starts.
     expect(screen.queryByText('reconnectHint')).toBeNull();
+  });
+});
+
+describe('Fleet settings block (CT6, design §5.6)', () => {
+  it('renders the fleet block on the general tab with the documented defaults', async () => {
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('collectionSettingsSection')).toBeInTheDocument());
+    expect(screen.getByText('collectionSettingsRemovalBehavior')).toBeInTheDocument();
+    expect(screen.getByText('collectionSettingsRemovalHint')).toBeInTheDocument();
+    expect(screen.getByText('collectionSettingsPanelVisible')).toBeInTheDocument();
+    expect(screen.getByText('collectionSettingsPanelVisibleHint')).toBeInTheDocument();
+    expect(screen.getByText('collectionSettingsFilterRecursive')).toBeInTheDocument();
+
+    // mockSettings carries no collection fields, so the controls fall back
+    // to the documented defaults: remove_only / visible / recursive.
+    expect(screen.getByText('collectionRemovalRemoveOnly')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'collectionSettingsPanelVisible' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'collectionSettingsFilterRecursive' })).toBeChecked();
+  });
+
+  it('changing the removal behavior select instantly saves collection_removal_behavior', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    const user = userEvent.setup();
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('collectionSettingsRemovalBehavior')).toBeInTheDocument());
+
+    // The fleet selector is the last combobox of the general tab (theme,
+    // language, font size, landing page, editor mode, then the fleet block).
+    const combos = screen.getAllByRole('combobox');
+    await user.click(combos[combos.length - 1]);
+    await user.click(await screen.findByRole('option', { name: 'collectionSettingsRemovalAsk' }));
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ collection_removal_behavior: 'ask' })
+      );
+    });
+  });
+
+  it('toggling the fleet panel switch instantly saves collection_panel_visible', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    const user = userEvent.setup();
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('collectionSettingsPanelVisible')).toBeInTheDocument());
+
+    await user.click(screen.getByRole('switch', { name: 'collectionSettingsPanelVisible' }));
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ collection_panel_visible: false })
+      );
+    });
+  });
+
+  it('toggling the recursive filter switch instantly saves collection_filter_recursive', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    const user = userEvent.setup();
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('collectionSettingsFilterRecursive')).toBeInTheDocument());
+
+    await user.click(screen.getByRole('switch', { name: 'collectionSettingsFilterRecursive' }));
+
+    await waitFor(() => {
+      expect(api.updateSettings).toHaveBeenCalledWith(
+        expect.objectContaining({ collection_filter_recursive: false })
+      );
+    });
+  });
+
+  it('reflects stored values instead of defaults once the backend reports them', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.getSettings).mockResolvedValue({
+      ...mockSettings,
+      collection_removal_behavior: 'ask',
+      collection_panel_visible: false,
+      collection_filter_recursive: false,
+    } as never);
+    renderSettings();
+
+    await waitFor(() => expect(screen.getByText('collectionSettingsSection')).toBeInTheDocument());
+    // The select displays the stored behavior's option label.
+    expect(screen.getByText('collectionSettingsRemovalAsk')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'collectionSettingsPanelVisible' })).not.toBeChecked();
+    expect(screen.getByRole('switch', { name: 'collectionSettingsFilterRecursive' })).not.toBeChecked();
+  });
+
+  /* The cross-view wiring (CT6 calibration 5): the fleet keys are read live
+     off the context settings by other views, so an accepted save refreshes
+     the context — and only for these three keys. A probe child captures the
+     provider's value so its refresh spy can be asserted on. */
+  function captureContextRefresh(): () => ReturnType<typeof vi.mocked<ConfigState['refresh']>> {
+    const context: { current: ConfigState | null } = { current: null };
+    const Probe = () => {
+      context.current = useConfig();
+      return null;
+    };
+    renderWithProviders(
+      <><SettingsView onToast={vi.fn()} /><Probe /></>,
+      { config: defaultConfig },
+    );
+    return () => vi.mocked(context.current!.refresh);
+  }
+
+  it('refreshes the context settings after a fleet key saves, so other views apply it at once', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    const user = userEvent.setup();
+    const refresh = captureContextRefresh();
+
+    await waitFor(() => expect(screen.getByText('collectionSettingsPanelVisible')).toBeInTheDocument());
+    expect(refresh()).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole('switch', { name: 'collectionSettingsPanelVisible' }));
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ collection_panel_visible: false }),
+    ));
+    await waitFor(() => expect(refresh()).toHaveBeenCalledTimes(1));
+  });
+
+  it('leaves the context alone after a non-fleet instant save', async () => {
+    const { api } = await import('../api');
+    vi.mocked(api.updateSettings).mockClear();
+    const user = userEvent.setup();
+    const refresh = captureContextRefresh();
+
+    await waitFor(() => expect(screen.getByText('autoStart')).toBeInTheDocument());
+
+    // The sync-item editor selector (fixed order: theme, language, font size,
+    // landing page, editor) is an instant save like the fleet controls, but
+    // not one of the three fleet keys.
+    await user.click(screen.getAllByRole('combobox')[4]);
+    await user.click(await screen.findByRole('option', { name: 'editorModeSinglePage' }));
+
+    await waitFor(() => expect(api.updateSettings).toHaveBeenCalledWith(
+      expect.objectContaining({ sync_item_editor_mode: 'single-page' }),
+    ));
+    // Let the save settle; a misplaced refresh would have run by now.
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+    expect(refresh()).not.toHaveBeenCalled();
   });
 });

@@ -223,6 +223,195 @@ async fn put_settings_invalid_log_level_returns_400() {
     assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
 }
 
+// CT6: the three fleet (collections) settings keys (design §3.4). Defaults
+// are provided by the core layer, the enum is closed so no value can imply a
+// deletion (D8/INV-RC-5), and an invalid PUT must leave the store untouched.
+#[tokio::test]
+async fn test_get_settings_returns_collection_defaults() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/settings")
+        .body(Body::empty())
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["collection_removal_behavior"].as_str().unwrap(),
+        "remove_only"
+    );
+    assert!(json["collection_panel_visible"].as_bool().unwrap());
+    assert!(json["collection_filter_recursive"].as_bool().unwrap());
+}
+
+#[tokio::test]
+async fn test_update_settings_persists_collection_keys() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({
+                "collection_removal_behavior": "ask",
+                "collection_panel_visible": false,
+                "collection_filter_recursive": false
+            })
+            .to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let stored = state.settings_repo.get_all().await.unwrap();
+    assert_eq!(
+        stored
+            .get("collection_removal_behavior")
+            .map(String::as_str),
+        Some("ask")
+    );
+    assert_eq!(
+        stored.get("collection_panel_visible").map(String::as_str),
+        Some("false")
+    );
+    assert_eq!(
+        stored
+            .get("collection_filter_recursive")
+            .map(String::as_str),
+        Some("false")
+    );
+
+    // A later GET reports the written values, and the in-memory cache
+    // follows the write (the lock is taken after the last await).
+    let app2 = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("GET")
+        .uri("/api/settings")
+        .body(Body::empty())
+        .unwrap();
+    let resp = app2.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(json["collection_removal_behavior"].as_str().unwrap(), "ask");
+    assert!(!json["collection_panel_visible"].as_bool().unwrap());
+    assert!(!json["collection_filter_recursive"].as_bool().unwrap());
+
+    let cached = state.settings.read().unwrap();
+    assert_eq!(cached.collection_removal_behavior, "ask");
+    assert!(!cached.collection_panel_visible);
+    assert!(!cached.collection_filter_recursive);
+}
+
+#[tokio::test]
+async fn put_settings_invalid_collection_removal_behavior_returns_400() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state);
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"collection_removal_behavior": "delete"}).to_string(),
+        ))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+    let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        json["field"].as_str().unwrap(),
+        "collection_removal_behavior"
+    );
+    assert!(
+        json["reason"].as_str().unwrap().contains("remove_only")
+            && json["reason"].as_str().unwrap().contains("ask"),
+        "reason should enumerate the valid values, got {:?}",
+        json["reason"].as_str()
+    );
+}
+
+#[tokio::test]
+async fn put_settings_invalid_collection_removal_behavior_keeps_stored_value() {
+    let state = common::setup_test_state().await;
+
+    // Seed a valid value first.
+    let app = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"collection_removal_behavior": "ask"}).to_string(),
+        ))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    // The invalid PUT is rejected and the stored value stays unchanged.
+    let app = routes::create_router(state.clone());
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(
+            serde_json::json!({"collection_removal_behavior": "delete"}).to_string(),
+        ))
+        .unwrap();
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+
+    let val = state
+        .settings_repo
+        .get("collection_removal_behavior")
+        .await
+        .unwrap();
+    assert_eq!(
+        val.as_deref(),
+        Some("ask"),
+        "stored value must survive a rejected PUT"
+    );
+    let cached = state.settings.read().unwrap();
+    assert_eq!(cached.collection_removal_behavior, "ask");
+}
+
+#[tokio::test]
+async fn test_update_unrelated_setting_preserves_collection_defaults() {
+    let state = common::setup_test_state().await;
+    let app = routes::create_router(state.clone());
+
+    let req = Request::builder()
+        .method("PUT")
+        .uri("/api/settings")
+        .header("content-type", "application/json")
+        .body(Body::from(serde_json::json!({"theme": "dark"}).to_string()))
+        .unwrap();
+
+    let resp = app.oneshot(req).await.unwrap();
+    assert_eq!(resp.status(), StatusCode::OK);
+
+    let settings = state.settings.read().unwrap();
+    assert_eq!(settings.collection_removal_behavior, "remove_only");
+    assert!(settings.collection_panel_visible);
+    assert!(settings.collection_filter_recursive);
+}
+
 struct FailingBatchSetRepo {
     inner: Arc<dyn SettingsRepository>,
     should_fail: AtomicBool,

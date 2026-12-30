@@ -829,6 +829,12 @@ pub fn config_to_settings(config: &Config) -> Settings {
         open_browser_on_tray_fail: Some(true),
         default_sync_frequency: None,
         sync_item_editor_mode: None,
+        // Fleet (collections) settings are runtime KV keys, never part of the
+        // configuration export/import (D3), so the conversion yields the
+        // documented defaults (collections design §3.4).
+        collection_removal_behavior: "remove_only".to_string(),
+        collection_panel_visible: true,
+        collection_filter_recursive: true,
     }
 }
 

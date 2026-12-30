@@ -27,6 +27,9 @@
 | `disk_space_threshold_gb` | 1 | Disk space warning threshold in GB |
 | `default_landing_page` | none | Default landing page after login |
 | `runtime_config_retention_days` | 14 | Runtime config retention period in days |
+| `collection_removal_behavior` | `remove_only` | Default behavior when removing a repository from a fleet (Settings → General → Fleet): `remove_only` removes the membership only; `ask` asks first, offering the two explicit paths "Remove only" and "View delete options". Removal never deletes repositories, sync items, or files (design D8/INV-RC-5) — deleting a repository is always a separate, explicit operation |
+| `collection_panel_visible` | `true` | Show the fleet panel on the repositories page. Hiding the panel affects only that page; the fleet center page and the navigation entry stay available |
+| `collection_filter_recursive` | `true` | Whether clicking a fleet (repositories-page panel or fleet center) filters recursively, sub-fleets included; `false` lists only the fleet's direct members |
 
 ### Planned: Feature Flags
 

@@ -245,6 +245,12 @@ export interface Settings {
   default_sync_frequency?: string | null;
   /** Preferred sync-item editor surface: 'stepper' | 'single-page'. */
   sync_item_editor_mode?: 'stepper' | 'single-page' | null;
+  /** Fleet removal default behavior (D8): 'remove_only' (default) | 'ask'. */
+  collection_removal_behavior?: 'remove_only' | 'ask';
+  /** Whether the repositories page shows the fleet panel (default true). */
+  collection_panel_visible?: boolean;
+  /** Whether a fleet click filters recursively, sub-fleets included (default true). */
+  collection_filter_recursive?: boolean;
 }
 export type ChangeKind = 'Add' | 'Modify' | 'Delete'
 export interface PreviewChange { path: string; kind: ChangeKind }

@@ -341,7 +341,7 @@ describe('CollectionsCenterView layout (C5-A2)', () => {
     expect(within(nav).getByText('Firmware')).toBeInTheDocument();
   });
 
-  it('narrows to direct members when collection_filter_recursive=false (narrow cast)', async () => {
+  it('narrows to direct members when collection_filter_recursive=false (typed setting)', async () => {
     renderPage({ url: '/collections?collection=a', settings: { collection_filter_recursive: false } });
     await screen.findByRole('heading', { level: 1, name: 'Firmware' });
 

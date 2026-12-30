@@ -138,13 +138,10 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   const filter = searchParams.get('filter');
 
-  // The fleet panel's visibility setting (design §3.4). The typed Settings
-  // shape gets the key with CT6; until then the raw key is read with a
-  // narrow cast so an existing stored value already works and absence
-  // falls back to the documented default: visible.
-  const collectionPanelVisible =
-    (settings as { collection_panel_visible?: boolean } | null | undefined)
-      ?.collection_panel_visible ?? true;
+  // The fleet panel's visibility setting (design §3.4, CT6). A missing key
+  // (settings not loaded yet, or an older backend without the field) falls
+  // back to the documented default: visible.
+  const collectionPanelVisible = settings?.collection_panel_visible ?? true;
 
   // T5: the account filter is kept in the URL (`account`, `accountList`). The hook reads it
   // from there, together with the accounts and the repositories of the selected list.
@@ -755,13 +752,11 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
 
   // §5.4 (D8): how a fleet removal behaves — remove-only by default; the
   // `ask` setting makes every removal confirm first with the two explicit
-  // paths (remove only / view delete options). The typed Settings shape
-  // gets the key with CT6; until then the raw key is read with a narrow
-  // cast (the collection_panel_visible precedent) and a missing key falls
-  // back to the documented default: remove_only.
+  // paths (remove only / view delete options). The typed Settings field
+  // (CT6) carries the key; a missing key falls back to the documented
+  // default: remove_only.
   const collectionRemovalBehavior =
-    (settings as { collection_removal_behavior?: 'remove_only' | 'ask' } | null | undefined)
-      ?.collection_removal_behavior ?? 'remove_only';
+    settings?.collection_removal_behavior ?? 'remove_only';
 
   // The drawer's fleet chips follow the repository detail; a membership
   // change re-reads it so a removed chip disappears at once.
@@ -875,8 +870,8 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       </PageContainer>
       <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }} sx={{ flex: 1, display: 'flex', flexDirection: 'row', overflow: 'hidden', px: 0 }}>
         {/* Fleet panel (design §5.1): a collapsible column left of the
-            table. `collection_panel_visible` is a settings key CT6 lands;
-            until then the panel defaults to visible (true) and hides only
+            table. `collection_panel_visible` (CT6) is read off the typed
+            settings; a missing key means visible, so the panel hides only
             when the key explicitly says so. A failure of the collections
             endpoints renders inside the panel only — it never blocks the
             repository list. The panel's selection is driven by the fleet

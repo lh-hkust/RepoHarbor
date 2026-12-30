@@ -326,6 +326,9 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
       { key: 'language', label: t('language'), tab: 'general', elementId: 'setting-language' },
       { key: 'font_size', label: t('fontSize'), tab: 'general', elementId: 'setting-font-size' },
       { key: 'auto_start', label: t('autoStart'), tab: 'general', elementId: 'setting-auto-start' },
+      { key: 'collection_removal_behavior', label: t('collectionSettingsRemovalBehavior'), tab: 'general', elementId: 'setting-collection-removal' },
+      { key: 'collection_panel_visible', label: t('collectionSettingsPanelVisible'), tab: 'general', elementId: 'setting-collection-panel' },
+      { key: 'collection_filter_recursive', label: t('collectionSettingsFilterRecursive'), tab: 'general', elementId: 'setting-collection-recursive' },
       { key: 'scheduler_interval', label: t('schedulerInterval'), tab: 'sync', elementId: 'setting-scheduler-interval' },
       { key: 'cache_ttl_days', label: t('cacheTtl'), tab: 'sync', elementId: 'setting-cache-ttl' },
       { key: 'pause_timeout_hours', label: t('pauseTimeout'), tab: 'sync', elementId: 'setting-pause-timeout' },
@@ -649,6 +652,15 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
     }
     try {
       await api.updateSettings({ [key]: value } as Partial<Settings>);
+      // The fleet settings are read live off the context settings by other
+      // views (the repositories-page panel, the fleet center, the filter
+      // hook), so an accepted save also refreshes the context copy — the
+      // new value applies without a page reload (CT6, C6-A5/C6-A6).
+      if (key === 'collection_removal_behavior'
+        || key === 'collection_panel_visible'
+        || key === 'collection_filter_recursive') {
+        await refresh();
+      }
     } catch (e) {
       logger.error('settings: instant save failed:', e);
       setSettings({ ...settings, [key]: oldValue });
@@ -1562,6 +1574,45 @@ export function SettingsView({ onToast }: { onToast: (t: { message: string; type
             </FormField>
           </Box>
           </Box>
+            {/* The fleet (collections) block (design §5.6, CT6): three keys,
+                each an instant save. Removal never deletes anything
+                (§5.4/D8/INV-RC-5) — even the `ask` behavior only confirms. */}
+            <Divider sx={{ my: 2 }} />
+            <Typography variant="subtitle2" color="text.secondary" sx={{ mb: 1 }}>{t('collectionSettingsSection')}</Typography>
+            <Box sx={{ display: 'grid', gridTemplateColumns: isWide ? '1fr 1fr' : '1fr', gap: 2 }}>
+              <Box id="setting-collection-removal" sx={highlightedSetting === 'setting-collection-removal' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
+                <FormField label={t('collectionSettingsRemovalBehavior')} helpText={t('collectionSettingsRemovalHint')}>
+                  <Select size="small" value={settings.collection_removal_behavior ?? 'remove_only'} onChange={e => handleInstantSave('collection_removal_behavior', e.target.value)}>
+                    <MenuItem value="remove_only">{t('collectionRemovalRemoveOnly')}</MenuItem>
+                    <MenuItem value="ask">{t('collectionSettingsRemovalAsk')}</MenuItem>
+                  </Select>
+                </FormField>
+              </Box>
+              <Box id="setting-collection-panel" sx={highlightedSetting === 'setting-collection-panel' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
+                <FormField label={t('collectionSettingsPanelVisible')} helpText={t('collectionSettingsPanelVisibleHint')}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Switch
+                      checked={settings.collection_panel_visible ?? true}
+                      onChange={(_, checked) => handleInstantSave('collection_panel_visible', checked)}
+                      size="small"
+                      slotProps={{ input: { role: 'switch', 'aria-label': t('collectionSettingsPanelVisible') } }}
+                    />
+                  </Box>
+                </FormField>
+              </Box>
+              <Box id="setting-collection-recursive" sx={highlightedSetting === 'setting-collection-recursive' ? { boxShadow: '0 0 0 2px ' + theme.palette.primary.main, borderRadius: 1 } : {}}>
+                <FormField label={t('collectionSettingsFilterRecursive')} helpText={t('collectionSettingsFilterRecursiveHint')}>
+                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                    <Switch
+                      checked={settings.collection_filter_recursive ?? true}
+                      onChange={(_, checked) => handleInstantSave('collection_filter_recursive', checked)}
+                      size="small"
+                      slotProps={{ input: { role: 'switch', 'aria-label': t('collectionSettingsFilterRecursive') } }}
+                    />
+                  </Box>
+                </FormField>
+              </Box>
+            </Box>
           {guidedTours && <ToursSettingsSection />}
             </CardContent>
           </Card>

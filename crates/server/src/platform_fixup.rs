@@ -134,6 +134,9 @@ mod tests {
             open_browser_on_tray_fail: Some(true),
             default_sync_frequency: None,
             sync_item_editor_mode: None,
+            collection_removal_behavior: "remove_only".to_string(),
+            collection_panel_visible: true,
+            collection_filter_recursive: true,
         };
 
         let settings_arc = Arc::new(RwLock::new(settings));

@@ -375,6 +375,19 @@ pub struct Settings {
     /// `"stepper"` by the frontend.
     #[serde(default)]
     pub sync_item_editor_mode: Option<String>,
+    /// Default behavior when removing a repository from a fleet (collections
+    /// design §3.4): `"remove_only"` (default) or `"ask"`. Removal never
+    /// deletes anything (INV-RC-5 / D8); `ask` only adds a confirmation.
+    #[serde(default = "default_collection_removal_behavior")]
+    pub collection_removal_behavior: String,
+    /// Whether the repositories page shows the fleet panel (default true).
+    /// Hides the panel only — the fleet center page and navigation stay.
+    #[serde(default = "default_collection_panel_visible")]
+    pub collection_panel_visible: bool,
+    /// Whether clicking a fleet filters recursively, sub-fleets included
+    /// (default true); false means direct members only.
+    #[serde(default = "default_collection_filter_recursive")]
+    pub collection_filter_recursive: bool,
 }
 
 fn default_log_retention_days() -> u32 {
@@ -404,6 +417,15 @@ fn default_mass_deletion_threshold() -> u32 {
 fn default_cache_cleanup_interval() -> u32 {
     0
 }
+fn default_collection_removal_behavior() -> String {
+    "remove_only".to_string()
+}
+fn default_collection_panel_visible() -> bool {
+    true
+}
+fn default_collection_filter_recursive() -> bool {
+    true
+}
 
 fn is_truthy_str(v: &str) -> bool {
     matches!(v.to_ascii_lowercase().as_str(), "true" | "1" | "yes")
@@ -411,6 +433,10 @@ fn is_truthy_str(v: &str) -> bool {
 
 impl Settings {
     pub const ALLOWED_LOG_LEVELS: &[&str] = &["trace", "debug", "info", "warn", "error"];
+    /// The valid values of `collection_removal_behavior` (collections design
+    /// §3.4): removal is remove-only by default, `ask` confirms each removal.
+    /// Nothing else is accepted, so no value can ever imply a deletion.
+    pub const ALLOWED_COLLECTION_REMOVAL_BEHAVIORS: &[&str] = &["remove_only", "ask"];
 
     pub fn from_map(
         map: &std::collections::HashMap<String, String>,
@@ -487,6 +513,23 @@ impl Settings {
                 }
             }
             None => None,
+        };
+        let collection_removal_behavior = match map.get("collection_removal_behavior") {
+            Some(v) => {
+                if Self::ALLOWED_COLLECTION_REMOVAL_BEHAVIORS.contains(&v.as_str()) {
+                    v.clone()
+                } else {
+                    return Err(SyncException::SettingsParse {
+                        field: "collection_removal_behavior".to_string(),
+                        message: format!(
+                            "invalid collection_removal_behavior '{}', must be one of: {}",
+                            v,
+                            Self::ALLOWED_COLLECTION_REMOVAL_BEHAVIORS.join(", ")
+                        ),
+                    });
+                }
+            }
+            None => "remove_only".to_string(),
         };
 
         Ok(Settings {
@@ -568,6 +611,15 @@ impl Settings {
                 .or(Some(true)),
             default_sync_frequency: parse("default_sync_frequency")?,
             sync_item_editor_mode: parse("sync_item_editor_mode")?,
+            collection_removal_behavior,
+            collection_panel_visible: map
+                .get("collection_panel_visible")
+                .map(|v| is_truthy_str(v))
+                .unwrap_or(true),
+            collection_filter_recursive: map
+                .get("collection_filter_recursive")
+                .map(|v| is_truthy_str(v))
+                .unwrap_or(true),
         })
     }
 }
@@ -624,6 +676,9 @@ impl Default for Settings {
             open_browser_on_tray_fail: Some(true),
             default_sync_frequency: None,
             sync_item_editor_mode: None,
+            collection_removal_behavior: "remove_only".to_string(),
+            collection_panel_visible: true,
+            collection_filter_recursive: true,
         }
     }
 }
@@ -860,6 +915,56 @@ mod settings_tests {
         let s = Settings::from_map(&map).unwrap();
         assert_eq!(s.default_sync_frequency, None);
         assert_eq!(s.sync_item_editor_mode, None);
+    }
+
+    #[test]
+    fn test_settings_default_collection_keys() {
+        let s = Settings::default();
+        assert_eq!(s.collection_removal_behavior, "remove_only");
+        assert!(s.collection_panel_visible);
+        assert!(s.collection_filter_recursive);
+    }
+
+    #[test]
+    fn test_from_map_collection_keys_absent_returns_defaults() {
+        let map = std::collections::HashMap::new();
+        let s = Settings::from_map(&map).unwrap();
+        assert_eq!(s.collection_removal_behavior, "remove_only");
+        assert!(s.collection_panel_visible);
+        assert!(s.collection_filter_recursive);
+    }
+
+    #[test]
+    fn test_from_map_parses_collection_keys() {
+        let mut map = std::collections::HashMap::new();
+        map.insert("collection_removal_behavior".to_string(), "ask".to_string());
+        map.insert("collection_panel_visible".to_string(), "false".to_string());
+        map.insert(
+            "collection_filter_recursive".to_string(),
+            "false".to_string(),
+        );
+        let s = Settings::from_map(&map).unwrap();
+        assert_eq!(s.collection_removal_behavior, "ask");
+        assert!(!s.collection_panel_visible);
+        assert!(!s.collection_filter_recursive);
+    }
+
+    #[test]
+    fn test_from_map_invalid_collection_removal_behavior_fails() {
+        let mut map = std::collections::HashMap::new();
+        map.insert(
+            "collection_removal_behavior".to_string(),
+            "delete".to_string(),
+        );
+        let err = Settings::from_map(&map).unwrap_err();
+        match err {
+            SyncException::SettingsParse { field, message } => {
+                assert_eq!(field, "collection_removal_behavior");
+                assert!(message.contains("remove_only"));
+                assert!(message.contains("ask"));
+            }
+            other => panic!("expected SettingsParse, got {:?}", other),
+        }
     }
 }
 

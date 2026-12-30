@@ -509,13 +509,11 @@ export function CollectionsCenterView({ onToast }: { onToast: (t: CollectionToas
 
   /* Fleet membership of the selection (§5.4): remove-only by default, the
      `ask` setting makes every removal confirm first with the two explicit
-     paths — remove only / view delete options. The typed Settings shape
-     gets the key with CT6; until then the raw key is read with a narrow
-     cast (the repositories-page precedent) and a missing key falls back to
-     the documented default: remove_only. */
+     paths — remove only / view delete options. The typed Settings field
+     (CT6) carries the key; a missing key falls back to the documented
+     default: remove_only. */
   const collectionRemovalBehavior =
-    (settings as { collection_removal_behavior?: 'remove_only' | 'ask' } | null | undefined)
-      ?.collection_removal_behavior ?? 'remove_only';
+    settings?.collection_removal_behavior ?? 'remove_only';
 
   const [removalConfirm, setRemovalConfirm] = useState<{
     collectionId: string;

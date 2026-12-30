@@ -27,6 +27,9 @@
 | `disk_space_threshold_gb` | 1 | 磁盘空间警告阈值（GB） |
 | `default_landing_page` | 无 | 登录后默认着陆页 |
 | `runtime_config_retention_days` | 14 | 运行时配置保留天数 |
+| `collection_removal_behavior` | `remove_only` | 移出船队时的默认行为（设置 → 常规 → 船队）：`remove_only` 仅移出成员关系；`ask` 每次移出前询问，提供「仅移出」与「查看删除选项」两条显式路径。移出永不删除仓库、同步项或文件（设计 D8/INV-RC-5）——删除仓库永远是独立的显式操作 |
+| `collection_panel_visible` | `true` | 在仓库页显示船队面板。隐藏仅影响该页面；船队中心页与侧边栏导航入口保持可用 |
+| `collection_filter_recursive` | `true` | 点击船队（仓库页面板或船队中心页）筛选时是否包含子船队；`false` 仅列出该船队的直属成员 |
 
 ### 规划中：特性标志
 
