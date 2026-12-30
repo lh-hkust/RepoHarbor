@@ -40,6 +40,7 @@ import { ACCOUNT_FILTER_PARAMS, useAccountRepoFilter } from '../hooks/useAccount
 import { useSortPreference } from '../hooks/useSortPreference';
 import { SYNC_TERMINAL_EVENT_TYPES, TASK_PARKED_STATUSES, isTaskFailureEvent } from '../domain';
 import { RepositoryStatusChip } from './RepositoryStatusChip';
+import { CollectionsPanel } from './CollectionsPanel';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
 import { RepoLabel } from './RepoLabel';
@@ -89,7 +90,7 @@ function repoMatchesSearch(repo: RepositoryListItem, query: string): boolean {
 }
 
 export function RepositoryView({ onToast }: { onToast: (t: { message: string; type: 'success' | 'info' | 'warning' | 'error' }) => void }) {
-  const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks } = useConfig();
+  const { t, repositories, syncItems, selectedRepo, setSelectedRepo, selectedSyncItem, setSelectedSyncItem, refreshSyncItems, refreshAllSyncItems, refreshRepositories, updateSyncItemState, docks, settings } = useConfig();
   const { registerActiveTask, unregisterActiveTask, acquirePollSlot, releasePollSlot, onOperationProgress, onOperationCompleted, onSyncEvent } = useNotifications();
   const [searchParams, setSearchParams] = useSearchParams();
   const navigate = useNavigate();
@@ -131,6 +132,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [scheduleConfirmOpen, setScheduleConfirmOpen] = useState(false);
 
   const filter = searchParams.get('filter');
+
+  // The fleet panel's visibility setting (design §3.4). The typed Settings
+  // shape gets the key with CT6; until then the raw key is read with a
+  // narrow cast so an existing stored value already works and absence
+  // falls back to the documented default: visible.
+  const collectionPanelVisible =
+    (settings as { collection_panel_visible?: boolean } | null | undefined)
+      ?.collection_panel_visible ?? true;
 
   // T5: the account filter is kept in the URL (`account`, `accountList`). The hook reads it
   // from there, together with the accounts and the repositories of the selected list.
@@ -780,7 +789,15 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       <PageContainer>
         <Breadcrumbs items={[{ label: t('breadcrumbDashboard'), href: '/dashboard' }, { label: t('navRepositories') }]} />
       </PageContainer>
-      <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }} sx={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden', px: 0 }}>
+      <PageContainer maxWidth={{ xs: '100%', sm: 720, md: 960, lg: 1200, xl: 1600 }} sx={{ flex: 1, display: 'flex', flexDirection: 'row', overflow: 'hidden', px: 0 }}>
+        {/* Fleet panel (design §5.1): a collapsible column left of the
+            table. `collection_panel_visible` is a settings key CT6 lands;
+            until then the panel defaults to visible (true) and hides only
+            when the key explicitly says so. A failure of the collections
+            endpoints renders inside the panel only — it never blocks the
+            repository list. */}
+        {collectionPanelVisible && <CollectionsPanel t={t} onToast={onToast} />}
+        <Box sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative', flex: 1, minWidth: 0 }}>
         <RepoToolbar
         docks={docks}
         selectedDock={selectedDock}
@@ -1223,6 +1240,7 @@ selectedRepoIds={selectedRepoIds}
             </>
           )}
         </Drawer>
+      </Box>
       </Box>
       </PageContainer>
 

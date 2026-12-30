@@ -132,13 +132,18 @@ const CATEGORY_TOAST_TYPE: Record<ErrorCategory, ToastType> = {
 };
 
 /**
- * Machine-readable `error_code` vocabulary carried by conflict 409s
+ * Machine-readable `error_code` vocabulary carried by coded responses
  * (docs/reference/errors.md, Wave N). A known code names the semantic cause
- * precisely, so its dedicated copy replaces the generic conflict message;
+ * precisely, so its dedicated copy replaces the generic category message;
  * the raw backend text stays reachable as `detail`. Unknown codes — and
  * legacy conflicts without one — keep the category-driven path unchanged.
  * This is the generic `toastError` fallback for non-move flows; the drag
  * flow keeps its own `dockDrop*` triage copy (useDockDrop, ER-24).
+ *
+ * The first ten codes are transient guard codes on 409 responses. The
+ * seven collection codes (collections design §4.4, R3 wiring) are not all
+ * conflicts: three read 404 not_found and three read 400 validation, which
+ * `ERROR_CODE_CATEGORIES` below carries.
  */
 const ERROR_CODE_MESSAGE_KEYS: Record<string, TranslationKey> = {
   migration_failed: 'errorCodeMigrationFailed',
@@ -152,6 +157,32 @@ const ERROR_CODE_MESSAGE_KEYS: Record<string, TranslationKey> = {
   cross_dock: 'errorCodeCrossDock',
   snapshot_in_progress: 'errorCodeSnapshotInProgress',
   server_shutting_down: 'errorCodeServerShuttingDown',
+  // Collections (fleets): the seven coded errors of the collections
+  // endpoints (collections design §4.4).
+  collection_not_found: 'errorCodeCollectionNotFound',
+  collection_parent_not_found: 'errorCodeCollectionParentNotFound',
+  repo_not_found: 'errorCodeCollectionRepoNotFound',
+  collection_name_conflict: 'errorCodeCollectionNameConflict',
+  collection_cycle: 'errorCodeCollectionCycle',
+  collection_depth_exceeded: 'errorCodeCollectionDepthExceeded',
+  collection_batch_limit: 'errorCodeCollectionBatchLimit',
+};
+
+/**
+ * The category a known `error_code` maps to on the code-driven path.
+ * Everything absent from this table keeps the historical `conflict`
+ * baseline (the transient guard codes are all 409s). The collection codes
+ * deviate (design §4.4): the three 404s read as `not_found` and toast as
+ * errors, the three 400s read as `validation` and toast as warnings, and
+ * the sibling name clash keeps the 409 conflict warning.
+ */
+const ERROR_CODE_CATEGORIES: Record<string, ErrorCategory> = {
+  collection_not_found: 'not_found',
+  collection_parent_not_found: 'not_found',
+  repo_not_found: 'not_found',
+  collection_cycle: 'validation',
+  collection_depth_exceeded: 'validation',
+  collection_batch_limit: 'validation',
 };
 
 /**
@@ -289,22 +320,28 @@ export function mapApiError(t: TranslateFn, error: unknown): ErrorMapping {
   const raw = input.message.trim();
   const detail = raw.length > 0 ? raw : undefined;
 
-  // A known conflict `error_code` is more precise than any category
+  // A known `error_code` is more precise than any category
   // classification: it maps straight to its own friendly copy while the raw
   // backend text rides along as `detail` (the same two-tier presentation the
-  // category path uses). Ten of the eleven codes are transient recoverable-state
-  // guards on 409 responses, so their toast type follows the conflict
-  // precedent (warning) with no action; `migration_failed` is the terminal
-  // exception and takes its override above (error level + recovery action).
+  // category path uses). The category comes from ERROR_CODE_CATEGORIES —
+  // `conflict` for every code without an entry (the ten transient
+  // recoverable-state guards on 409 responses keep the conflict precedent:
+  // a warning toast with no action), and the table's value for the
+  // collection codes, whose 404/400 levels toast as errors/warnings through
+  // CATEGORY_TOAST_TYPE. `migration_failed` stays the terminal exception
+  // and takes its override below (error level + recovery action).
   const codeKey = input.errorCode !== undefined ? ERROR_CODE_MESSAGE_KEYS[input.errorCode] : undefined;
   if (codeKey !== undefined) {
     const override = input.errorCode !== undefined ? ERROR_CODE_OVERRIDES[input.errorCode] : undefined;
+    const codeCategory: ErrorCategory = input.errorCode !== undefined
+      ? ERROR_CODE_CATEGORIES[input.errorCode] ?? 'conflict'
+      : 'conflict';
     return {
-      category: 'conflict',
+      category: codeCategory,
       errorCode: input.errorCode,
       message: t(codeKey),
       detail,
-      type: override?.type ?? CATEGORY_TOAST_TYPE.conflict,
+      type: override?.type ?? CATEGORY_TOAST_TYPE[codeCategory],
       action: override ? { label: t(override.action.labelKey), route: override.action.route } : undefined,
     };
   }

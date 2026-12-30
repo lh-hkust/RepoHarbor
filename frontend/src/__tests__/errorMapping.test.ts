@@ -292,6 +292,124 @@ describe('conflict error_code mapping (Wave O)', () => {
   });
 });
 
+describe('collections error_code mapping (R3, design §4.4)', () => {
+  // The seven fleet codes are not all conflicts: three read 404 not_found
+  // (error-level toasts), three read 400 validation (warnings), and the
+  // sibling name clash keeps the 409 conflict warning. The transport layer
+  // extracts error_code for every status; this table is all that changed.
+  const collectionCases: Array<{
+    code: string;
+    status: number;
+    category: string;
+    expectedCategory: 'not_found' | 'conflict' | 'validation';
+    type: 'error' | 'warning';
+    raw: string;
+    enMessage: string;
+    zhMessage: string;
+  }> = [
+    {
+      code: 'collection_not_found',
+      status: 404,
+      category: 'not_found',
+      expectedCategory: 'not_found',
+      type: 'error',
+      raw: 'Collection c-1 not found',
+      enMessage: 'This fleet no longer exists. Refresh the list and try again.',
+      zhMessage: '该船队已不存在，请刷新列表后重试。',
+    },
+    {
+      code: 'collection_parent_not_found',
+      status: 404,
+      category: 'not_found',
+      expectedCategory: 'not_found',
+      type: 'error',
+      raw: 'Parent collection c-2 not found',
+      enMessage: 'The parent fleet no longer exists. Refresh the list and try again.',
+      zhMessage: '父级船队已不存在，请刷新列表后重试。',
+    },
+    {
+      code: 'repo_not_found',
+      status: 404,
+      category: 'not_found',
+      expectedCategory: 'not_found',
+      type: 'error',
+      raw: 'Repository repo-1 not found',
+      enMessage: 'One of the repositories no longer exists. Refresh the list and try again.',
+      zhMessage: '部分仓库已不存在，请刷新列表后重试。',
+    },
+    {
+      code: 'collection_name_conflict',
+      status: 409,
+      category: 'conflict',
+      expectedCategory: 'conflict',
+      type: 'warning',
+      raw: 'Collection "Firmware" already exists at this level',
+      enMessage: 'A fleet with this name already exists at this level. Choose another name.',
+      zhMessage: '同级已存在同名船队，请更换名称。',
+    },
+    {
+      code: 'collection_cycle',
+      status: 400,
+      category: 'validation',
+      expectedCategory: 'validation',
+      type: 'warning',
+      raw: 'The new parent would create a cycle in the collection tree',
+      enMessage: 'A fleet cannot be moved under itself or one of its descendants.',
+      zhMessage: '船队不能移动到自身或其子级之下。',
+    },
+    {
+      code: 'collection_depth_exceeded',
+      status: 400,
+      category: 'validation',
+      expectedCategory: 'validation',
+      type: 'warning',
+      raw: 'Collection depth would exceed the maximum of 10 levels',
+      enMessage: 'Fleets cannot be nested more than 10 levels deep.',
+      zhMessage: '船队嵌套不能超过 10 层。',
+    },
+    {
+      code: 'collection_batch_limit',
+      status: 400,
+      category: 'validation',
+      expectedCategory: 'validation',
+      type: 'warning',
+      raw: 'A batch membership change accepts at most 100 repository ids',
+      enMessage: 'Up to 100 repositories can be added or removed at once. Split the selection and retry.',
+      zhMessage: '单次最多编入或移出 100 个仓库，请分批后重试。',
+    },
+  ];
+
+  it.each(collectionCases)('maps $code ($status $category) to its dedicated fleet copy', ({
+    code, status, category, expectedCategory, type, raw, enMessage, zhMessage,
+  }) => {
+    const mapping = mapApiError(en, new ApiRequestError(raw, category, status, code));
+    expect(mapping.category).toBe(expectedCategory);
+    expect(mapping.errorCode).toBe(code);
+    expect(mapping.message).toBe(enMessage);
+    expect(mapping.detail).toBe(raw);
+    expect(mapping.type).toBe(type);
+    expect(mapping.action).toBeUndefined();
+    expect(mapApiError(zh, new ApiRequestError(raw, category, status, code)).message).toBe(zhMessage);
+  });
+
+  it('covers every errorCodeCollection* i18n key of the vocabulary', () => {
+    // All seven codes resolve to a dedicated key, so no fleet code can fall
+    // through to the generic category copy.
+    for (const { code } of collectionCases) {
+      expect(mapApiError(en, new ApiRequestError('raw', 'conflict', 409, code)).errorCode).toBe(code);
+    }
+    const fleetKeys = Object.keys(translations.en).filter(k => k.startsWith('errorCodeCollection'));
+    expect(fleetKeys).toHaveLength(collectionCases.length);
+  });
+
+  it('toasts a 404-level fleet code as an error with its context prefix', () => {
+    const payload = toastError(en, new ApiRequestError('Collection c-1 not found', 'not_found', 404, 'collection_not_found'), 'collectionDeleteFailed');
+    expect(payload.type).toBe('error');
+    expect(payload.message).toContain('Failed to delete fleet');
+    expect(payload.message).toContain('This fleet no longer exists. Refresh the list and try again.');
+  });
+});
+
 describe('toastError', () => {
   it('composes context prefix, localized category message and detail suffix', () => {
     const payload = toastError(en, new ApiRequestError('network error: connection refused', 'network', 502), 'syncFailed');

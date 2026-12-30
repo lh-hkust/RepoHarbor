@@ -38,6 +38,10 @@ vi.mock('../api', async (importOriginal) => {
       listPlatformAccounts: vi.fn(),
       listPlatformAccountRepos: vi.fn(),
       syncPlatformAccountList: vi.fn(),
+      // CT3: the fleet panel mounted by the page reads the fleet tree on
+      // mount; an empty list keeps the panel in its empty state instead of
+      // erroring under the stubbed transport and rendering its own retry.
+      listCollections: vi.fn().mockResolvedValue([]),
     },
   };
 });

@@ -5,10 +5,22 @@ export interface GitRepository {
   created_at: string;
 }
 
+/**
+ * The fleet (collection) membership of a repository, as the repository
+ * detail endpoint reports it: the direct collections only, flattened
+ * (design §4.2). Mirrors the payload shape exactly.
+ */
+export interface CollectionRef {
+  id: string;
+  name: string;
+}
+
 export interface RepositoryDetail extends GitRepository {
   license: string | null;
   description: string | null;
   default_branch: string | null;
+  /** Direct fleets (collections) of this repository, flattened. */
+  collections: CollectionRef[];
 }
 
 export type AggregatedStatus = 'synced' | 'partial' | 'failed' | 'not_synced';

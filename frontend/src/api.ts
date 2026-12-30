@@ -198,7 +198,12 @@ export const api = {
   listCollectionStats: () => req<CollectionStats[]>('/collections/stats'),
   createCollection: (data: { name: string; parent_id?: string; position?: number }) =>
     req<Collection>('/collections', { method: 'POST', body: JSON.stringify(data) }),
-  updateCollection: (id: string, patch: { name?: string; parent_id?: string; position?: number }) =>
+  // The patch is tri-state on the parent (design §4.2, R5): an omitted
+  // `parent_id` key keeps the current parent, an explicit `null` moves the
+  // fleet to the root, and a string re-parents it — the double_option
+  // three-state the server deserializes. `JSON.stringify` drops `undefined`
+  // keys, so each of the three states serializes distinctly.
+  updateCollection: (id: string, patch: { name?: string; parent_id?: string | null; position?: number }) =>
     req<Collection>(`/collections/${id}`, { method: 'PATCH', body: JSON.stringify(patch) }),
   deleteCollection: (id: string) =>
     req<void>(`/collections/${id}`, { method: 'DELETE' }),

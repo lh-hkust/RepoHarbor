@@ -1996,6 +1996,43 @@ export const translations = {
     errorCodeCollectionCycle: 'A fleet cannot be moved under itself or one of its descendants.',
     errorCodeCollectionDepthExceeded: 'Fleets cannot be nested more than 10 levels deep.',
     errorCodeCollectionBatchLimit: 'Up to 100 repositories can be added or removed at once. Split the selection and retry.',
+    // Collections: panel, tree and dialog copy of the repositories-page fleet
+    // panel (collections design §5.1). Keys stay neutral `collection*` while
+    // the copy uses the Fleet display name (§1.2). Placeholders
+    // {name}/{direct}/{recursive} keep en/zh placeholder-symmetric.
+    collectionPanelTitle: 'Fleets',
+    collectionPanelCollapse: 'Collapse fleet panel',
+    collectionPanelExpand: 'Expand fleet panel',
+    // Permanent drag-disambiguation line (§5.2): a drop on the tree only
+    // tags the repository, it never moves files.
+    collectionDragHint: 'Repositories dropped here are only tagged, never moved.',
+    collectionCreateRoot: 'New fleet',
+    collectionCreateChild: 'New sub-fleet',
+    collectionRename: 'Rename',
+    collectionDeleteTitle: 'Delete fleet',
+    // Delete semantics (INV-RC-2): children move up one level, memberships
+    // are released; repositories and files stay untouched.
+    collectionDeleteConfirmText: 'Sub-fleets will move up one level and their member relations will be removed. Repositories and files are not affected.',
+    collectionNamePlaceholder: 'Fleet name',
+    collectionNameRequired: 'Enter a fleet name',
+    collectionEmptyTitle: 'No fleets yet',
+    collectionEmptyHint: 'Create a fleet to group repositories by topic.',
+    // Permanent clarification (§5.1): fleets are pure metadata.
+    collectionClarify: 'Fleets only tag repositories; no files are ever moved.',
+    collectionLoadFailed: 'Failed to load fleets',
+    collectionNodeCountTooltip: 'Direct members: {direct} · with sub-fleets: {recursive}',
+    collectionNodeMenu: 'Fleet actions',
+    collectionExpandNode: 'Expand',
+    collectionCollapseNode: 'Collapse',
+    collectionMoveIntoDescendant: 'A fleet cannot be dropped into itself or one of its sub-fleets.',
+    collectionCreatedToast: 'Fleet created',
+    collectionRenamedToast: 'Fleet renamed',
+    collectionDeletedToast: 'Fleet deleted',
+    collectionReparentedToast: 'Moved into "{name}"',
+    collectionCreateFailed: 'Failed to create fleet',
+    collectionRenameFailed: 'Failed to rename fleet',
+    collectionDeleteFailed: 'Failed to delete fleet',
+    collectionMoveFailed: 'Failed to move fleet',
     // LAN access owner panel
     lanAccessSectionTitle: 'LAN Access',
     lanRiskWarningTitle: 'Remote = Local Admin',
@@ -4048,6 +4085,40 @@ export const translations = {
     errorCodeCollectionCycle: '船队不能移动到自身或其子级之下。',
     errorCodeCollectionDepthExceeded: '船队嵌套不能超过 10 层。',
     errorCodeCollectionBatchLimit: '单次最多编入或移出 100 个仓库，请分批后重试。',
+    // 船队（collections）：仓库页船队面板 / 树 / 对话框文案（02 设计 §5.1）。
+    // 键名保持中性 `collection*`，文案使用「船队」显示名（§1.2）。
+    // 占位符 {name}/{direct}/{recursive}，中英占位符集合保持一致。
+    collectionPanelTitle: '船队',
+    collectionPanelCollapse: '收起船队面板',
+    collectionPanelExpand: '展开船队面板',
+    // 拖拽语义二分的常驻提示（§5.2）：拖到树上的仓库只会被标记，不会移动文件。
+    collectionDragHint: '拖到此处的仓库只会被标记，不会被移动。',
+    collectionCreateRoot: '新建船队',
+    collectionCreateChild: '新建子船队',
+    collectionRename: '重命名',
+    collectionDeleteTitle: '删除船队',
+    // 删除语义（INV-RC-2）：子船队上提一级、成员关系解除，仓库与文件不受影响。
+    collectionDeleteConfirmText: '子船队将上提一级、成员关系解除、仓库与文件不受影响。',
+    collectionNamePlaceholder: '船队名称',
+    collectionNameRequired: '请输入船队名称',
+    collectionEmptyTitle: '还没有船队',
+    collectionEmptyHint: '创建船队，按主题归组仓库。',
+    // 常驻澄清文案（§5.1）：船队是纯元数据。
+    collectionClarify: '船队只标记仓库，不移动任何文件。',
+    collectionLoadFailed: '船队加载失败',
+    collectionNodeCountTooltip: '直属成员：{direct} · 含子船队：{recursive}',
+    collectionNodeMenu: '船队操作',
+    collectionExpandNode: '展开',
+    collectionCollapseNode: '收起',
+    collectionMoveIntoDescendant: '船队不能移入自身或其子船队。',
+    collectionCreatedToast: '船队已创建',
+    collectionRenamedToast: '船队已重命名',
+    collectionDeletedToast: '船队已删除',
+    collectionReparentedToast: '已移入「{name}」',
+    collectionCreateFailed: '新建船队失败',
+    collectionRenameFailed: '重命名船队失败',
+    collectionDeleteFailed: '删除船队失败',
+    collectionMoveFailed: '移动船队失败',
     lanAccessSectionTitle: '局域网访问',
     lanRiskWarningTitle: '远程 = 本机管理员',
     lanRiskWarningText: '局域网上已配对的设备与本机管理员拥有相同控制权。不需要时请停用局域网访问。',

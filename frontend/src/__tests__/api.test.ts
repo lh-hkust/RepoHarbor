@@ -19,6 +19,7 @@ import type {
   PlatformAccountRepo,
   PlatformAccountRepoPage,
   PlatformAccountRepoQuery,
+  RepositoryDetail,
 } from '../domain';
 
 /** The real client, for typing the call fixtures below. */
@@ -640,6 +641,21 @@ describe('collection types (contract §4.2/§3.3)', () => {
       last_sync_at: string | null;
     }>();
   });
+
+  it('widens the updateCollection patch parent to the double_option tri-state (R5)', () => {
+    // The three states are all expressible: omitted (keep), explicit null
+    // (move to root) and a string (re-parent) — the endpoint cases above
+    // exercise each of them at runtime.
+    expectTypeOf<Parameters<Api['updateCollection']>[1]>().toEqualTypeOf<{
+      name?: string;
+      parent_id?: string | null;
+      position?: number;
+    }>();
+  });
+
+  it('adds the flattened collections refs to the repository detail (R5)', () => {
+    expectTypeOf<RepositoryDetail['collections']>().toEqualTypeOf<{ id: string; name: string }[]>();
+  });
 });
 
 describe('collection endpoints (contract §4.1)', () => {
@@ -668,6 +684,30 @@ describe('collection endpoints (contract §4.1)', () => {
       url: '/api/collections/c-1',
       method: 'PATCH',
       body: JSON.stringify({ name: 'Firmware 2', position: 3 }),
+    },
+    // R5: the patch parent is tri-state (double_option) — an explicit null
+    // serializes as null (move to root) while an omitted key keeps the
+    // current parent.
+    {
+      name: 'updateCollection (explicit null parent = move to root)',
+      call: (api) => api.updateCollection('c-1', { parent_id: null }),
+      url: '/api/collections/c-1',
+      method: 'PATCH',
+      body: JSON.stringify({ parent_id: null }),
+    },
+    {
+      name: 'updateCollection (string parent = re-parent)',
+      call: (api) => api.updateCollection('c-1', { parent_id: 'c-parent' }),
+      url: '/api/collections/c-1',
+      method: 'PATCH',
+      body: JSON.stringify({ parent_id: 'c-parent' }),
+    },
+    {
+      name: 'updateCollection (omitted parent keeps the current one)',
+      call: (api) => api.updateCollection('c-1', { position: 2 }),
+      url: '/api/collections/c-1',
+      method: 'PATCH',
+      body: JSON.stringify({ position: 2 }),
     },
     {
       name: 'addReposToCollection',

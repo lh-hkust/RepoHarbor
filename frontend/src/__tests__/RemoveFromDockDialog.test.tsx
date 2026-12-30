@@ -56,6 +56,9 @@ vi.mock('../api', async (importOriginal) => {
       syncPlatformAccountList: vi.fn(),
       createRepository: vi.fn(),
       addRepoToDock: vi.fn(),
+      // Collections (fleets): the fleet panel mounted by this view (CT3) reads
+      // the tree on mount; an empty list keeps the panel in its empty state.
+      listCollections: vi.fn().mockResolvedValue([]),
     },
   };
 });

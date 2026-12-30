@@ -150,6 +150,9 @@ vi.mock('../api', () => ({
     syncPlatformAccountList: vi.fn(),
     createRepository: vi.fn(),
     addRepoToDock: vi.fn(),
+    // Collections (fleets): the fleet panel mounted by this view (CT3) reads
+    // the tree on mount; an empty list keeps the panel in its empty state.
+    listCollections: vi.fn().mockResolvedValue([]),
   },
   // Imported beside the api object by the account filter hook (T5). The real
   // one keys on the HTTP status alone, so a 404 status is all that is checked here.

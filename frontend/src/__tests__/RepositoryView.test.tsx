@@ -55,6 +55,8 @@ const mockDocks = [
 
 let mockSelectedRepo: string | null = null;
 const mockSetSelectedRepo = vi.fn();
+/** Settings the mocked useConfig reports; CT3 reads collection_panel_visible off it. */
+let mockSettings: Record<string, unknown> | null = null;
 // ER-30: mutable router state so tests can mount /repositories with a real
 // query string and observe the setSearchParams call that clears the open
 // param after the deep link opens the drawer.
@@ -85,6 +87,15 @@ vi.mock('../api', () => ({
     syncPlatformAccountList: vi.fn(),
     createRepository: vi.fn(),
     addRepoToDock: vi.fn(),
+    // Collections (fleets): the fleet panel mounted by this view (CT3) reads
+    // the tree on mount; an empty list keeps the panel in its empty state.
+    listCollections: vi.fn().mockResolvedValue([]),
+    listCollectionStats: vi.fn().mockResolvedValue([]),
+    createCollection: vi.fn().mockResolvedValue({}),
+    updateCollection: vi.fn().mockResolvedValue({}),
+    deleteCollection: vi.fn().mockResolvedValue(undefined),
+    addReposToCollection: vi.fn().mockResolvedValue({ added: 0, skipped: 0 }),
+    removeReposFromCollection: vi.fn().mockResolvedValue({ removed: 0 }),
   },
   // Imported beside the api object by the account filter hook (T5). The real
   // one keys on the HTTP status alone, so a 404 status is all that is checked here.
@@ -99,6 +110,7 @@ vi.mock('../context/ConfigContext', () => ({
     syncItems: [],
     syncTasks: [],
     docks: mockDocks,
+    settings: mockSettings,
     selectedRepo: mockSelectedRepo,
     selectedSyncItem: null,
     setSelectedRepo: mockSetSelectedRepo,
@@ -179,6 +191,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.clearAllMocks();
   activeRepos = mockRepos;
+  mockSettings = null;
   // D-01: useSortPreference persists the chosen sort to localStorage; clear
   // it between tests so each starts from the default created_at desc.
   window.localStorage.clear();
@@ -446,5 +459,45 @@ describe('LF-T2: repository table pagination', () => {
       expect(screen.getByText(matchExact('user/repo-59'))).toBeInTheDocument();
     });
     expect(screen.queryByText(matchExact('user/repo-1'))).not.toBeInTheDocument();
+  });
+});
+
+describe('CT3 fleet panel mounting', () => {
+  /** A fleet the mocked API lists, in the shape the panel consumes. */
+  const fleet = {
+    id: 'c1', parent_id: null, name: 'Fleet', position: 0,
+    created_at: '', updated_at: '', repo_count: 1, repo_count_recursive: 2,
+  };
+
+  it('renders the fleet tree panel beside the repository table', async () => {
+    (api.listCollections as unknown as ReturnType<typeof vi.fn>).mockResolvedValueOnce([fleet]);
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    expect(await screen.findByText('Fleet')).toBeInTheDocument();
+    expect(screen.getByRole('tree')).toBeInTheDocument();
+    // The repository table stays on its feet.
+    expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+  });
+
+  it('shows the panel error state with retry without blocking the repository list (C3-A7)', async () => {
+    (api.listCollections as unknown as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    expect(await screen.findByText('collectionLoadFailed')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'retry' })).toBeInTheDocument();
+    // The collections failure never blocks the repository list itself.
+    expect(screen.getByText('octocat/hello-world')).toBeInTheDocument();
+    expect(screen.getByText('someone/other-repo')).toBeInTheDocument();
+  });
+
+  it('hides the panel when the collection_panel_visible setting is false', async () => {
+    mockSettings = { collection_panel_visible: false };
+    renderWithTheme(<RepositoryView onToast={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByText('octocat/hello-world')).toBeInTheDocument());
+    expect(screen.queryByText('collectionEmptyTitle')).not.toBeInTheDocument();
+    expect(screen.queryByText('collectionDragHint')).not.toBeInTheDocument();
+    // Hidden means not loaded at all.
+    expect(api.listCollections).not.toHaveBeenCalled();
   });
 });
