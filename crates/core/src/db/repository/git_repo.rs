@@ -3,6 +3,7 @@ use sea_orm::*;
 
 use crate::db::entity::dock_repository;
 use crate::db::entity::git_repository;
+use crate::db::entity::repo_collection;
 use crate::error::DbError;
 use crate::models::GitRepository;
 use crate::repository::GitRepoRepository;
@@ -90,10 +91,20 @@ impl GitRepoRepository for GitRepoRepo {
     }
 
     async fn delete(&self, id: &str) -> Result<(), DbError> {
+        // INV-RC-3: membership rows go with the repository, inside the
+        // same transaction, so no orphan repo_collections rows survive.
+        // The table carries no SQL foreign keys, like every other
+        // RepoHarbor table, so the cleanup is explicit here.
+        let txn = self.db.begin().await?;
+        repo_collection::Entity::delete_many()
+            .filter(repo_collection::Column::RepoId.eq(id))
+            .exec(&txn)
+            .await?;
         git_repository::Entity::delete_many()
             .filter(git_repository::Column::Id.eq(id))
-            .exec(&self.db)
+            .exec(&txn)
             .await?;
+        txn.commit().await?;
         Ok(())
     }
 

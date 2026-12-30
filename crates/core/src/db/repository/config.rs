@@ -8,8 +8,8 @@ use crate::config::{
     ConfigSettings, GroupPresence, MergeMode,
 };
 use crate::db::entity::{
-    destination, dock_repository, folder_group, git_repository, root_directory, run_log, schedule,
-    setting, sync_item,
+    destination, dock_repository, folder_group, git_repository, repo_collection, root_directory,
+    run_log, schedule, setting, sync_item,
 };
 use crate::error::DbError;
 use crate::models::{FolderGroup, RootDirectory};
@@ -154,9 +154,13 @@ impl ConfigRepo {
         }
 
         if is_full {
-            tracing::warn!("config: full import will delete run_log, dock_repository, and git_repository tables");
+            tracing::warn!("config: full import will delete run_log, dock_repository, repo_collection, and git_repository tables");
             run_log::Entity::delete_many().exec(conn).await?;
             dock_repository::Entity::delete_many().exec(conn).await?;
+            // INV-RC-3: memberships go with the repositories they point
+            // at — a full import rebuilds git_repository from scratch, so
+            // stale repo_collections rows would be orphans.
+            repo_collection::Entity::delete_many().exec(conn).await?;
             git_repository::Entity::delete_many().exec(conn).await?;
         }
 

@@ -4,6 +4,13 @@ use crate::models::*;
 use async_trait::async_trait;
 use std::collections::HashMap;
 
+// The collection domain types, re-exported at the facade so callers
+// import them from `crate::repository` like every other domain model;
+// the defining module path stays available.
+pub use crate::db::repository::collection::{
+    AddReposOutcome, Collection, CollectionPatch, CollectionStats, StatusBreakdown,
+};
+
 use crate::platform::account::{
     AccountListKind, AccountRepoCounts, AccountRepoEntry, AccountRepoQuery, PlatformAccount,
     PlatformAccountRepo, PlatformAccountUpsert,
@@ -42,6 +49,56 @@ pub trait GitRepoRepository: Send + Sync {
     async fn remove_from_dock(&self, dock_id: &str, repo_id: &str) -> Result<(), DbError>;
     async fn remove_all_dock_associations(&self, repo_id: &str) -> Result<(), DbError>;
     async fn update_platform(&self, id: &str, platform: &str) -> Result<(), DbError>;
+}
+
+#[async_trait]
+pub trait CollectionRepository: Send + Sync {
+    /// Creates a fleet under `parent` (None = root). Fails with
+    /// [`DbError::Validation`] on a name outside 1..64 characters after
+    /// trimming or on depth beyond 10, [`DbError::Conflict`] on a
+    /// case-insensitive sibling name clash, and [`DbError::NotFound`]
+    /// when the parent does not exist.
+    async fn create(&self, name: &str, parent_id: Option<&str>) -> Result<Collection, DbError>;
+
+    /// Every fleet, flattened, with direct and recursive member counts.
+    async fn list(&self) -> Result<Vec<Collection>, DbError>;
+
+    /// The fleet `id` with its member counts.
+    async fn get(&self, id: &str) -> Result<Option<Collection>, DbError>;
+
+    /// Renames and/or moves a fleet and/or reorders it among its
+    /// siblings. Fails like [`CollectionRepository::create`], plus
+    /// [`DbError::Validation`] when the new parent is the fleet itself
+    /// or one of its descendants.
+    async fn update(&self, id: &str, patch: CollectionPatch) -> Result<Collection, DbError>;
+
+    /// Deletes a fleet: children move up one level and memberships are
+    /// released; repositories, sync items and files stay untouched
+    /// (INV-RC-2).
+    async fn delete(&self, id: &str) -> Result<(), DbError>;
+
+    /// Adds repositories to a fleet, idempotently: existing memberships
+    /// are skipped and reported. The whole batch is validated before
+    /// anything is written; more than 100 ids is
+    /// [`DbError::Validation`].
+    async fn add_repos(
+        &self,
+        collection_id: &str,
+        repo_ids: &[String],
+    ) -> Result<AddReposOutcome, DbError>;
+
+    /// Removes repositories from a fleet. Never cascades into
+    /// repositories, sync items or files (INV-RC-5). Returns the number
+    /// of removed membership rows.
+    async fn remove_repos(&self, collection_id: &str, repo_ids: &[String]) -> Result<u64, DbError>;
+
+    /// Aggregates the fleet metrics over its recursive subtree (design
+    /// §3.3) from the given repository summaries. Read-only.
+    async fn stats(
+        &self,
+        id: &str,
+        repo_summaries: &HashMap<String, RepoSummary>,
+    ) -> Result<CollectionStats, DbError>;
 }
 
 #[async_trait]

@@ -25,6 +25,7 @@ async fn test_migration_creates_all_tables() {
     tables.sort();
 
     let mut expected = vec![
+        "collections",
         "dock_repositories",
         "docks",
         "destinations",
@@ -35,6 +36,7 @@ async fn test_migration_creates_all_tables() {
         "platform_account_repos",
         "platform_accounts",
         "platform_tokens",
+        "repo_collections",
         "repo_storage_snapshots",
         "root_directories",
         "run_logs",
@@ -49,7 +51,7 @@ async fn test_migration_creates_all_tables() {
 
     assert_eq!(
         tables, expected,
-        "all 19 tables should exist after migration"
+        "all 21 tables should exist after migration"
     );
 }
 
@@ -943,4 +945,211 @@ async fn test_oauth_refresh_migration_adds_and_removes_columns() {
         1,
         "the row must survive the round trip"
     );
+}
+
+// Collections: two tables added by m20261230_collections.
+
+const COLLECTIONS_PARENT_INDEX: &str = "idx_collections_parent";
+const REPO_COLLECTIONS_COLLECTION_INDEX: &str = "idx_repo_collections_collection";
+const COLLECTION_TABLES: [&str; 2] = ["collections", "repo_collections"];
+
+#[tokio::test]
+async fn test_collections_tables_follow_the_contract() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    assert_eq!(
+        table_columns(&db, "collections").await,
+        vec![
+            text("id", 1),
+            nullable_text("parent_id"),
+            text("name", 0),
+            column("position", "INTEGER", true, Some("0"), 0),
+            text("created_at", 0),
+            text("updated_at", 0),
+        ],
+        "collections columns, types, NOT NULL flags and defaults must follow the design"
+    );
+
+    assert_eq!(
+        table_columns(&db, "repo_collections").await,
+        vec![
+            text("repo_id", 1),
+            text("collection_id", 2),
+            text("added_at", 0),
+        ],
+        "repo_collections composite key is (repo_id, collection_id) in this order"
+    );
+
+    let collections_indexes = index_list(&db, "collections").await;
+    assert!(
+        collections_indexes.contains(&(COLLECTIONS_PARENT_INDEX.to_string(), 0)),
+        "the parent index must exist, got {collections_indexes:?}"
+    );
+    assert_eq!(
+        index_columns(&db, COLLECTIONS_PARENT_INDEX).await,
+        vec!["parent_id"],
+        "the parent index columns must follow the contract order"
+    );
+
+    let membership_indexes = index_list(&db, "repo_collections").await;
+    assert!(
+        membership_indexes.contains(&(REPO_COLLECTIONS_COLLECTION_INDEX.to_string(), 0)),
+        "the collection index must exist, got {membership_indexes:?}"
+    );
+    assert_eq!(
+        index_columns(&db, REPO_COLLECTIONS_COLLECTION_INDEX).await,
+        vec!["collection_id"],
+        "the collection index columns must follow the contract order"
+    );
+    // Each table carries exactly one index of its own beyond the
+    // composite-key automatic index.
+    for (table, indexes) in [
+        ("collections", &collections_indexes),
+        ("repo_collections", &membership_indexes),
+    ] {
+        let own: Vec<_> = indexes
+            .iter()
+            .filter(|(name, _)| !name.starts_with("sqlite_autoindex_"))
+            .collect();
+        assert_eq!(own.len(), 1, "{table} carries one index of its own");
+    }
+}
+
+#[tokio::test]
+async fn test_repo_collections_composite_key_rejects_duplicate_membership() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    db.execute_unprepared(
+        "INSERT INTO repo_collections (repo_id, collection_id, added_at) VALUES ('repo-1', 'c1', '2026-12-30 00:00:00')",
+    )
+    .await
+    .unwrap();
+    let duplicate = db
+        .execute_unprepared(
+            "INSERT INTO repo_collections (repo_id, collection_id, added_at) VALUES ('repo-1', 'c1', '2026-12-30 01:00:00')",
+        )
+        .await;
+    assert!(
+        duplicate.is_err(),
+        "(repo_id, collection_id) is the primary key and rejects duplicates"
+    );
+    // The same repository may join any number of collections (N:N).
+    db.execute_unprepared(
+        "INSERT INTO repo_collections (repo_id, collection_id, added_at) VALUES ('repo-1', 'c2', '2026-12-30 01:00:00')",
+    )
+    .await
+    .unwrap();
+}
+
+#[tokio::test]
+async fn test_collections_migration_is_idempotent() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    let collections_indexes = index_list(&db, "collections").await;
+    let membership_indexes = index_list(&db, "repo_collections").await;
+
+    // Re-applying must be a no-op: once through the migrator (which
+    // skips the recorded migration) and once by running the migration
+    // itself (which relies on `if_not_exists`).
+    Migrator::up(&db, None).await.unwrap();
+    let manager = sea_orm_migration::SchemaManager::new(&db);
+    repoharbor_core::db::migration::M20261230Collections
+        .up(&manager)
+        .await
+        .unwrap();
+    assert_eq!(
+        index_list(&db, "collections").await,
+        collections_indexes,
+        "re-running the migration must not create a second index"
+    );
+    assert_eq!(
+        index_list(&db, "repo_collections").await,
+        membership_indexes,
+        "re-running the migration must not create a second index"
+    );
+    assert_eq!(count_rows(&db, "collections").await, 0);
+    assert_eq!(count_rows(&db, "repo_collections").await, 0);
+}
+
+#[tokio::test]
+async fn test_collections_migration_down_drops_tables_and_up_restores_them() {
+    let db = setup_memory_db().await;
+    Migrator::up(&db, None).await.unwrap();
+
+    db.execute_unprepared(
+        "INSERT INTO collections (id, parent_id, name, position, created_at, updated_at) VALUES ('c1', NULL, 'firmware', 0, '2026-12-30 00:00:00', '2026-12-30 00:00:00')",
+    )
+    .await
+    .unwrap();
+    db.execute_unprepared(
+        "INSERT INTO repo_collections (repo_id, collection_id, added_at) VALUES ('repo-1', 'c1', '2026-12-30 00:00:00')",
+    )
+    .await
+    .unwrap();
+    // Rows of tables the migration does not own must survive both
+    // directions.
+    db.execute_unprepared(
+        "INSERT INTO platform_tokens (platform, token, updated_at) VALUES ('github', 'platform-token', '2026-12-30 00:00:00')",
+    )
+    .await
+    .unwrap();
+
+    let manager = sea_orm_migration::SchemaManager::new(&db);
+    repoharbor_core::db::migration::M20261230Collections
+        .down(&manager)
+        .await
+        .unwrap();
+    for table in COLLECTION_TABLES {
+        assert!(!table_exists(&db, table).await, "down must drop {table}");
+    }
+    assert_eq!(
+        count_rows(&db, "platform_tokens").await,
+        1,
+        "rows of other tables must survive down"
+    );
+    assert_eq!(count_rows(&db, "settings").await, 6);
+
+    repoharbor_core::db::migration::M20261230Collections
+        .up(&manager)
+        .await
+        .unwrap();
+    for table in COLLECTION_TABLES {
+        assert!(table_exists(&db, table).await, "up must restore {table}");
+        assert_eq!(
+            count_rows(&db, table).await,
+            0,
+            "{table} starts empty again"
+        );
+    }
+    assert_eq!(count_rows(&db, "platform_tokens").await, 1);
+    assert!(!index_list(&db, "collections").await.is_empty());
+}
+
+#[tokio::test]
+async fn test_collections_migration_leaves_existing_rows_untouched() {
+    let db = setup_memory_db().await;
+    // Apply everything except the new tables: the first 25 migrations
+    // end at m20261225_oauth_refresh.
+    Migrator::up(&db, Some(25)).await.unwrap();
+    for table in COLLECTION_TABLES {
+        assert!(!table_exists(&db, table).await);
+    }
+    db.execute_unprepared(
+        "INSERT INTO git_repositories (id, url, owner, repo) VALUES ('repo-1', 'https://github.com/owner/repo', 'owner', 'repo')",
+    )
+    .await
+    .unwrap();
+    let settings_before = count_rows(&db, "settings").await;
+
+    Migrator::up(&db, None).await.unwrap();
+
+    for table in COLLECTION_TABLES {
+        assert!(table_exists(&db, table).await);
+        assert_eq!(count_rows(&db, table).await, 0, "{table} starts empty");
+    }
+    assert_eq!(count_rows(&db, "git_repositories").await, 1);
+    assert_eq!(count_rows(&db, "settings").await, settings_before);
 }

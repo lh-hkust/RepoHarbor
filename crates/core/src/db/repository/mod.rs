@@ -1,6 +1,7 @@
 //! Sea-ORM 仓库层模块
 //! 后续任务将在此实现基于 sea-orm 的数据访问逻辑
 
+pub mod collection;
 pub mod config;
 pub mod destination;
 pub mod dock;
@@ -13,6 +14,7 @@ pub mod storage_snapshot;
 pub mod storage_stats_cache;
 pub mod sync_item;
 pub mod sync_task;
+pub use collection::CollectionRepo;
 pub use config::ConfigRepo;
 pub use destination::DestinationRepo;
 pub use dock::DockRepo;

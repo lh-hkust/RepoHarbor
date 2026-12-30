@@ -65,17 +65,19 @@ impl SettingsRepository for SettingsRepo {
 
         let txn = self.db.begin().await?;
 
-        let tables: [&str; 17] = [
+        let tables: [&str; 19] = [
             "sync_tasks",
             "run_logs",
             "schedules",
             "destinations",
             "dock_repositories",
+            "repo_collections",
             "sync_items",
             "folder_groups",
             "root_directories",
             "docks",
             "git_repositories",
+            "collections",
             "storage_snapshots",
             "repo_storage_snapshots",
             "storage_stats_cache",
@@ -92,11 +94,13 @@ impl SettingsRepository for SettingsRepo {
                 "schedules" => "DELETE FROM schedules",
                 "destinations" => "DELETE FROM destinations",
                 "dock_repositories" => "DELETE FROM dock_repositories",
+                "repo_collections" => "DELETE FROM repo_collections",
                 "sync_items" => "DELETE FROM sync_items",
                 "folder_groups" => "DELETE FROM folder_groups",
                 "root_directories" => "DELETE FROM root_directories",
                 "docks" => "DELETE FROM docks",
                 "git_repositories" => "DELETE FROM git_repositories",
+                "collections" => "DELETE FROM collections",
                 "storage_snapshots" => "DELETE FROM storage_snapshots",
                 "repo_storage_snapshots" => "DELETE FROM repo_storage_snapshots",
                 "storage_stats_cache" => "DELETE FROM storage_stats_cache",
