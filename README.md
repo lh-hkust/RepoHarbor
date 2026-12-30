@@ -53,6 +53,7 @@ GitHub is the ocean of repositories; RepoHarbor is your local harbor where they 
 ### Core
 
 - **Dock-based organization** — independent root paths and naming strategies per dock
+- **Fleets** — nested, many-to-many repository groups that never move a file
 - **Repository management** — add by URL, deduplicated, shareable across docks
 - **Three-column UI** — dock list · repository list · sync item panel
 - **Mirror mode** — make the destination an exact copy of the source
@@ -193,6 +194,7 @@ graph LR
 | [Edit Dock](docs/how-to/edit-dock.md) | Dock editing with file migration |
 | [Move Sync Item](docs/how-to/move-sync-item.md) | Move items between docks |
 | [Import Repositories from an Account](docs/how-to/import-repos-from-account.md) | Import starred / watched lists |
+| [Manage Fleets](docs/how-to/manage-collections.md) | Group repositories by topic without moving files |
 | [Advanced Sync Options](docs/how-to/advanced-sync-options.md) | Exclude patterns, path override, proxy |
 | [Troubleshooting](docs/how-to/troubleshooting.md) | Common issues and error reference |
 
@@ -208,7 +210,7 @@ graph LR
 | Guide | Covers |
 |---|---|
 | [Architecture](docs/explanation/architecture.md) | Tech stack and project structure |
-| [Domain Model](docs/explanation/domain-model.md) | Dock / GitRepository / SyncItem / SyncTask |
+| [Domain Model](docs/explanation/domain-model.md) | Dock / GitRepository / SyncItem / SyncTask / Collection |
 | [Design Philosophy](docs/explanation/design-philosophy.md) | Name origin, metaphors, feature classification |
 | [Build from Source](docs/contributing/build-from-source.md) | Build, develop, test |
 | [Contributing Guide](docs/contributing/contributing.md) | Git conventions and rules |

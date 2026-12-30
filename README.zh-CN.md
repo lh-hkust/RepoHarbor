@@ -53,6 +53,7 @@ GitHub 是仓库的海洋，RepoHarbor 是你本地的港湾——整个产品�
 ### 核心
 
 - **渡口组织** — 独立根路径和命名策略
+- **船队** — 可嵌套、多对多的仓库分组，永不移动文件
 - **仓库管理** — URL 添加，去重，跨渡口共享
 - **三栏 UI** — 渡口列表 · 仓库列表 · 同步项面板
 - **镜像模式** — 使目标成为源的精确副本
@@ -193,6 +194,7 @@ graph LR
 | [编辑渡口](docs/how-to/edit-dock.zh-CN.md) | 渡口编辑与文件迁移 |
 | [移动同步项](docs/how-to/move-sync-item.zh-CN.md) | 在渡口间移动同步项 |
 | [从账号导入仓库](docs/how-to/import-repos-from-account.zh-CN.md) | 按星标 / 关注列表导入 |
+| [管理船队](docs/how-to/manage-collections.zh-CN.md) | 按主题归组仓库而不移动文件 |
 | [高级同步选项](docs/how-to/advanced-sync-options.zh-CN.md) | 排除规则、路径覆盖、代理 |
 | [故障排查](docs/how-to/troubleshooting.zh-CN.md) | 常见问题和错误参考 |
 
@@ -208,7 +210,7 @@ graph LR
 | 指南 | 内容 |
 |---|---|
 | [技术架构](docs/explanation/architecture.zh-CN.md) | 技术栈和项目结构 |
-| [领域模型](docs/explanation/domain-model.zh-CN.md) | Dock / GitRepository / SyncItem / SyncTask |
+| [领域模型](docs/explanation/domain-model.zh-CN.md) | Dock / GitRepository / SyncItem / SyncTask / Collection |
 | [设计理念](docs/explanation/design-philosophy.zh-CN.md) | 名称由来、隐喻、功能分级 |
 | [从源码构建](docs/contributing/build-from-source.zh-CN.md) | 构建、开发、测试 |
 | [贡献者指南](docs/contributing/contributing.zh-CN.md) | Git 规范 |

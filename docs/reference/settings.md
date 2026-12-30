@@ -27,9 +27,9 @@
 | `disk_space_threshold_gb` | 1 | Disk space warning threshold in GB |
 | `default_landing_page` | none | Default landing page after login |
 | `runtime_config_retention_days` | 14 | Runtime config retention period in days |
-| `collection_removal_behavior` | `remove_only` | Default behavior when removing a repository from a fleet (Settings → General → Fleet): `remove_only` removes the membership only; `ask` asks first, offering the two explicit paths "Remove only" and "View delete options". Removal never deletes repositories, sync items, or files (design D8/INV-RC-5) — deleting a repository is always a separate, explicit operation |
-| `collection_panel_visible` | `true` | Show the fleet panel on the repositories page. Hiding the panel affects only that page; the fleet center page and the navigation entry stay available |
-| `collection_filter_recursive` | `true` | Whether clicking a fleet (repositories-page panel or fleet center) filters recursively, sub-fleets included; `false` lists only the fleet's direct members |
+| `collection_removal_behavior` | `remove_only` | Default behavior when removing a repository from a fleet (Settings → General → Fleet): `remove_only` removes the membership only; `ask` asks first, offering the two explicit paths "Remove only" and "View delete options". Removal never deletes repositories, sync items, or files (design D8/INV-RC-5) — deleting a repository is always a separate, explicit operation. Not exported with the configuration; a full import resets it to the default |
+| `collection_panel_visible` | `true` | Show the fleet panel on the repositories page. Hiding the panel affects only that page; the fleet center page and the navigation entry stay available. Not exported with the configuration; a full import resets it to the default |
+| `collection_filter_recursive` | `true` | Whether clicking a fleet (repositories-page panel or fleet center) filters recursively, sub-fleets included; `false` lists only the fleet's direct members. Not exported with the configuration; a full import resets it to the default |
 
 ### Planned: Feature Flags
 
@@ -78,6 +78,13 @@ The **Sync** tab of the settings page has an **Accounts** section below the plat
 - **Difference from the platform token:** the platform token is the credential RepoHarbor itself uses to call the platform API, for example to mirror repositories, to check releases or to classify them. The token of an account belongs to that login alone and serves only to read its starred and watched lists. Neither token is used in place of the other.
 - **Not exported with the configuration:** accounts, their tokens and their saved lists are not part of the configuration export, so importing a configuration on another installation brings no account along.
 - **Deleted by a factory reset:** a factory reset deletes every account together with its token and its lists, and the backup taken before the reset does not contain them either. To keep using an account afterwards, add it again.
+
+## Fleets
+
+The **Fleet** block of the General tab holds the three `collection_*` settings above. Each control saves immediately — there is no Save All step for them — and the repositories page's fleet panel, the fleet center and the fleet filter read them live, so a change applies without a reload. See [Managing Fleets](../how-to/manage-collections.md) for the feature itself.
+
+- **Not exported with the configuration:** the fleet tree, the memberships and the three fleet settings are not part of the configuration export. A full import rebuilds the repository table, which clears every membership (the fleet tree itself is kept), and resets the three settings to their defaults; an incremental import leaves the three settings untouched.
+- **Deleted by a factory reset:** a factory reset deletes every fleet together with its memberships, and the three settings return to their defaults.
 
 ## LAN Access Configuration
 

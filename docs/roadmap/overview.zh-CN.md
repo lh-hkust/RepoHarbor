@@ -30,6 +30,10 @@ Release OS/架构多选 UI，路径选择器，非空目录警告，命名策略
 
 AddSyncItemModal 分支下拉支持 Autocomplete freeSolo（通过 `GET /api/repositories/:id/branches` 获取分支，获取失败时支持手动输入），SyncItemListView 可折叠筛选工具栏（toggle 按钮带 `aria-expanded`/`aria-controls`，超过 10 项时搜索框始终可见），SyncItemRow 相对时间展示（formatRelativeTime 分钟/小时/天/周降级链 + Tooltip 显示绝对日期），RepositoryView 响应式抽屉（断点宽度：xs 100%、sm 560、md 600、lg 640），移除页面加载时自动选中首个仓库（ConfigContext），SyncItem 新增 `last_commit_date` 和 `latest_release_date` 字段（来源于仓库 `pushed_at`），`list_branches` 端点含错误日志，9 个新 i18n key（EN + ZH）。
 
+### 船队管理（Collections Phase 1）
+
+船队（代码中为 `collections`）：可嵌套、多对多的仓库分组，纯元数据——任何船队操作都不移动文件、不改动同步项、不触发同步。包括：仓库页的可折叠船队面板（以筛选为主）、`/collections` 船队中心页（指标条：直属/含子船队成员数、存储、五桶同步健康、上次同步；成员网格与批量工具栏），单个或多选仓库行拖拽到船队树节点即编入，带搜索与即时新建的「编入船队」选择器，仓库抽屉中的船队标签，记录在 URL 中的船队筛选（`collection=<id>`，默认包含子船队），默认仅移出的成员关系语义与可选的「每次询问」确认，列出仓库删除时解除的船队数的删除确认，`/api/collections` 接口（含船队指标与七个错误码），以及三个船队设置项（`collection_removal_behavior`、`collection_panel_visible`、`collection_filter_recursive`）。
+
 ## 活跃优化项
 
 | 优先级 | ID | 项目 | 状态 | 说明 |
@@ -38,6 +42,8 @@ AddSyncItemModal 分支下拉支持 Autocomplete freeSolo（通过 `GET /api/rep
 | **P1** | FF-2 | PlatformRegistry 一致性修复 | 已规划 | 将 `create_platform()` 调用替换为 registry；平台级开关的前置条件 |
 | **P1** | FF-3 | 前端懒加载 + 路由门控 | 已规划 | 重视图使用 `React.lazy()`；禁用功能用 `FeatureRoute` 包裹 |
 | **P2** | C2b | Release 资产命名模式匹配 — LLM 兜底 | 阻塞于 Phase 4 | 依赖 Phase 4（LLM Intelligence）完成 |
+| **P2** | CL-1b | Collections Phase 1b — 存储统计页的船队列表、仪表盘船队健康卡片、船队中心页头部快捷操作、添加仓库成功提示上的「编入船队」动作、`g f` 快捷键 | 已规划 | 船队阶段登记的候选项，Phase 1 合入后评估；均尚未实现 |
+| **P2** | CL-2 | Collections Phase 2 — 浮标（自动标签） | 已规划 | 建议式 AI 主题标签，批量采纳，绝不改写船队归属；设计已完成，实现尚未开始 |
 | **P2** | SD-1 | 存储仪表盘活动流标签页 | 待提案 | 新增 Activity Tab，实时展示推送/拉取/GC 事件，复用 SSE 模式 |
 | **P2** | SD-2 | 侧边栏响应式收起与移动端适配 | 待提案 | 固定 240px 侧边栏改为响应式，窄屏自动收起 |
 | **P2** | SD-3 | 本地 Web 字体打包 | 待提案 | 打包 Inter + Geist Mono woff2 字体，保持离线可用 |

@@ -74,7 +74,7 @@ The repositories page has an account filter above the table. Pick an **Account**
 
 The filter works on the saved snapshot, so it never calls the platform by itself. A list that was never fetched says so ("This list has not been fetched yet, so the filter cannot be applied.") and offers **Fetch now**, which fetches it and applies the filter to the fresh snapshot; the same button re-fetches an outdated one. The filter narrows the repositories that are in the library — a starred repository RepoHarbor does not hold is not invented for the list.
 
-The choice lives in the URL, so it survives a refresh and a shared link carries it. When the other filters of the page leave nothing, the empty state says so and offers **Clear filters**, which clears the status, the search, the account filter and the size range at once.
+The choice lives in the URL, so it survives a refresh and a shared link carries it. When the other filters of the page leave nothing, the empty state says so and offers **Clear filters**, which clears the status, the search, the account filter, the fleet filter and the size range at once.
 
 ## Timeouts and Rate Limits
 

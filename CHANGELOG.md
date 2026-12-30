@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Fleets (collections): nested, many-to-many repository groups that are pure metadata — creating, renaming, moving or deleting a fleet, and adding or removing members, never move a file, touch a sync item or trigger a sync. Sibling names are unique ignoring case, the tree is up to 10 levels deep, and memberships change in batches of at most 100 repositories
+- Fleet panel on the repositories page: a collapsible column left of the table showing the fleet tree (direct member counts, recursive counts on hover), with inline create, rename and delete dialogs, drag-and-drop nesting and reordering, and an error state with retry that never blocks the repository list
+- Fleet membership: drag one repository row, or a whole multi-selection, onto a fleet node; use "Add to Fleet…" in the batch toolbar or the "Add to fleet" picker (search, click to add, or create a fleet on the spot); or edit the fleet chips in the repository drawer. A repository can be in any number of fleets, and a drop on the DockBar keeps its meaning — it still moves sync items
+- Fleet filter: clicking a fleet node narrows the repository list to its members (sub-fleets included by default), recorded in the URL as `collection=<id>`, combined with the other filters of the page, cleared by the fleet chip, the "All repositories" row or "Clear filters", and cleared with a notice when the fleet no longer exists
+- Fleet center at `/collections` ("Fleets" in the sidebar's Management group): the shared fleet tree, a breadcrumb, a metrics bar per fleet (members direct and recursive, storage, sync health in five buckets, last sync) and a member grid with sorting, row actions and the batch toolbar (sync, pause, resume, add to fleet, remove from fleet, delete) whose rows can be dragged onto other fleets
+- Removing a repository from a fleet only ever removes the membership — repositories, sync items and files stay untouched; an optional "Ask every time" behavior adds a confirmation with the explicit choices "Remove only" and "View delete options"
+- Settings → General → Fleet: `collection_removal_behavior` (default `remove_only`), `collection_panel_visible` (default `true`) and `collection_filter_recursive` (default `true`), saved instantly; `PUT /api/settings` rejects any other removal behavior with 400
+- Collections API: `GET`/`POST /api/collections`, `PATCH`/`DELETE /api/collections/:id`, `POST`/`DELETE /api/collections/:id/repos` (at most 100 repository ids, all-or-nothing), `GET /api/collections/stats`, the `collection_id`/`include_descendants` filter on `GET /api/repositories`, a `collections` field on `GET /api/repositories/:id`, and the error codes `collection_not_found`, `collection_parent_not_found`, `repo_not_found`, `collection_name_conflict`, `collection_cycle`, `collection_depth_exceeded` and `collection_batch_limit`
+
+### Changed
+
+- The delete-repository confirmation lists the fleet memberships the deletion releases ("Removed from {count} fleets"); deleting a repository removes it from every fleet
+- Configuration export and import: fleets — the tree, the memberships and the three fleet settings — are not part of a configuration. A full import rebuilds the repository table, which clears every membership (the fleet tree itself is kept) and resets the three fleet settings to their defaults; an incremental import leaves the settings untouched. A factory reset deletes every fleet
+
 ## [1.10.0] - 2026-12-29
 
 ### Added

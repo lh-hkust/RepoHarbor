@@ -14,6 +14,8 @@ GitHub is an ocean of repositories; RepoHarbor is your local harbor.
 | **Harbor log** | Run log — each sync operation records status, file counts, and failure categories |
 | **Customs check** | LLM intelligent agent — optional pre-sync analysis to detect mass deletions, protocol changes, and suspicious artifacts |
 | **Tides** | Scheduling — repositories sync at your configured rhythm, like tides arriving on time |
+| **Fleets** | Grouping by topic — a fleet is the register of which repositories belong together; it only tags a repository and never decides where it berths, which is the dock's job |
+| **Buoys** *(planned, not implemented)* | Automatic tags — suggestion-style topic markers offered for adoption in batches; they never rewrite a fleet |
 
 ## Design Principles
 

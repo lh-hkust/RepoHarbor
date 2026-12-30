@@ -26,7 +26,7 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 
 ## Collections (Fleets)
 
-Collections (displayed as「Fleet / 船队」) are pure-metadata named containers that group repositories in a nested tree: a repository may belong to any number of collections, and none of these operations moves files, touches sync items or triggers a sync — a collection only marks a repository, it never relocates it. Memberships are batch-capped at 100 repository ids per request.
+Collections (displayed as **Fleets** in the UI; the API resource name stays `collections`) are pure-metadata named containers that group repositories in a nested tree: a repository may belong to any number of collections, and none of these operations moves files, touches sync items or triggers a sync — a collection only marks a repository, it never relocates it. Memberships are batch-capped at 100 repository ids per request.
 
 | Method | Path | Description |
 |--------|------|-------------|
@@ -50,7 +50,7 @@ See [Collection Error Codes](errors.md#collection-error-codes) for the machine-r
 - `status_breakdown` — `{ "success", "failed", "paused", "in_progress", "other" }`: each member repository lands in exactly one bucket, by priority `failed` (any sync item failed — also when it is paused afterwards) > `in_progress` (active tasks) > `paused` (all items paused) > `success` (all items succeeded) > `other` (not synced, partial, or no sync items).
 - `last_sync_at` — the latest `last_synced_at` of the recursive members' sync items; `null` when none ever synced. An empty library answers `[]`.
 
-Collections do not take part in configuration export/import.
+Fleets are not part of the configuration export: neither the fleet tree and its memberships nor the three fleet settings ([`collection_removal_behavior`](settings.md#fleets), `collection_panel_visible`, `collection_filter_recursive`) are written to an exported configuration. An incremental import leaves fleets and these settings untouched. A full import rebuilds the repository table and with it clears every membership (`repo_collections`) while keeping the fleet tree (`collections`) itself, and resets the three fleet settings to their defaults.
 
 ## Repositories
 

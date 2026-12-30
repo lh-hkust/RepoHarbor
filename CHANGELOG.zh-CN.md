@@ -7,6 +7,22 @@
 
 ## [Unreleased]
 
+### 新增
+
+- 船队（collections）：可嵌套、多对多的仓库分组，纯元数据——新建、重命名、移动或删除船队，以及编入或移出成员，都不会移动文件、改动同步项或触发同步。同级名称唯一且不区分大小写，树最多 10 层，成员关系按批变更、每批最多 100 个仓库
+- 仓库页船队面板：表格左侧的可折叠栏，显示船队树（直属成员数，悬停显示含子船队计数），支持行内新建、重命名与删除对话框、拖拽嵌套与排序，以及带重试的错误态，且绝不阻塞仓库列表
+- 船队成员：可把单个仓库行或整组多选拖到船队节点上；可使用批量工具栏的「编入船队…」或「编入船队」选择器（搜索、点击即编入、或即时新建船队）；也可在仓库抽屉中编辑船队标签。一个仓库可编入任意多个船队；拖到 DockBar 上的含义不变——仍是移动同步项
+- 船队筛选：点击船队节点把仓库列表缩小到其成员（默认包含子船队），记录在 URL 中（`collection=<id>`），与页面其他筛选叠加，可通过船队标签、「全部仓库」行或「清除筛选」清除；船队已不存在时自动清除并提示
+- `/collections` 船队中心页（侧边栏「管理」分组中的「船队」）：共享的船队树、面包屑、每个船队的指标条（直属/含子船队成员数、存储、五桶同步健康、上次同步），以及支持排序、行操作与批量工具栏（同步、暂停、恢复、编入船队、从当前船队移出、删除）的成员网格，成员行可拖到其他船队上
+- 从船队移出仓库只会移出成员关系——仓库、同步项与文件均不受影响；可选的「每次询问」行为会先弹出确认，提供「仅移出」与「查看删除选项」两条显式路径
+- 设置 → 常规 → 船队：`collection_removal_behavior`（默认 `remove_only`）、`collection_panel_visible`（默认 `true`）与 `collection_filter_recursive`（默认 `true`），即时保存；`PUT /api/settings` 对其他移出行为返回 400
+- 船队接口：`GET`/`POST /api/collections`、`PATCH`/`DELETE /api/collections/:id`、`POST`/`DELETE /api/collections/:id/repos`（最多 100 个仓库 ID，整批成败）、`GET /api/collections/stats`，`GET /api/repositories` 的 `collection_id`/`include_descendants` 筛选，`GET /api/repositories/:id` 的 `collections` 字段，以及错误码 `collection_not_found`、`collection_parent_not_found`、`repo_not_found`、`collection_name_conflict`、`collection_cycle`、`collection_depth_exceeded` 与 `collection_batch_limit`
+
+### 变更
+
+- 删除仓库的确认框会列出本次删除解除的船队成员关系（「将从 {count} 个船队移出」）；删除仓库会把它从所有船队中移除
+- 配置导出与导入：船队——船队树、成员关系与三个船队设置项——不属于配置的一部分。全量导入会重建仓库表，从而清空全部成员关系（船队树本身保留），并使三个船队设置项回落默认值；增量导入不会改动这些设置项。恢复出厂设置会删除全部船队
+
 ## [1.10.0] - 2026-12-29
 
 ### 新增
