@@ -24,13 +24,41 @@ All endpoints are prefixed with `/api`. Responses are JSON. Errors return `{ "er
 | `POST` | `/api/docks/:id/repositories` | Add a repository to a dock (body: `{ "repo_id": "...", "create_default_sync_items": true, "default_branch": "develop" }`). When `create_default_sync_items` is true (the default) and the repository has no default sync item in this dock yet, one is created. Its branch is `default_branch` when that field holds a non-blank string, and `main` otherwise (the field absent, `null` or blank). The path-conflict check looks at a candidate item on the same branch. Without `default_branch` the behavior is unchanged. |
 | `DELETE` | `/api/docks/:id/repositories/:repo_id` | Remove a repository from a dock |
 
+## Collections (Fleets)
+
+Collections (displayed as「Fleet / 船队」) are pure-metadata named containers that group repositories in a nested tree: a repository may belong to any number of collections, and none of these operations moves files, touches sync items or triggers a sync — a collection only marks a repository, it never relocates it. Memberships are batch-capped at 100 repository ids per request.
+
+| Method | Path | Description |
+|--------|------|-------------|
+| `GET` | `/api/collections` | Every collection, flattened, ordered by `parent_id` (root level first), then `position`, then `id`. Each entry: `{ "id", "parent_id" (null = root level), "name", "position", "created_at", "updated_at", "repo_count", "repo_count_recursive" }` — the direct and the recursive member counts of the fleet. An empty library answers `[]` |
+| `GET` | `/api/collections/stats` | The fleet metrics of every collection over its recursive subtree, one entry per collection (see [Collection stats](#collection-stats)) |
+| `POST` | `/api/collections` | Create a collection (body: `{ "name": "...", "parent_id": "...", "position": 2 }` — `parent_id` and `position` optional). The name must be 1..64 characters after trimming and unique among the siblings of its parent, ignoring case; the tree depth stays ≤ 10 (the root counting as 0). `position` inserts the fleet at that sibling slot (later siblings shift back); the default appends to the end. Returns 201 with the created `Collection`. Errors: 409 `collection_name_conflict`; 404 `collection_parent_not_found`; 400 `collection_depth_exceeded`; 400 for an invalid name |
+| `PATCH` | `/api/collections/:id` | Rename, move and/or reorder in one update — every body field is optional: `name`, `parent_id`, `position`. An omitted field keeps its stored value; an explicit `"parent_id": null` moves the fleet to the root level; `"parent_id": "..."` moves it under that collection; `position` re-inserts at that sibling slot. Returns the updated `Collection`. Errors: 404 `collection_not_found` / `collection_parent_not_found`; 409 `collection_name_conflict`; 400 `collection_cycle` (the new parent is the fleet itself or one of its descendants) / `collection_depth_exceeded` / invalid name |
+| `DELETE` | `/api/collections/:id` | Delete a collection: its children move up one level (appended after the deleted fleet's remaining siblings) and its memberships are released; repositories, sync items and files are untouched. Answers **204 with no body**. Errors: 404 `collection_not_found` |
+| `POST` | `/api/collections/:id/repos` | Add repositories in a batch (body: `{ "repo_ids": ["..."] }`, at most 100; duplicates count once). Idempotent: repositories that are already members are skipped and reported. The whole batch is validated before anything is written, so a missing repository leaves no partial residue. Returns `{ "added": n, "skipped": n }`. Errors: 400 `collection_batch_limit`; 404 `collection_not_found` / `repo_not_found` |
+| `DELETE` | `/api/collections/:id/repos` | Remove repositories in a batch (body: `{ "repo_ids": [...] }`, at most 100). Removing memberships never cascades into repositories, sync items or files; ids that are not members (or no longer exist) are harmlessly counted as 0. Returns `{ "removed": n }`. Errors: 400 `collection_batch_limit`; 404 `collection_not_found` |
+
+See [Collection Error Codes](errors.md#collection-error-codes) for the machine-readable codes these endpoints answer with.
+
+### Collection stats
+
+`GET /api/collections/stats` aggregates one entry per collection over its recursive subtree:
+
+- Fields: `{ "id", "repo_count", "repo_count_recursive", "total_size", "item_count", "status_breakdown", "last_sync_at" }`.
+- `repo_count` counts the direct members, `repo_count_recursive` the members of the whole subtree; a repository in two sibling fleets counts once per fleet.
+- `total_size` sums the members' `total_size`, `item_count` their sync item counts (both recursive).
+- `status_breakdown` — `{ "success", "failed", "paused", "in_progress", "other" }`: each member repository lands in exactly one bucket, by priority `failed` (any sync item failed — also when it is paused afterwards) > `in_progress` (active tasks) > `paused` (all items paused) > `success` (all items succeeded) > `other` (not synced, partial, or no sync items).
+- `last_sync_at` — the latest `last_synced_at` of the recursive members' sync items; `null` when none ever synced. An empty library answers `[]`.
+
+Collections do not take part in configuration export/import.
+
 ## Repositories
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `GET` | `/api/repositories` | List all repositories (optional: `?dock_id=...`). Returns aggregate fields: `sync_item_count`, `dock_names`, `aggregated_status`, `has_dirty_items` |
+| `GET` | `/api/repositories` | List all repositories (optional: `?dock_id=...`). Returns aggregate fields: `sync_item_count`, `dock_names`, `aggregated_status`, `has_dirty_items`. The fleet filter (see [Collections](#collections-fleets)): `?collection_id=...&include_descendants=true\|false` keeps the member repositories of that collection — the whole subtree by default, only the direct members with `include_descendants=false`. An unknown `collection_id` matches nothing (empty 200). The fleet filter AND-combines with `dock_id`, `size_*` and `sort_*`. Without `collection_id` the response is byte-for-byte the legacy one |
 | `POST` | `/api/repositories` | Create a repository from a URL (body: `{ "url": "https://github.com/owner/repo" }`). Creating a new repository also links sync items whose `repo_url` exactly equals the new repository's url and whose `repo_id` is still NULL (import leftovers; best-effort, never fails the creation). A url that already exists returns the existing repository without relinking. |
-| `GET` | `/api/repositories/:id` | Get repository details |
+| `GET` | `/api/repositories/:id` | Get repository details. The detail carries a `collections` array of the repository's direct fleets: `[{ "id": "...", "name": "..." }]` (always present, possibly empty; memberships are N:N) |
 | `GET` | `/api/repositories/:id/delete-preview` | Preview the impact of deleting a repository. Returns sync_items, sync_tasks, dock_repository associations that will be cascade-deleted, plus a list of local files |
 | `DELETE` | `/api/repositories/:id` | Delete a repository. Cascade-deletes associated sync_items, sync_tasks, dock_repository records, and the repository itself. Optional `?delete_files=true` to also delete locally synced files |
 | `GET` | `/api/repositories/:id/branches` | List branches for a repository. Returns `{ "branches": ["master", ...], "default_branch": null, "truncated": false, "error": false }`. `default_branch` may be null if the git library cannot determine it. `truncated` is true when the branch list exceeds 100 entries. `error` is true when branch listing fails (check server logs). |

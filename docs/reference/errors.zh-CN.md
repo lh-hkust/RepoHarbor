@@ -75,6 +75,28 @@
 { "error": "The platform rejected the access token", "error_category": "auth", "status": 401, "error_code": "account_invalid_token" }
 ```
 
+## 合集错误码
+
+船队（合集）接口（见[合集（船队）](api.zh-CN.md#合集船队)）对其失败使用与冲突响应相同的 `error_code` 字段：404 三码、409 一码、400 三码（设计 §4.4）。错误在调用仓储变更前由 handler 预校验判定，因此错误码是精确的——消息仅供人工阅读。
+
+并非这些接口的每个失败都带错误码：名称 trim 后超出 1..64 字符返回 400，类别 `validation`，携带 `field`/`reason` 对 `name` / `must be 1..64 characters after trimming, got {n}`，不带 `error_code`；畸形请求体得到框架的纯文本拒绝。
+
+| 错误码 | HTTP | `error_category` | 含义 | `error` |
+|-------|------|------------------|------|---------|
+| `collection_not_found` | 404 | `not_found` | 路径指定的合集不存在 | `Collection {id} not found` |
+| `collection_parent_not_found` | 404 | `not_found` | 创建或移动指定的父合集不存在 | `Parent collection {id} not found` |
+| `repo_not_found` | 404 | `not_found` | 批量成员操作指定的仓库不存在；整批拒绝且无残留 | `Repository {id} not found` |
+| `collection_name_conflict` | 409 | `conflict` | 同级名称不区分大小写重复 | `Collection name "{name}" already exists at this level` |
+| `collection_cycle` | 400 | `validation` | 指定的新父为该合集自身或其后代 | `The new parent would create a cycle in the collection tree` |
+| `collection_depth_exceeded` | 400 | `validation` | 该变更会使树深超过上限 10（根为 0） | `Collection depth would exceed the maximum of 10 levels` |
+| `collection_batch_limit` | 400 | `validation` | 批量成员操作超过 100 个仓库 id | `A batch membership change accepts at most 100 repository ids` |
+
+示例——创建时同名冲突：
+
+```json
+{ "error": "Collection name \"Firmware\" already exists at this level", "error_category": "conflict", "status": 409, "error_code": "collection_name_conflict" }
+```
+
 ## 局域网访问错误码
 
 局域网访问使用一组封闭的错误码。每个错误响应的响应体为 `{"error":"<code>"}`，并附带对应的 HTTP 状态码。

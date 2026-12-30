@@ -2,19 +2,19 @@
 
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformAccountsRepo, PlatformTokenRepo,
-    RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo,
-    SyncItemRepo, SyncTaskRepo,
+    CollectionRepo, ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformAccountsRepo,
+    PlatformTokenRepo, RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo,
+    StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::load_monitor::{LoadMonitor, NoopLoadMonitor};
 use repoharbor_core::models::NewSyncItem;
 use repoharbor_core::platform::{github::GitHubPlatform, gitlab::GitLabPlatform, PlatformRegistry};
 use repoharbor_core::repository::{
-    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-    PlatformAccountRepository, PlatformTokenRepository, RepoStorageSnapshotRepository,
-    SettingsRepository, StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository,
-    SyncTaskRepository,
+    CollectionRepository, ConfigRepository, DestinationRepository, DockRepository,
+    GitRepoRepository, PlatformAccountRepository, PlatformTokenRepository,
+    RepoStorageSnapshotRepository, SettingsRepository, StorageSnapshotRepository,
+    StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
 use repoharbor_server::autostart::{default_autostart_manager, AutostartManager};
@@ -121,6 +121,7 @@ fn build_state_from_conn(
 ) -> Arc<AppState> {
     let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db.clone()));
     let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db.clone()));
+    let collection_repo: Arc<dyn CollectionRepository> = Arc::new(CollectionRepo::new(db.clone()));
     let sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(SyncItemRepo::new(db.clone()));
     let sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(SyncTaskRepo::new(db.clone()));
     let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db.clone()));
@@ -180,6 +181,7 @@ fn build_state_from_conn(
         db,
         dock_repo,
         git_repo,
+        collection_repo,
         sync_item_repo,
         sync_task_repo,
         config_repo,

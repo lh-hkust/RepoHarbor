@@ -75,6 +75,28 @@ Example — the platform rejected the token of a stored account:
 { "error": "The platform rejected the access token", "error_category": "auth", "status": 401, "error_code": "account_invalid_token" }
 ```
 
+## Collection Error Codes
+
+The fleet (collection) endpoints (see [Collections](api.md#collections-fleets)) name their failures with the same `error_code` field: three codes for 404, one for 409 and three for 400 (design §4.4). The handler pre-validates before the repository call, so the code is exact — the message is for humans only.
+
+Not every failure of these endpoints carries a code: a name outside 1..64 characters after trimming answers 400 with the category `validation` and the `field`/`reason` pair `name` / `must be 1..64 characters after trimming, got {n}`, without an `error_code`; malformed bodies get the framework's plain rejections.
+
+| Code | HTTP | `error_category` | Meaning | `error` |
+|------|------|------------------|---------|---------|
+| `collection_not_found` | 404 | `not_found` | The fleet named by the path does not exist | `Collection {id} not found` |
+| `collection_parent_not_found` | 404 | `not_found` | A create or move names a parent fleet that does not exist | `Parent collection {id} not found` |
+| `repo_not_found` | 404 | `not_found` | A batch membership change names a repository that does not exist; the whole batch is refused with no residue | `Repository {id} not found` |
+| `collection_name_conflict` | 409 | `conflict` | A case-insensitive sibling name clash | `Collection name "{name}" already exists at this level` |
+| `collection_cycle` | 400 | `validation` | The requested parent is the fleet itself or one of its descendants | `The new parent would create a cycle in the collection tree` |
+| `collection_depth_exceeded` | 400 | `validation` | The change would push the tree past the depth limit of 10 (root = 0) | `Collection depth would exceed the maximum of 10 levels` |
+| `collection_batch_limit` | 400 | `validation` | A batch membership change names more than 100 repository ids | `A batch membership change accepts at most 100 repository ids` |
+
+Example — a sibling name clash on create:
+
+```json
+{ "error": "Collection name \"Firmware\" already exists at this level", "error_category": "conflict", "status": 409, "error_code": "collection_name_conflict" }
+```
+
 ## LAN Access Error Codes
 
 LAN access uses a closed set of error codes. Every error response has the body `{"error":"<code>"}` with the corresponding HTTP status code.

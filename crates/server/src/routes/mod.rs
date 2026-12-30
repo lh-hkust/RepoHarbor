@@ -1,3 +1,4 @@
+pub mod collections;
 pub mod config;
 pub mod dashboard;
 pub mod destinations;
@@ -177,6 +178,28 @@ pub fn create_router(state: Arc<AppState>) -> Router {
         .route(
             "/api/docks/:id/repositories/:repo_id",
             delete(docks::remove_repo_from_dock),
+        )
+        // Fleets (collections): pure-metadata grouping — body limits per
+        // design §4.1: the batch membership endpoints take `medium` (64
+        // KB), the single-object ones `small`.
+        .route(
+            "/api/collections",
+            get(collections::list_collections)
+                .post(collections::create_collection)
+                .layer(small),
+        )
+        .route("/api/collections/stats", get(collections::list_stats))
+        .route(
+            "/api/collections/:id",
+            patch(collections::update_collection)
+                .delete(collections::delete_collection)
+                .layer(small),
+        )
+        .route(
+            "/api/collections/:id/repos",
+            post(collections::add_repos)
+                .delete(collections::remove_repos)
+                .layer(medium),
         )
         .route(
             "/api/repositories",

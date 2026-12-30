@@ -24,13 +24,41 @@
 | `POST` | `/api/docks/:id/repositories` | 向 dock 添加仓库（请求体：`{ "repo_id": "...", "create_default_sync_items": true, "default_branch": "develop" }`）。当 `create_default_sync_items` 为 true（默认）且该仓库在此 dock 中还没有默认同步项时，会创建一个默认同步项；其分支为 `default_branch`（去除首尾空白后非空时），否则为 `main`（字段缺省、为 `null` 或空白）。路径冲突检测中的候选项使用同一分支。不带 `default_branch` 时行为与以往完全一致。 |
 | `DELETE` | `/api/docks/:id/repositories/:repo_id` | 从 dock 移除仓库 |
 
+## 合集（船队）
+
+合集（界面显示名「船队 / Fleet」）是纯元数据的命名容器，按树形嵌套组织仓库：一个仓库可同时属于任意多个合集；下列任何操作都不移动文件、不触碰同步项、不触发同步——合集只标记仓库，从不改变其位置。成员批量操作单次至多 100 个仓库 id。
+
+| 方法 | 路径 | 说明 |
+|--------|------|-------------|
+| `GET` | `/api/collections` | 全量扁平列表，按 `parent_id`（根级在前）、`position`、`id` 排序。每项：`{ "id", "parent_id"（null = 根级）, "name", "position", "created_at", "updated_at", "repo_count", "repo_count_recursive" }`——直属与递归两级成员计数。空库返回 `[]` |
+| `GET` | `/api/collections/stats` | 每个合集一条的递归子树指标（见[合集指标](#合集指标)） |
+| `POST` | `/api/collections` | 创建合集（请求体：`{ "name": "...", "parent_id": "...", "position": 2 }`——`parent_id` 与 `position` 可选）。名称 trim 后须为 1..64 字符，且与同级名称不区分大小写地唯一；树深 ≤ 10（根为 0）。`position` 插入到该同级槽位（其后同级顺移），缺省追加末尾。返回 201 与创建后的 `Collection`。错误：409 `collection_name_conflict`；404 `collection_parent_not_found`；400 `collection_depth_exceeded`；非法名称 400 |
+| `PATCH` | `/api/collections/:id` | 改名/移父/排序一次完成——请求体字段均可选：`name`、`parent_id`、`position`。省略的字段保持原值；显式 `"parent_id": null` 移到根级；`"parent_id": "..."` 移到该合集之下；`position` 重插到该同级槽位。返回更新后的 `Collection`。错误：404 `collection_not_found` / `collection_parent_not_found`；409 `collection_name_conflict`；400 `collection_cycle`（新父为自身或后代）/ `collection_depth_exceeded` / 非法名称 |
+| `DELETE` | `/api/collections/:id` | 删除合集：子合集上提一级（追加到被删合集原父级的剩余子级之后），成员关系解除；仓库、同步项与文件毫发无损。**204 无响应体**。错误：404 `collection_not_found` |
+| `POST` | `/api/collections/:id/repos` | 批量加入仓库（请求体：`{ "repo_ids": ["..."] }`，至多 100；重复 id 只计一次）。幂等：已是成员的仓库跳过并计入 `skipped`。整批先验证后写入，仓库不存在时整批拒绝、无残留。返回 `{ "added": n, "skipped": n }`。错误：400 `collection_batch_limit`；404 `collection_not_found` / `repo_not_found` |
+| `DELETE` | `/api/collections/:id/repos` | 批量移除仓库（请求体：`{ "repo_ids": [...] }`，至多 100）。移除成员关系绝不级联到仓库、同步项或文件；非成员（或已不存在）的 id 无害地计 0。返回 `{ "removed": n }`。错误：400 `collection_batch_limit`；404 `collection_not_found` |
+
+机器可读错误码见[合集错误码](errors.zh-CN.md#合集错误码)。
+
+### 合集指标
+
+`GET /api/collections/stats` 对每个合集按递归子树聚合一条：
+
+- 字段：`{ "id", "repo_count", "repo_count_recursive", "total_size", "item_count", "status_breakdown", "last_sync_at" }`。
+- `repo_count` 计直属成员，`repo_count_recursive` 计整个子树成员；同一仓库在两个兄弟合集各计一次。
+- `total_size` 为成员 `total_size` 之和、`item_count` 为成员同步项数之和（均递归）。
+- `status_breakdown`——`{ "success", "failed", "paused", "in_progress", "other" }`：每个成员仓库恰归一桶，优先级 `failed`（任一同步项失败——失败后暂停亦计入）> `in_progress`（有活跃任务）> `paused`（全部暂停）> `success`（全部成功）> `other`（未同步、部分或无同步项）。
+- `last_sync_at`——递归成员同步项 `last_synced_at` 的最大值；从未同步过为 `null`。空库返回 `[]`。
+
+合集数据不参与配置导出/导入。
+
 ## 仓库
 
 | 方法 | 路径 | 说明 |
 |--------|------|-------------|
-| `GET` | `/api/repositories` | 列出所有仓库（可选：`?dock_id=...`）。返回聚合字段：`sync_item_count`、`dock_names`、`aggregated_status`、`has_dirty_items` |
+| `GET` | `/api/repositories` | 列出所有仓库（可选：`?dock_id=...`）。返回聚合字段：`sync_item_count`、`dock_names`、`aggregated_status`、`has_dirty_items`。船队筛选（见[合集（船队）](#合集船队)）：`?collection_id=...&include_descendants=true\|false` 只保留该合集的成员仓库——缺省含整个子树，`include_descendants=false` 仅直属。未知 `collection_id` 匹配空（200 空数组）。船队筛选与 `dock_id`、`size_*`、`sort_*` AND 叠加。不带 `collection_id` 时响应与既有版本逐字节一致 |
 | `POST` | `/api/repositories` | 从 URL 创建仓库（请求体：`{ "url": "https://github.com/owner/repo" }`）。新建仓库时会顺带把 `repo_url` 与新仓库 url 精确相等且 `repo_id` 仍为 NULL 的同步项即时补链（导入遗留场景；尽力而为，绝不让创建本身失败）。URL 已存在时直接返回既有仓库、不做补链。 |
-| `GET` | `/api/repositories/:id` | 获取仓库详情 |
+| `GET` | `/api/repositories/:id` | 获取仓库详情。详情携带 `collections` 数组——该仓库的直属合集：`[{ "id": "...", "name": "..." }]`（始终存在，可为空；成员关系为 N:N） |
 | `GET` | `/api/repositories/:id/delete-preview` | 预览删除仓库的影响。返回将被级联删除的 sync_items、sync_tasks、dock_repository 关联，以及本地文件列表 |
 | `DELETE` | `/api/repositories/:id` | 删除仓库。级联删除关联的 sync_items、sync_tasks、dock_repository 记录和仓库本身。可选 `?delete_files=true` 同时删除本地同步文件 |
 | `GET` | `/api/repositories/:id/branches` | 列出仓库分支。返回 `{ "branches": ["master", ...], "default_branch": null, "truncated": false, "error": false }`。`default_branch` 可能为 null（当 git 库无法确定时）。`truncated` 为 true 时表示分支数超过 100。`error` 为 true 时表示分支列表获取失败（请查看服务器日志）。 |

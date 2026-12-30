@@ -43,6 +43,9 @@ pub struct RepositoryDetail {
     pub description: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_branch: Option<String>,
+    /// The direct fleets (collections) of the repository, design §4.2:
+    /// `[{ "id": "...", "name": "..." }]`, always present.
+    pub collections: Vec<crate::routes::collections::CollectionRef>,
 }
 #[derive(Deserialize)]
 pub struct ListRepoQuery {
@@ -51,6 +54,13 @@ pub struct ListRepoQuery {
     pub sort_order: Option<String>,
     pub size_min: Option<i64>,
     pub size_max: Option<i64>,
+    /// Fleet filter (design §4.3): only member repositories of this
+    /// collection, its whole subtree by default. Absent keeps the legacy
+    /// response untouched.
+    pub collection_id: Option<String>,
+    /// `false` narrows the fleet filter to the direct members only; any
+    /// other value (or absence) includes the descendants.
+    pub include_descendants: Option<bool>,
 }
 
 pub async fn create_repository(
@@ -122,6 +132,21 @@ pub async fn list_repositories(
     };
     let summaries = state.sync_item_repo.get_repo_summaries().await?;
 
+    // Fleet filter (design §4.3), AND-composed with dock_id, size_* and
+    // sort_*: computed only when collection_id is present, so a request
+    // without it walks the exact legacy code path below.
+    let member_ids = match q.collection_id.as_deref() {
+        Some(collection_id) => Some(
+            crate::routes::collections::collection_member_repo_ids(
+                &state,
+                collection_id,
+                q.include_descendants != Some(false),
+            )
+            .await?,
+        ),
+        None => None,
+    };
+
     let mut items: Vec<RepositoryListItem> = repos
         .into_iter()
         .map(|repo| {
@@ -146,6 +171,10 @@ pub async fn list_repositories(
             }
         })
         .collect();
+
+    if let Some(members) = &member_ids {
+        items.retain(|item| members.contains(&item.id));
+    }
 
     if let Some(min) = q.size_min {
         items.retain(|i| i.total_size >= min);
@@ -177,10 +206,15 @@ pub async fn get_repository(
         .get(&id)
         .await?
         .ok_or_else(|| ApiError::NotFound(format!("Repository {} not found", id)))?;
+    // The direct fleets of the repository (design §4.2) — a read-only
+    // membership lookup; INV-RC-1 keeps this side of the API free of any
+    // sync or file activity.
+    let collections = crate::routes::collections::repo_direct_collections(&state, &id).await?;
     Ok(Json(RepositoryDetail {
         license: repo.license.clone(),
         description: repo.description.clone(),
         default_branch: repo.default_branch.clone(),
+        collections,
         repository: repo,
     }))
 }

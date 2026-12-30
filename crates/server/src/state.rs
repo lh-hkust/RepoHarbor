@@ -1,8 +1,8 @@
 use repoharbor_core::db::migration::Migrator;
 use repoharbor_core::db::repository::{
-    ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformAccountsRepo, PlatformTokenRepo,
-    RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo, StorageStatsCacheRepo,
-    SyncItemRepo, SyncTaskRepo,
+    CollectionRepo, ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformAccountsRepo,
+    PlatformTokenRepo, RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo,
+    StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
 };
 use repoharbor_core::git::{CliGitBackend, GitBackend};
 use repoharbor_core::load_monitor::{LoadMonitor, SysinfoLoadMonitor};
@@ -11,10 +11,10 @@ use repoharbor_core::paths;
 use repoharbor_core::platform::PlatformRegistry;
 use repoharbor_core::quota::QuotaTracker;
 use repoharbor_core::repository::{
-    ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-    PlatformAccountRepository, PlatformTokenRepository, RepoStorageSnapshotRepository,
-    SettingsRepository, StorageSnapshotRepository, StorageStatsCacheRepository, SyncItemRepository,
-    SyncTaskRepository,
+    CollectionRepository, ConfigRepository, DestinationRepository, DockRepository,
+    GitRepoRepository, PlatformAccountRepository, PlatformTokenRepository,
+    RepoStorageSnapshotRepository, SettingsRepository, StorageSnapshotRepository,
+    StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
 };
 use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
 use sea_orm::ConnectionTrait;
@@ -57,6 +57,8 @@ pub struct AppState {
     pub db: DatabaseConnection,
     pub dock_repo: Arc<dyn DockRepository>,
     pub git_repo: Arc<dyn GitRepoRepository>,
+    /// Fleets (collections): the pure-metadata grouping of repositories.
+    pub collection_repo: Arc<dyn CollectionRepository>,
     pub sync_item_repo: Arc<dyn SyncItemRepository>,
     pub sync_task_repo: Arc<dyn SyncTaskRepository>,
     pub config_repo: Arc<dyn ConfigRepository>,
@@ -128,6 +130,7 @@ fn create_repos(
 ) -> (
     Arc<dyn DockRepository>,
     Arc<dyn GitRepoRepository>,
+    Arc<dyn CollectionRepository>,
     Arc<dyn SyncItemRepository>,
     Arc<dyn SyncTaskRepository>,
     Arc<dyn ConfigRepository>,
@@ -140,6 +143,8 @@ fn create_repos(
 ) {
     let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db_conn.clone()));
     let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db_conn.clone()));
+    let collection_repo: Arc<dyn CollectionRepository> =
+        Arc::new(CollectionRepo::new(db_conn.clone()));
     let sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(SyncItemRepo::new(db_conn.clone()));
     let sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(SyncTaskRepo::new(db_conn.clone()));
     let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db_conn.clone()));
@@ -157,6 +162,7 @@ fn create_repos(
     (
         dock_repo,
         git_repo,
+        collection_repo,
         sync_item_repo,
         sync_task_repo,
         config_repo,
@@ -201,6 +207,7 @@ fn build_app_state(
     let (
         dock_repo,
         git_repo,
+        collection_repo,
         sync_item_repo,
         sync_task_repo,
         config_repo,
@@ -287,6 +294,7 @@ fn build_app_state(
         db: db_conn.clone(),
         dock_repo,
         git_repo,
+        collection_repo,
         sync_item_repo,
         sync_task_repo,
         config_repo,

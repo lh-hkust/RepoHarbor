@@ -3,6 +3,7 @@ use axum::{
     response::{IntoResponse, Response},
     Json,
 };
+use repoharbor_core::db::repository::collection::{MAX_BATCH_REPOS, MAX_COLLECTION_DEPTH};
 use repoharbor_core::error::{DbError, SyncError};
 use serde::Serialize;
 
@@ -32,6 +33,87 @@ pub enum ApiError {
     },
     Forbidden(String),
     Internal(String),
+}
+
+impl ApiError {
+    /// 404 `collection_not_found` — the fleet named by the path does not
+    /// exist (design §4.4).
+    pub fn collection_not_found(id: &str) -> Self {
+        ApiError::Coded {
+            status: StatusCode::NOT_FOUND,
+            code: "collection_not_found",
+            category: "not_found",
+            message: format!("Collection {id} not found"),
+        }
+    }
+
+    /// 404 `collection_parent_not_found` — a create or move names a parent
+    /// fleet that does not exist.
+    pub fn collection_parent_not_found(id: &str) -> Self {
+        ApiError::Coded {
+            status: StatusCode::NOT_FOUND,
+            code: "collection_parent_not_found",
+            category: "not_found",
+            message: format!("Parent collection {id} not found"),
+        }
+    }
+
+    /// 404 `repo_not_found` — a batch membership change names a repository
+    /// that does not exist; the whole batch is refused.
+    pub fn repo_not_found(id: &str) -> Self {
+        ApiError::Coded {
+            status: StatusCode::NOT_FOUND,
+            code: "repo_not_found",
+            category: "not_found",
+            message: format!("Repository {id} not found"),
+        }
+    }
+
+    /// 409 `collection_name_conflict` — a case-insensitive sibling name
+    /// clash (INV-RC-4).
+    pub fn collection_name_conflict(name: &str) -> Self {
+        ApiError::ConflictCode {
+            code: "collection_name_conflict",
+            message: format!("Collection name \"{name}\" already exists at this level"),
+        }
+    }
+
+    /// 400 `collection_cycle` — the requested parent is the fleet itself or
+    /// one of its descendants.
+    pub fn collection_cycle() -> Self {
+        ApiError::Coded {
+            status: StatusCode::BAD_REQUEST,
+            code: "collection_cycle",
+            category: "validation",
+            message: "The new parent would create a cycle in the collection tree".to_string(),
+        }
+    }
+
+    /// 400 `collection_depth_exceeded` — the move would push the tree past
+    /// the depth limit (INV-RC-4).
+    pub fn collection_depth_exceeded() -> Self {
+        ApiError::Coded {
+            status: StatusCode::BAD_REQUEST,
+            code: "collection_depth_exceeded",
+            category: "validation",
+            message: format!(
+                "Collection depth would exceed the maximum of {MAX_COLLECTION_DEPTH} levels"
+            ),
+        }
+    }
+
+    /// 400 `collection_batch_limit` — a batch membership change names more
+    /// repositories than the limit allows (design §3.2).
+    pub fn collection_batch_limit() -> Self {
+        ApiError::Coded {
+            status: StatusCode::BAD_REQUEST,
+            code: "collection_batch_limit",
+            category: "validation",
+            message: format!(
+                "A batch membership change accepts at most {MAX_BATCH_REPOS} repository ids"
+            ),
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -330,6 +412,86 @@ mod tests {
             assert_eq!(json["error_category"].as_str().unwrap(), category);
             assert_eq!(json["error_code"].as_str().unwrap(), code);
         }
+    }
+
+    #[tokio::test]
+    async fn collection_error_constructors_carry_their_codes() {
+        // The seven collection codes of design §4.4: status, category and
+        // error_code of each constructor, in the order the table lists them.
+        let cases = [
+            (
+                ApiError::collection_not_found("c-1"),
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "collection_not_found",
+            ),
+            (
+                ApiError::collection_parent_not_found("c-2"),
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "collection_parent_not_found",
+            ),
+            (
+                ApiError::repo_not_found("r-1"),
+                StatusCode::NOT_FOUND,
+                "not_found",
+                "repo_not_found",
+            ),
+            (
+                ApiError::collection_name_conflict("Firmware"),
+                StatusCode::CONFLICT,
+                "conflict",
+                "collection_name_conflict",
+            ),
+            (
+                ApiError::collection_cycle(),
+                StatusCode::BAD_REQUEST,
+                "validation",
+                "collection_cycle",
+            ),
+            (
+                ApiError::collection_depth_exceeded(),
+                StatusCode::BAD_REQUEST,
+                "validation",
+                "collection_depth_exceeded",
+            ),
+            (
+                ApiError::collection_batch_limit(),
+                StatusCode::BAD_REQUEST,
+                "validation",
+                "collection_batch_limit",
+            ),
+        ];
+        for (error, status, category, code) in cases {
+            let (actual, json) = body_of(error).await;
+            assert_eq!(actual, status, "status of {code}");
+            assert_eq!(json["status"].as_u64().unwrap(), u64::from(status.as_u16()));
+            assert_eq!(
+                json["error_category"].as_str().unwrap(),
+                category,
+                "category of {code}"
+            );
+            assert_eq!(json["error_code"].as_str().unwrap(), code, "code of {code}");
+            assert!(
+                !json["error"].as_str().unwrap().is_empty(),
+                "message of {code} must not be empty"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn collection_error_messages_name_their_entity() {
+        let (_, json) = body_of(ApiError::collection_not_found("c-404")).await;
+        assert!(json["error"].as_str().unwrap().contains("c-404"));
+
+        let (_, json) = body_of(ApiError::collection_parent_not_found("c-parent")).await;
+        assert!(json["error"].as_str().unwrap().contains("c-parent"));
+
+        let (_, json) = body_of(ApiError::repo_not_found("r-9")).await;
+        assert!(json["error"].as_str().unwrap().contains("r-9"));
+
+        let (_, json) = body_of(ApiError::collection_name_conflict("Firmware")).await;
+        assert!(json["error"].as_str().unwrap().contains("Firmware"));
     }
 
     #[tokio::test]

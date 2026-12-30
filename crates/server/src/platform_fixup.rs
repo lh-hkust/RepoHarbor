@@ -36,7 +36,7 @@ mod tests {
     use repoharbor_core::db::entity::git_repository;
     use repoharbor_core::db::migration::Migrator;
     use repoharbor_core::db::repository::{
-        ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformAccountsRepo,
+        CollectionRepo, ConfigRepo, DestinationRepo, DockRepo, GitRepoRepo, PlatformAccountsRepo,
         PlatformTokenRepo, RepoStorageSnapshotRepo, SettingsRepo, StorageSnapshotRepo,
         StorageStatsCacheRepo, SyncItemRepo, SyncTaskRepo,
     };
@@ -45,10 +45,10 @@ mod tests {
     use repoharbor_core::platform::PlatformRegistry;
     use repoharbor_core::quota::QuotaTracker;
     use repoharbor_core::repository::{
-        ConfigRepository, DestinationRepository, DockRepository, GitRepoRepository,
-        PlatformAccountRepository, PlatformTokenRepository, RepoStorageSnapshotRepository,
-        SettingsRepository, StorageSnapshotRepository, StorageStatsCacheRepository,
-        SyncItemRepository, SyncTaskRepository,
+        CollectionRepository, ConfigRepository, DestinationRepository, DockRepository,
+        GitRepoRepository, PlatformAccountRepository, PlatformTokenRepository,
+        RepoStorageSnapshotRepository, SettingsRepository, StorageSnapshotRepository,
+        StorageStatsCacheRepository, SyncItemRepository, SyncTaskRepository,
     };
     use repoharbor_core::task_manager::{InMemoryTaskManager, TaskManager, TaskManagerConfig};
     use sea_orm::{Database, DatabaseConnection, EntityTrait, Set};
@@ -65,6 +65,8 @@ mod tests {
 
         let dock_repo: Arc<dyn DockRepository> = Arc::new(DockRepo::new(db.clone()));
         let git_repo: Arc<dyn GitRepoRepository> = Arc::new(GitRepoRepo::new(db.clone()));
+        let collection_repo: Arc<dyn CollectionRepository> =
+            Arc::new(CollectionRepo::new(db.clone()));
         let sync_item_repo: Arc<dyn SyncItemRepository> = Arc::new(SyncItemRepo::new(db.clone()));
         let sync_task_repo: Arc<dyn SyncTaskRepository> = Arc::new(SyncTaskRepo::new(db.clone()));
         let config_repo: Arc<dyn ConfigRepository> = Arc::new(ConfigRepo::new(db.clone()));
@@ -174,6 +176,7 @@ mod tests {
             db: db.clone(),
             dock_repo,
             git_repo,
+            collection_repo,
             sync_item_repo,
             sync_task_repo,
             config_repo,
