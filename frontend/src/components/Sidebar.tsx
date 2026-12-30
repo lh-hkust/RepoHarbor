@@ -15,6 +15,7 @@ import FolderOutlined from '@mui/icons-material/FolderOutlined';
 import SyncAltOutlined from '@mui/icons-material/SyncAltOutlined';
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined';
 import DockOutlined from '@mui/icons-material/DockOutlined';
+import SailingOutlined from '@mui/icons-material/SailingOutlined';
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import NotificationsOutlined from '@mui/icons-material/NotificationsOutlined';
 import KeyboardOutlined from '@mui/icons-material/KeyboardOutlined';
@@ -181,6 +182,9 @@ export function Sidebar() {
       label: t('sidebarGroupManagement'),
       items: [
         { icon: <DockOutlined fontSize="small" />, label: t('navDocks'), to: '/docks', tour: 'nav-docks' },
+        // CT5 (§5.1): the fleet center entry — the Sailing icon, the
+        // Outlined family the Dock entry set the precedent for.
+        { icon: <SailingOutlined fontSize="small" />, label: t('collectionNounPlural'), to: '/collections' },
       ],
     },
     {

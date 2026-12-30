@@ -19,6 +19,7 @@ import { DockBar, isDockBarVisible } from './components/DockBar';
 import { RepositoryView } from './components/RepositoryView';
 import { SyncItemManagementView } from './components/SyncItemManagementView';
 import { DockCenterView } from './components/DockCenterView';
+import { CollectionsCenterView } from './components/CollectionsCenterView';
 import { TaskHistoryView } from './components/TaskHistoryView';
 import { SettingsView } from './components/SettingsView';
 import { DashboardView } from './components/DashboardView';
@@ -312,6 +313,10 @@ function AppInner() {
               <Route path="/sync-items" element={<ErrorBoundary routeLevel><SyncItemManagementView onToast={addToast} /></ErrorBoundary>} />
               <Route path="/docks" element={<ErrorBoundary routeLevel><DockListView /></ErrorBoundary>} />
               <Route path="/docks/:dockId" element={<ErrorBoundary routeLevel><DockCenterView onToast={addToast} /></ErrorBoundary>} />
+              {/* CT5 (§5.1): the fleet center page — inside the App-level
+                  DndContext so its fleet tree nodes stay drop targets of the
+                  same drag dispatch (R6b), unchanged. */}
+              <Route path="/collections" element={<ErrorBoundary routeLevel><CollectionsCenterView onToast={addToast} /></ErrorBoundary>} />
               <Route path="/tasks" element={<ErrorBoundary routeLevel><TaskHistoryView onToast={addToast} /></ErrorBoundary>} />
               <Route path="/notifications" element={<ErrorBoundary routeLevel><NotificationPage /></ErrorBoundary>} />
               <Route path="/settings" element={<ErrorBoundary routeLevel><SettingsView onToast={addToast} /></ErrorBoundary>}>

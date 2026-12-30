@@ -2063,6 +2063,25 @@ export const translations = {
     // C4-A8 (R7): the delete dialog's cascade preview names the fleet
     // memberships the deletion releases.
     collectionDeletePreviewLine: 'Removed from {count} fleets',
+    // CT5: the fleet center page — metrics bar (§5.5) and member grid
+    // (§5.1). Placeholders {direct}/{recursive} keep en/zh symmetric; the
+    // last-sync metric label reuses `lastSynced`.
+    collectionStatsMembers: 'Members',
+    collectionStatsMembersValue: 'Direct {direct} · with sub-fleets {recursive}',
+    collectionStatsStorage: 'Storage',
+    collectionStatsHealth: 'Sync health',
+    collectionStatsNeverSynced: 'Never synced',
+    collectionStatsFailed: 'Failed to load fleet metrics',
+    collectionStatsBucketSuccess: 'Synced',
+    collectionStatsBucketFailed: 'Failed',
+    collectionStatsBucketPaused: 'Paused',
+    collectionStatsBucketInProgress: 'In progress',
+    collectionStatsBucketOther: 'Other',
+    collectionMembersLabel: 'Members',
+    collectionMembersEmptyTitle: 'No members yet',
+    collectionMembersEmptyHint: 'Drag repositories onto the fleet tree, or select rows and choose Add to Fleet…',
+    collectionMembersLoading: 'Loading fleet members',
+    collectionMembersFailed: 'Failed to load fleet members',
     // LAN access owner panel
     lanAccessSectionTitle: 'LAN Access',
     lanRiskWarningTitle: 'Remote = Local Admin',
@@ -4177,6 +4196,24 @@ export const translations = {
     collectionRemovalViewDeleteOptions: '查看删除选项',
     // C4-A8（R7）：删除确认弹窗的级联预览列出将被解除的船队成员关系。
     collectionDeletePreviewLine: '将从 {count} 个船队移出',
+    // 船队中心页（CT5）——指标条（§5.5）与成员网格（§5.1）。
+    // 占位符 {direct}/{recursive} 中英同集；最近同步的标签复用 `lastSynced`。
+    collectionStatsMembers: '成员',
+    collectionStatsMembersValue: '直属 {direct} · 含子船队 {recursive}',
+    collectionStatsStorage: '存储',
+    collectionStatsHealth: '同步健康',
+    collectionStatsNeverSynced: '从未同步',
+    collectionStatsFailed: '船队指标加载失败',
+    collectionStatsBucketSuccess: '已同步',
+    collectionStatsBucketFailed: '失败',
+    collectionStatsBucketPaused: '已暂停',
+    collectionStatsBucketInProgress: '进行中',
+    collectionStatsBucketOther: '其他',
+    collectionMembersLabel: '成员',
+    collectionMembersEmptyTitle: '还没有成员',
+    collectionMembersEmptyHint: '将仓库拖到左侧船队树上，或勾选后「编入船队…」。',
+    collectionMembersLoading: '正在加载船队成员',
+    collectionMembersFailed: '船队成员加载失败',
     lanAccessSectionTitle: '局域网访问',
     lanRiskWarningTitle: '远程 = 本机管理员',
     lanRiskWarningText: '局域网上已配对的设备与本机管理员拥有相同控制权。不需要时请停用局域网访问。',
