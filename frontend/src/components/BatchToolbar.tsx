@@ -6,6 +6,7 @@ import PauseIcon from '@mui/icons-material/Pause';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import RemoveCircleOutlineIcon from '@mui/icons-material/RemoveCircleOutline';
 import DriveFileMoveIcon from '@mui/icons-material/DriveFileMove';
+import SailingOutlinedIcon from '@mui/icons-material/SailingOutlined'; // VI-14: outlined family
 import { useConfig } from '../context/ConfigContext';
 
 interface BatchToolbarProps {
@@ -22,6 +23,17 @@ interface BatchToolbarProps {
   onMoveSyncItems?: () => void;
   onDeleteSyncItems?: () => void;
   onSyncSyncItems?: () => void;
+  /**
+   * CT4 (§5.3): opens the add-to-fleet selector for every selected
+   * repository — pure metadata, never a move.
+   */
+  onAddToCollection?: () => void;
+  /**
+   * CT4 (§5.4): removes every selected repository from the fleet that
+   * currently filters the page — remove-only, provided while the fleet
+   * filter is active.
+   */
+  onRemoveFromCollection?: () => void;
 }
 
 export function BatchToolbar({
@@ -38,6 +50,8 @@ export function BatchToolbar({
   onMoveSyncItems,
   onDeleteSyncItems,
   onSyncSyncItems,
+  onAddToCollection,
+  onRemoveFromCollection,
 }: BatchToolbarProps) {
   const { t } = useConfig();
 
@@ -82,6 +96,16 @@ export function BatchToolbar({
             {onResumeRepos && (
               <Button size="small" variant="outlined" startIcon={<PlayArrowIcon />} onClick={onResumeRepos}>
                 {t('batchResumeRepos')}
+              </Button>
+            )}
+            {onAddToCollection && (
+              <Button size="small" variant="outlined" startIcon={<SailingOutlinedIcon />} onClick={onAddToCollection}>
+                {t('collectionBatchAddTo')}
+              </Button>
+            )}
+            {onRemoveFromCollection && (
+              <Button size="small" variant="outlined" startIcon={<RemoveCircleOutlineIcon />} onClick={onRemoveFromCollection}>
+                {t('collectionBatchRemoveFrom')}
               </Button>
             )}
             {onRemoveFromDock && (

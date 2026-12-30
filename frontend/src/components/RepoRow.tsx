@@ -33,6 +33,13 @@ interface RepoRowProps {
   isSelected?: boolean;
   onSelectRepo?: (repoId: string) => void;
   draggable?: boolean;
+  /**
+   * CT4: the ids of every currently checked row. Dragging a checked row
+   * carries them all (the file-explorer convention, design §5.2) — the
+   * fleet tree drop adds every checked repository at once, while the dock
+   * bar keeps its single-repository migration flow unchanged.
+   */
+  dragSelectionRepoIds?: string[];
 }
 
 const statusMap: Record<string, { dot: StatusDotStatus; key: 'statusSynced' | 'statusPartial' | 'statusFailed' | 'statusNotSynced' }> = {
@@ -42,12 +49,24 @@ const statusMap: Record<string, { dot: StatusDotStatus; key: 'statusSynced' | 's
   not_synced: { dot: 'idle', key: 'statusNotSynced' },
 };
 
-export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused, isSelected, onSelectRepo, draggable }: RepoRowProps) {
+export function RepoRow({ repo, onOpenDrawer, onAction, hasActiveTasks, isPaused, isSelected, onSelectRepo, draggable, dragSelectionRepoIds }: RepoRowProps) {
   const { t, refreshRepositories, docks } = useConfig();
   const { dockId } = useParams<{ dockId: string }>();
+  // §5.2 multi-select drag: grabbing a checked row while more than one row
+  // is checked carries every checked repository; grabbing an unchecked row
+  // drags that repository alone.
+  const multiDragRepoIds = isSelected && dragSelectionRepoIds && dragSelectionRepoIds.length > 1
+    ? dragSelectionRepoIds
+    : undefined;
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: `repo-${repo.id}`,
-    data: { type: 'repo' as const, repoId: repo.id, repoName: repo.repo, platform: repo.platform },
+    data: {
+      type: 'repo' as const,
+      repoId: repo.id,
+      repoName: repo.repo,
+      platform: repo.platform,
+      ...(multiDragRepoIds ? { repoIds: multiDragRepoIds } : {}),
+    },
     disabled: !draggable,
   });
   const statusRef = useRef<HTMLTableCellElement>(null);

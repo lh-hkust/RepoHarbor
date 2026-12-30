@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { Routes, Route, Navigate, useNavigate } from 'react-router-dom';
 import { DndContext, DragOverlay, pointerWithin } from '@dnd-kit/core';
+import type { DragCancelEvent, DragEndEvent, DragStartEvent } from '@dnd-kit/core';
 import { snapCenterToCursor } from '@dnd-kit/modifiers';
 import { AnimatePresence } from 'framer-motion';
 import { Box, Dialog, DialogTitle, DialogContent, DialogActions, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Typography, IconButton, Snackbar, Alert, Button, useMediaQuery, useTheme, Chip, RadioGroup, Radio, FormControlLabel, Checkbox, FormControl } from '@mui/material';
@@ -9,6 +10,7 @@ import { Close } from '@mui/icons-material';
 import { useConfig } from './context/ConfigContext';
 import { useDragSensors } from './hooks/useDragSensors';
 import { useDragSession } from './hooks/useDockDrop';
+import { collectionDragCancel, collectionDragEnd, collectionDragStart } from './hooks/useCollectionMembership';
 import { NotificationProvider } from './context/NotificationContext';
 import { ProgressProvider, useProgress } from './context/ProgressContext';
 import { GuidedTourProvider } from './tours/GuidedTourProvider';
@@ -47,6 +49,8 @@ type ActiveDragData = {
   repoId?: string;
   repoName?: string;
   platform?: string;
+  /** CT4: every checked row when the drag started from a checked row (§5.2). */
+  repoIds?: string[];
   dockId?: string;
   dockName?: string;
   dockSize?: number;
@@ -221,9 +225,9 @@ function AppInner() {
   const {
     activeDragItem,
     dockDrop,
-    handleDragStart,
-    handleDragEnd,
-    handleDragCancel,
+    handleDragStart: sessionDragStart,
+    handleDragEnd: sessionDragEnd,
+    handleDragCancel: sessionDragCancel,
     conflictMoveData,
     conflictMoveMode,
     setConflictMoveMode,
@@ -235,6 +239,24 @@ function AppInner() {
     handleConfirmDropMode,
     handleCancelDropMode,
   } = useDragSession<ActiveDragData>({ docks, refresh, t });
+
+  // CT4 (§5.2, R6b): the fleet tree nodes are droppables of this App-level
+  // context, so the drag end dispatches by `over.data.type`. A drop on a
+  // `collection` node is announced on the window bus — the repositories
+  // page's fleet panel performs the membership add (pure metadata, zero
+  // moveSyncItem requests) or the tree nest/sort; every other target is
+  // delegated to the dock drag session unchanged, so the dock bar keeps
+  // its exact current behavior. A fleet tree drag never starts the session
+  // at all (no dock bar, no ghost).
+  const handleDragStart = useCallback((event: DragStartEvent) => {
+    collectionDragStart(event, sessionDragStart);
+  }, [sessionDragStart]);
+  const handleDragEnd = useCallback((event: DragEndEvent) => {
+    collectionDragEnd(event, sessionDragEnd, sessionDragCancel);
+  }, [sessionDragEnd, sessionDragCancel]);
+  const handleDragCancel = useCallback((event: DragCancelEvent) => {
+    collectionDragCancel(event, sessionDragCancel);
+  }, [sessionDragCancel]);
 
   useEffect(() => {
     const toggleHelp = () => setShowShortcutsHelp(prev => !prev);
@@ -312,7 +334,15 @@ function AppInner() {
           {activeDragItem?.type === 'repo' && (
             <Box sx={(theme) => ({ p: 1.5, borderRadius: 1, bgcolor: 'background.paper', boxShadow: 3, display: 'flex', alignItems: 'center', gap: 1, maxWidth: theme.spacing(37.5) })}>
               <Chip label={activeDragItem.platform} size="small" sx={{ bgcolor: 'action.selected', fontWeight: 500 }} />
-              <Typography variant="body2" sx={{ fontWeight: 500 }}>{activeDragItem.repoName}</Typography>
+              {activeDragItem.repoIds && activeDragItem.repoIds.length > 1 ? (
+                // §5.2 multi-select: the ghost reports how many checked
+                // repositories the drop will take in.
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>
+                  {t('collectionDragMultiCount').replace('{count}', String(activeDragItem.repoIds.length))}
+                </Typography>
+              ) : (
+                <Typography variant="body2" sx={{ fontWeight: 500 }}>{activeDragItem.repoName}</Typography>
+              )}
             </Box>
           )}
           {activeDragItem?.type === 'dock' && (

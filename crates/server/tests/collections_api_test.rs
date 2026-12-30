@@ -1,7 +1,8 @@
 //! CT2 acceptance tests for the fleet (collection) routes — design 02
-//! §4, scenarios C2-A1..C2-A9. Everything runs against the real router
-//! with an in-memory schema; no sync is ever triggered, which the
-//! delete test asserts as INV-RC-1.
+//! §4, scenarios C2-A1..C2-A9, plus the R7 delete-preview fleet count
+//! (C4-A8). Everything runs against the real router with an in-memory
+//! schema; no sync is ever triggered, which the delete test asserts as
+//! INV-RC-1.
 
 mod common;
 
@@ -1162,4 +1163,54 @@ async fn stats_endpoint_returns_contract_fields_consistent_with_the_list() {
             fleet["repo_count_recursive"].as_i64().unwrap()
         );
     }
+}
+
+// === C4-A8 (R7): GET /api/repositories/:id/delete-preview collection_count ===
+
+#[tokio::test]
+async fn delete_preview_counts_the_repository_fleets() {
+    let state = common::setup_test_state().await;
+    let firmware = create_fleet(&state, "Firmware", None).await;
+    let tools = create_fleet(&state, "Tools", None).await;
+    let member = create_repo(&state, "https://github.com/o/member").await;
+    let lone = create_repo(&state, "https://github.com/o/lone").await;
+    // N:N: the member sits in two fleets at once — deleting it would
+    // release both memberships (INV-RC-3).
+    state
+        .collection_repo
+        .add_repos(&firmware.id, std::slice::from_ref(&member.id))
+        .await
+        .unwrap();
+    state
+        .collection_repo
+        .add_repos(&tools.id, std::slice::from_ref(&member.id))
+        .await
+        .unwrap();
+
+    let (status, body) = send(
+        &state,
+        "GET",
+        &format!("/api/repositories/{}/delete-preview", member.id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let json = json_of(&body);
+    // The legacy preview fields stay as they were.
+    assert_eq!(json["sync_item_count"].as_i64().unwrap(), 0);
+    assert_eq!(json["task_count"].as_i64().unwrap(), 0);
+    assert_eq!(json["total_size"].as_i64().unwrap(), 0);
+    // The fleet count is always present and counts every membership.
+    assert_eq!(json["collection_count"].as_i64().unwrap(), 2);
+
+    // A repository in no fleet answers 0 — the field never goes missing.
+    let (status, body) = send(
+        &state,
+        "GET",
+        &format!("/api/repositories/{}/delete-preview", lone.id),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(json_of(&body)["collection_count"].as_i64().unwrap(), 0);
 }

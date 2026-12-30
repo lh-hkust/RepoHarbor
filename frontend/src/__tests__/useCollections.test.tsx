@@ -7,6 +7,7 @@ import type { Collection } from '../domain';
 import {
   buildCollectionTree, isSelfOrDescendant, planCollectionDrop, useCollections,
 } from '../hooks/useCollections';
+import { COLLECTIONS_CHANGED_EVENT } from '../hooks/useCollectionMembership';
 
 vi.mock('../api', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../api')>();
@@ -341,5 +342,28 @@ describe('useCollections', () => {
     expect(result.current.collections).toHaveLength(1);
     expect(onToast).toHaveBeenCalledTimes(1);
     expect(onToast.mock.calls[0][0].message).toContain('Failed to delete fleet');
+  });
+
+  it('resyncs the list when a membership change is announced elsewhere (C4-A1)', async () => {
+    let serverList: Collection[] = [a];
+    vi.mocked(api.listCollections).mockImplementation(async () => serverList);
+    const { result } = renderHook(() => useCollections({ t, onToast }));
+    await waitFor(() => expect(result.current.collections).toHaveLength(1));
+    const reads = vi.mocked(api.listCollections).mock.calls.length;
+
+    // A membership mutation performed by another hook instance (a drag, the
+    // add-to-fleet dialog, a drawer chip removal) announces itself; the
+    // list — counts included — re-reads without a loading flash.
+    serverList = [fixture('a', { name: 'Firmware', repo_count: 5, repo_count_recursive: 6 })];
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent(COLLECTIONS_CHANGED_EVENT));
+    });
+
+    await waitFor(() => expect(vi.mocked(api.listCollections).mock.calls.length).toBeGreaterThan(reads));
+    expect(result.current.collections[0].repo_count).toBe(5);
+    // The silent resync path: no failure state, no toast.
+    expect(result.current.loadFailure).toBeNull();
+    expect(result.current.loading).toBe(false);
+    expect(onToast).not.toHaveBeenCalled();
   });
 });

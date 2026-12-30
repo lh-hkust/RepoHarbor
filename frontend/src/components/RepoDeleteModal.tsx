@@ -122,6 +122,14 @@ export function RepoDeleteModal({ repo, onClose, onDeleted }: RepoDeleteModalPro
               <Typography variant="body2" sx={{ mb: 0.5 }}>
                 • {formatSize(preview.total_size)}
               </Typography>
+              {preview.collection_count > 0 && (
+                // C4-A8 (R7): the cascade preview also names the fleet
+                // memberships the deletion releases (INV-RC-3) — pure
+                // metadata, so the line only exists when there is one.
+                <Typography variant="body2" sx={{ mb: 0.5 }}>
+                  • {t('collectionDeletePreviewLine').replace('{count}', String(preview.collection_count))}
+                </Typography>
+              )}
             </Box>
             <FormControlLabel
               control={<Checkbox checked={deleteFiles} onChange={(e) => setDeleteFiles(e.target.checked)} size="small" />}

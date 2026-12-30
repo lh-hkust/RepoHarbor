@@ -1,8 +1,9 @@
 import { useState, useMemo, useEffect, useCallback, useRef } from 'react';
 import { useSearchParams, Link as RouterLink, useNavigate } from 'react-router-dom';
-import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, DialogActions, Alert, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Link, Tooltip } from '@mui/material';
+import { Box, Typography, Button, IconButton, Chip, Dialog, DialogTitle, DialogContent, DialogContentText, DialogActions, Alert, TableContainer, Table, TableHead, TableBody, TableRow, TableCell, Drawer, Tabs, Tab, CircularProgress, FormControl, InputLabel, Select, MenuItem, TextField, Divider, Link, Tooltip } from '@mui/material';
 import CloseOutlinedIcon from '@mui/icons-material/CloseOutlined'; // VI-14: outlined family
 import AddOutlined from '@mui/icons-material/AddOutlined';
+import CancelOutlined from '@mui/icons-material/CancelOutlined';
 import { useConfig } from '../context/ConfigContext';
 import { useNotifications } from '../context/NotificationContext';
 import { api } from '../api';
@@ -37,10 +38,14 @@ import { formatDateTime } from '../utils/formatDateTime';
 import { useSyncItemOperations } from '../hooks/useSyncItemOperations';
 import { useBatchOperations } from '../hooks/useBatchOperations';
 import { ACCOUNT_FILTER_PARAMS, useAccountRepoFilter } from '../hooks/useAccountRepoFilter';
+import {
+  COLLECTION_FILTER_PARAM, useCollectionFilter, useCollectionMembership,
+} from '../hooks/useCollectionMembership';
 import { useSortPreference } from '../hooks/useSortPreference';
 import { SYNC_TERMINAL_EVENT_TYPES, TASK_PARKED_STATUSES, isTaskFailureEvent } from '../domain';
 import { RepositoryStatusChip } from './RepositoryStatusChip';
 import { CollectionsPanel } from './CollectionsPanel';
+import { AddToCollectionModal } from './AddToCollectionModal';
 import { logger } from '../utils/logger';
 import { toastError } from '../utils/errorMapping';
 import { RepoLabel } from './RepoLabel';
@@ -145,6 +150,17 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   // from there, together with the accounts and the repositories of the selected list.
   const accountFilter = useAccountRepoFilter({ t, onToast });
 
+  // CT4 (§5.7): the fleet filter — the selection lives in the URL
+  // (`collection`), the member ids are answered by the server through
+  // `listRepositories`, and the ids narrow the table the way the account
+  // filter does, so fleet ANDs with the search, the account and the dock.
+  const collectionFilter = useCollectionFilter({ t, onToast, settings });
+
+  // CT4 (§5.2–§5.4): the membership mutations of the non-drag entry points
+  // (batch toolbar, drawer chips, the add-to-fleet dialog). The drag path
+  // runs through the fleet panel's own instance of the same hook.
+  const membership = useCollectionMembership({ t, onToast });
+
   const refreshFn = useCallback(async () => {
     if (selectedRepo) await refreshSyncItems(selectedRepo);
     await refreshAllSyncItems();
@@ -182,6 +198,14 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   const [batchDeleteRepos, setBatchDeleteRepos] = useState<RepositoryListItem[]>([]);
   // T14 (Wave D-B): repositories proposed for removal from their docks.
   const [removeFromDockRepos, setRemoveFromDockRepos] = useState<RepositoryListItem[]>([]);
+  // CT4: the rows offered to the add-to-fleet selector, and the fleet
+  // removal waiting on the `collection_removal_behavior=ask` confirm.
+  const [addToCollectionRepos, setAddToCollectionRepos] = useState<RepositoryListItem[]>([]);
+  const [removalConfirm, setRemovalConfirm] = useState<{
+    collectionId: string;
+    collectionName: string;
+    repos: RepositoryListItem[];
+  } | null>(null);
 
   // T17 (FB-21 兜底): repositories is a startup-fetched cache in
   // ConfigContext; refetch on mount so stale rows self-heal whenever the
@@ -367,8 +391,18 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
       result = result.filter(r => accountRepoIds.has(r.id));
     }
 
+    // CT4 (§5.7): the fleet filter narrows by the member ids the server
+    // listed — AND with the search, the status, the dock, the size range
+    // and the account filter. While the members are being read the filter
+    // narrows nothing; the fleet chip above the table says what is going
+    // on.
+    if (collectionFilter.selection !== null && collectionFilter.repoIds !== null) {
+      const collectionRepoIds = collectionFilter.repoIds;
+      result = result.filter(r => collectionRepoIds.has(r.id));
+    }
+
     return result;
-  }, [repositories, searchQuery, selectedDock, docks, filter, sizeRangeFilter, accountFilter.selection, accountFilter.repoIds]);
+  }, [repositories, searchQuery, selectedDock, docks, filter, sizeRangeFilter, accountFilter.selection, accountFilter.repoIds, collectionFilter.selection, collectionFilter.repoIds]);
 
   const sortedRepos = useMemo(() => {
     return [...filteredRepos].sort((a, b) => {
@@ -408,20 +442,22 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
   // work, and its empty state then names that cause. A library without a repository keeps
   // the "no repositories yet" state whatever the URL says.
   const hasActiveFilters = Boolean(filter) || searchQuery !== '' || selectedDock !== null
-    || sizeRangeFilter !== 'all' || accountFilter.selection !== null;
+    || sizeRangeFilter !== 'all' || accountFilter.selection !== null || collectionFilter.selection !== null;
   const emptyReason = sortedRepos.length === 0 && repositories.length > 0 && hasActiveFilters
     ? 'filtered'
     : undefined;
 
   const handleClearFilters = useCallback(() => {
-    // Every condition that narrows the list goes at once. The status, the search and the
-    // account filter live in the query string, so they leave in one update of the URL.
+    // Every condition that narrows the list goes at once. The status, the search, the
+    // account filter and the fleet filter live in the query string, so they leave in
+    // one update of the URL.
     setSearchParams((prev) => {
       const next = new URLSearchParams(prev);
       next.delete('filter');
       next.delete('search');
       next.delete(ACCOUNT_FILTER_PARAMS.account);
       next.delete(ACCOUNT_FILTER_PARAMS.list);
+      next.delete(COLLECTION_FILTER_PARAM);
       next.delete('page');
       return next;
     }, { replace: true });
@@ -715,6 +751,54 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
     });
   }, [runBatch, refreshReposAndItems, t]);
 
+  /* CT4: fleet membership of the selected repositories and the drawer. */
+
+  // §5.4 (D8): how a fleet removal behaves — remove-only by default; the
+  // `ask` setting makes every removal confirm first with the two explicit
+  // paths (remove only / view delete options). The typed Settings shape
+  // gets the key with CT6; until then the raw key is read with a narrow
+  // cast (the collection_panel_visible precedent) and a missing key falls
+  // back to the documented default: remove_only.
+  const collectionRemovalBehavior =
+    (settings as { collection_removal_behavior?: 'remove_only' | 'ask' } | null | undefined)
+      ?.collection_removal_behavior ?? 'remove_only';
+
+  // The drawer's fleet chips follow the repository detail; a membership
+  // change re-reads it so a removed chip disappears at once.
+  const selectedRepoRef = useRef(selectedRepo);
+  selectedRepoRef.current = selectedRepo;
+  const refetchRepoDetail = useCallback(() => {
+    const repoId = selectedRepoRef.current;
+    if (!repoId) return;
+    api.getRepository(repoId)
+      .then((detail) => {
+        if (repoId === selectedRepoRef.current) setRepoDetail(detail);
+      })
+      .catch((e: unknown) => logger.error('repository: repo detail refetch failed:', e));
+  }, []);
+
+  /**
+   * A fleet removal requested by the drawer's chip × or the batch toolbar
+   * (§5.4). Remove-only by construction: whatever the behavior setting,
+   * the only request on the remove path is the membership removal — a
+   * delete needs the explicit "view delete options" path of the ask
+   * confirm (INV-RC-5).
+   */
+  const requestRemoveFromCollection = useCallback((
+    collectionId: string,
+    collectionName: string,
+    repos: RepositoryListItem[],
+  ) => {
+    if (repos.length === 0) return;
+    if (collectionRemovalBehavior === 'ask') {
+      setRemovalConfirm({ collectionId, collectionName, repos });
+      return;
+    }
+    void membership.removeRepos(collectionId, collectionName, repos.map(r => r.id)).then((ok) => {
+      if (ok) refetchRepoDetail();
+    });
+  }, [collectionRemovalBehavior, membership.removeRepos, refetchRepoDetail]);
+
   const selectedRepoObj = repositories.find(r => r.id === selectedRepo);
 
   const handleCloseDrawer = () => {
@@ -795,8 +879,22 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             until then the panel defaults to visible (true) and hides only
             when the key explicitly says so. A failure of the collections
             endpoints renders inside the panel only — it never blocks the
-            repository list. */}
-        {collectionPanelVisible && <CollectionsPanel t={t} onToast={onToast} />}
+            repository list. The panel's selection is driven by the fleet
+            filter (CT4 §5.7): a node click filters the table,「全部仓库」
+            clears the filter, and the selection itself lives in the URL. */}
+        {collectionPanelVisible && (
+          <CollectionsPanel
+            t={t}
+            onToast={onToast}
+            selection={{
+              selectedId: collectionFilter.selection,
+              onSelect: (id) => {
+                resetPage();
+                collectionFilter.setCollection(id);
+              },
+            }}
+          />
+        )}
         <Box sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden', position: 'relative', flex: 1, minWidth: 0 }}>
         <RepoToolbar
         docks={docks}
@@ -826,6 +924,21 @@ export function RepositoryView({ onToast }: { onToast: (t: { message: string; ty
             onSyncRepos={handleBatchSyncRepos}
             onPauseRepos={handleBatchPauseRepos}
             onResumeRepos={handleBatchResumeRepos}
+            onAddToCollection={() => {
+              setAddToCollectionRepos(selectedRepoObjs);
+              setSelectedRepoIds([]);
+            }}
+            onRemoveFromCollection={collectionFilter.selection !== null ? () => {
+              // §5.4: removal from the fleet that currently filters the
+              // page — remove-only semantics, guarded by the behavior
+              // setting like every other fleet removal.
+              const collectionId = collectionFilter.selection;
+              if (collectionId === null) return;
+              const collectionName = collectionFilter.selectedCollection?.name ?? collectionId;
+              const repos = selectedRepoObjs;
+              setSelectedRepoIds([]);
+              requestRemoveFromCollection(collectionId, collectionName, repos);
+            } : undefined}
             onRemoveFromDock={handleBatchRemoveFromDocks}
             onDeleteRepos={handleBatchDeleteRepos}
           />
@@ -863,6 +976,10 @@ selectedRepoIds={selectedRepoIds}
             syncFailure: accountFilter.syncFailure,
             onSync: () => { void accountFilter.syncSelectedList(); },
           }}
+          collectionFilter={collectionFilter.selectedCollection !== null ? {
+            collectionName: collectionFilter.selectedCollection.name,
+            onClear: () => collectionFilter.setCollection(null),
+          } : undefined}
           emptyReason={emptyReason}
           onClearFilters={handleClearFilters}
           page={currentPage}
@@ -943,6 +1060,40 @@ selectedRepoIds={selectedRepoIds}
                             <Chip key={name} size="small" label={name} variant="outlined" />
                           );
                         }) || <Typography variant="body2">—</Typography>}
+                      </Box>
+                    </Box>
+                    {/* CT4 (§5.3/§5.4): the fleets this repository belongs
+                        to — chips from the repository detail's `collections`
+                        field. The × removes that membership at once
+                        (remove-only, INV-RC-5); 「编入船队」 opens the
+                        fleet picker. */}
+                    <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Typography variant="body2" color="text.secondary" sx={{ whiteSpace: 'nowrap' }}>{t('collectionNounPlural')}</Typography>
+                      <Box sx={{ display: 'flex', gap: 0.5, flexWrap: 'wrap', justifyContent: 'flex-end', alignItems: 'center' }}>
+                        <Button
+                          size="small"
+                          variant="outlined"
+                          startIcon={<AddOutlined />}
+                          onClick={() => setAddToCollectionRepos([selectedRepoObj])}
+                        >
+                          {t('collectionModalTitle')}
+                        </Button>
+                        {(repoDetail?.collections ?? []).map((collectionRef) => (
+                          <Chip
+                            key={collectionRef.id}
+                            size="small"
+                            variant="outlined"
+                            label={collectionRef.name}
+                            onDelete={() => requestRemoveFromCollection(collectionRef.id, collectionRef.name, [selectedRepoObj])}
+                            deleteIcon={(
+                              <CancelOutlined
+                                aria-label={t('collectionChipRemove')}
+                                titleAccess={t('collectionChipRemove')}
+                              />
+                            )}
+                          />
+                        ))}
+                        {(repoDetail?.collections ?? []).length === 0 && <Typography variant="body2">—</Typography>}
                       </Box>
                     </Box>
                     {selectedRepoObj.dock_names && selectedRepoObj.dock_names.length > 0 && (
@@ -1353,6 +1504,65 @@ selectedRepoIds={selectedRepoIds}
           docks={docks}
           onConfirm={handleRemoveFromDockConfirm}
         />
+      )}
+      {addToCollectionRepos.length > 0 && (
+        <AddToCollectionModal
+          open
+          repos={addToCollectionRepos}
+          t={t}
+          onToast={onToast}
+          onClose={() => setAddToCollectionRepos([])}
+          onAdded={refetchRepoDetail}
+        />
+      )}
+      {removalConfirm && (
+        /* §5.4 (D8): the `ask` confirm of a fleet removal — two explicit
+           paths and nothing silent: remove only (the membership removal,
+           the only request on this path), or view the delete options (the
+           destructive flow stays the modal that previews and asks). */
+        <Dialog open onClose={() => setRemovalConfirm(null)} maxWidth="xs" fullWidth>
+          <DialogTitle>{t('collectionRemovalAskTitle')}</DialogTitle>
+          <DialogContent>
+            <DialogContentText>
+              {t('collectionRemovalAskText')
+                .replace('{count}', String(removalConfirm.repos.length))
+                .replace('{name}', removalConfirm.collectionName)}
+            </DialogContentText>
+          </DialogContent>
+          <DialogActions>
+            <Button onClick={() => setRemovalConfirm(null)}>{t('cancel')}</Button>
+            <Button
+              onClick={() => {
+                const pending = removalConfirm;
+                setRemovalConfirm(null);
+                void membership.removeRepos(
+                  pending.collectionId,
+                  pending.collectionName,
+                  pending.repos.map(r => r.id),
+                ).then((ok) => {
+                  if (ok) refetchRepoDetail();
+                });
+              }}
+            >
+              {t('collectionRemovalRemoveOnly')}
+            </Button>
+            <Button
+              color="error"
+              onClick={() => {
+                const pending = removalConfirm;
+                setRemovalConfirm(null);
+                // One repository opens the repo delete modal (with its
+                // cascade preview); several open the established batch
+                // delete confirm — the destructive flows the page already
+                // owns, never a silent deletion.
+                if (pending.repos.length === 1) setDeleteRepo(pending.repos[0]);
+                else setBatchDeleteRepos(pending.repos);
+              }}
+            >
+              {t('collectionRemovalViewDeleteOptions')}
+            </Button>
+          </DialogActions>
+        </Dialog>
       )}
       <BatchProgressDialog
         open={batchProgress.open}

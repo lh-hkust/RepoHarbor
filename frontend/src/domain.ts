@@ -695,6 +695,11 @@ export interface DeletePreview {
   sync_item_count: number;
   task_count: number;
   total_size: number;
+  /**
+   * The fleets the repository belongs to (C4-A8, R7): deleting it removes
+   * these memberships (INV-RC-3). Always present, 0 included.
+   */
+  collection_count: number;
 }
 
 export interface DockDeletionPreview {

@@ -525,10 +525,20 @@ pub async fn delete_preview(
             .unwrap_or(0);
     }
 
+    // The fleets the repository belongs to (R7, C4-A8): deleting it also
+    // removes these memberships (INV-RC-3). The read is the same one the
+    // detail endpoint's `collections` field uses — only the count is
+    // carried, so the delete dialog can say how many fleets lose the
+    // repository. Always present, 0 included.
+    let collection_count = crate::routes::collections::repo_direct_collections(&state, &id)
+        .await?
+        .len() as i64;
+
     Ok(Json(serde_json::json!({
         "sync_item_count": sync_item_count,
         "task_count": task_count,
         "total_size": total_size,
+        "collection_count": collection_count,
     })))
 }
 

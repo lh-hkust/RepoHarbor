@@ -15,6 +15,7 @@ import {
   Box,
   Button,
   Checkbox,
+  Chip,
   CircularProgress,
   MenuItem,
   Table,
@@ -30,6 +31,7 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
+import CancelOutlined from '@mui/icons-material/CancelOutlined';
 
 type SortColumn = 'name' | 'dock' | 'status' | 'size' | 'created_at';
 type SizeRangeFilter = 'all' | 'lt1gb' | '1to10gb' | 'gt10gb';
@@ -106,6 +108,15 @@ interface RepoTableProps {
    * such row, as on the dock page.
    */
   accountFilter?: RepoTableAccountFilter;
+  /**
+   * CT4: the fleet filter chip of the filter row (design §5.7). Provided
+   * while a fleet filters the page; the chip's × clears the filter. The
+   * name comes from the host (it owns the selection and the URL).
+   */
+  collectionFilter?: {
+    collectionName: string;
+    onClear: () => void;
+  };
   /**
    * Why the table has no rows, when the page can tell: `'filtered'` when the
    * filters of the page leave no repository. The empty state then names that
@@ -348,6 +359,7 @@ export function RepoTable({
   draggable,
   onAddRepo,
   accountFilter,
+  collectionFilter,
   emptyReason,
   onClearFilters,
   page,
@@ -390,7 +402,7 @@ export function RepoTable({
   return (
     <Box>
       {/* The account filter may need more width than the row has, so the row wraps once it is there. */}
-      <Box sx={{ p: 1, display: 'flex', gap: 2, alignItems: 'center', ...(accountFilter ? { flexWrap: 'wrap' } : {}) }}>
+      <Box sx={{ p: 1, display: 'flex', gap: 2, alignItems: 'center', ...(accountFilter || collectionFilter ? { flexWrap: 'wrap' } : {}) }}>
         <FilterSelect
           label={t('filterSizeRange')}
           value={sizeRangeFilter}
@@ -402,6 +414,23 @@ export function RepoTable({
           <MenuItem value="1to10gb">{t('filter1To10GB')}</MenuItem>
           <MenuItem value="gt10gb">{t('filterGreaterThan10GB')}</MenuItem>
         </FilterSelect>
+        {collectionFilter && (
+          // CT4 (§5.7): the active fleet filter as a chip — the × is the
+          // in-table way back to every repository.
+          <Chip
+            size="small"
+            color="primary"
+            variant="outlined"
+            label={collectionFilter.collectionName}
+            onDelete={collectionFilter.onClear}
+            deleteIcon={(
+              <CancelOutlined
+                aria-label={t('collectionFilterClear')}
+                titleAccess={t('collectionFilterClear')}
+              />
+            )}
+          />
+        )}
         {accountFilter && <AccountFilterRow filter={accountFilter} />}
       </Box>
       <TableContainer>
@@ -468,6 +497,7 @@ export function RepoTable({
                   isPaused={getIsPaused(repo.id)}
                   isSelected={selectedRepoIds.includes(repo.id)}
                   onSelectRepo={onSelectRepo}
+                  dragSelectionRepoIds={selectedRepoIds}
                   draggable={draggable}
                 />
               ))

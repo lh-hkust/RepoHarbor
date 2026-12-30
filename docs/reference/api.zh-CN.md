@@ -59,7 +59,7 @@
 | `GET` | `/api/repositories` | 列出所有仓库（可选：`?dock_id=...`）。返回聚合字段：`sync_item_count`、`dock_names`、`aggregated_status`、`has_dirty_items`。船队筛选（见[合集（船队）](#合集船队)）：`?collection_id=...&include_descendants=true\|false` 只保留该合集的成员仓库——缺省含整个子树，`include_descendants=false` 仅直属。未知 `collection_id` 匹配空（200 空数组）。船队筛选与 `dock_id`、`size_*`、`sort_*` AND 叠加。不带 `collection_id` 时响应与既有版本逐字节一致 |
 | `POST` | `/api/repositories` | 从 URL 创建仓库（请求体：`{ "url": "https://github.com/owner/repo" }`）。新建仓库时会顺带把 `repo_url` 与新仓库 url 精确相等且 `repo_id` 仍为 NULL 的同步项即时补链（导入遗留场景；尽力而为，绝不让创建本身失败）。URL 已存在时直接返回既有仓库、不做补链。 |
 | `GET` | `/api/repositories/:id` | 获取仓库详情。详情携带 `collections` 数组——该仓库的直属合集：`[{ "id": "...", "name": "..." }]`（始终存在，可为空；成员关系为 N:N） |
-| `GET` | `/api/repositories/:id/delete-preview` | 预览删除仓库的影响。返回将被级联删除的 sync_items、sync_tasks、dock_repository 关联，以及本地文件列表 |
+| `GET` | `/api/repositories/:id/delete-preview` | 预览删除仓库的影响。返回将被级联删除的 sync_items、sync_tasks、dock_repository 关联，以及本地文件列表。预览还携带 `collection_count` —— 该仓库直属船队成员关系的数量，删除时将一并解除（INV-RC-3；恒存在，含 0） |
 | `DELETE` | `/api/repositories/:id` | 删除仓库。级联删除关联的 sync_items、sync_tasks、dock_repository 记录和仓库本身。可选 `?delete_files=true` 同时删除本地同步文件 |
 | `GET` | `/api/repositories/:id/branches` | 列出仓库分支。返回 `{ "branches": ["master", ...], "default_branch": null, "truncated": false, "error": false }`。`default_branch` 可能为 null（当 git 库无法确定时）。`truncated` 为 true 时表示分支数超过 100。`error` 为 true 时表示分支列表获取失败（请查看服务器日志）。 |
 

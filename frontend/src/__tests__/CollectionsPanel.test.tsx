@@ -1,11 +1,19 @@
 import { describe, it, expect, expectTypeOf, vi, beforeEach, afterEach } from 'vitest';
+import type { ReactNode } from 'react';
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { DndContext, pointerWithin, useDraggable } from '@dnd-kit/core';
+import type { DragCancelEvent, DragEndEvent, DragStartEvent } from '@dnd-kit/core';
+import { Box } from '@mui/material';
 import { translations } from '../i18n';
 import type { TranslationKey } from '../i18n';
 import { api, ApiRequestError } from '../api';
 import type { Collection } from '../domain';
 import { renderWithTheme } from '../test-utils';
+import { useDragSensors } from '../hooks/useDragSensors';
+import {
+  collectionDragCancel, collectionDragEnd, collectionDragStart,
+} from '../hooks/useCollectionMembership';
 import {
   CollectionTree, CollectionsPanel, COLLECTIONS_PANEL_COLLAPSED_KEY,
   type CollectionTreeProps,
@@ -21,6 +29,11 @@ vi.mock('../api', async (importOriginal) => {
       createCollection: vi.fn(),
       updateCollection: vi.fn(),
       deleteCollection: vi.fn(),
+      addReposToCollection: vi.fn(),
+      removeReposFromCollection: vi.fn(),
+      // INV-RC-1 front-end assertion (C4-A3): a repository dropped on a
+      // fleet node must never migrate a sync item.
+      moveSyncItem: vi.fn().mockResolvedValue({}),
     },
   };
 });
@@ -51,28 +64,99 @@ let serverList: Collection[];
 
 const onToast = vi.fn();
 
+/* The App-level drag harness: the same wiring App.tsx uses — the session
+   stubs stand in for useDragSession's handlers, and the collection
+   dispatch helpers decide what a drop means. */
+
+interface SessionStubs {
+  start: ReturnType<typeof vi.fn<(event: DragStartEvent) => void>>;
+  end: ReturnType<typeof vi.fn<(event: DragEndEvent) => void>>;
+  cancel: ReturnType<typeof vi.fn<() => void>>;
+}
+
+function createSessionStubs(): SessionStubs {
+  return { start: vi.fn(), end: vi.fn(), cancel: vi.fn() };
+}
+
+function DndHost({ session, children }: { session: SessionStubs; children: ReactNode }) {
+  const sensors = useDragSensors();
+  return (
+    <DndContext
+      sensors={sensors}
+      collisionDetection={pointerWithin}
+      onDragStart={(event: DragStartEvent) => collectionDragStart(event, session.start)}
+      onDragEnd={(event: DragEndEvent) => collectionDragEnd(event, session.end, session.cancel)}
+      onDragCancel={(event: DragCancelEvent) => collectionDragCancel(event, session.cancel)}
+    >
+      {children}
+    </DndContext>
+  );
+}
+
+/** A repository row-shaped drag source, the payload RepoRow carries. */
+function FakeRepoRow({ repoId, repoIds, label }: { repoId: string; repoIds?: string[]; label: string }) {
+  const { attributes, listeners, setNodeRef } = useDraggable({
+    id: `repo-${repoId}`,
+    data: {
+      type: 'repo' as const,
+      repoId,
+      repoName: label,
+      platform: 'github',
+      ...(repoIds ? { repoIds } : {}),
+    },
+  });
+  return (
+    <Box ref={setNodeRef} {...attributes} {...listeners} data-testid={`repo-${repoId}`} sx={{ p: 1, m: 1, border: '1px solid grey' }}>
+      {label}
+    </Box>
+  );
+}
+
 function renderPanel() {
   renderWithTheme(<CollectionsPanel t={t} onToast={onToast} />);
+}
+
+function renderPanelInHost(session: SessionStubs = createSessionStubs()) {
+  renderWithTheme(
+    <DndHost session={session}>
+      <CollectionsPanel t={t} onToast={onToast} />
+    </DndHost>,
+  );
+  return session;
+}
+
+/** The panel plus one repository drag source, under the App-level host. */
+function renderPanelWithRepoRow(repoRow: ReactNode): SessionStubs {
+  const session = createSessionStubs();
+  renderWithTheme(
+    <DndHost session={session}>
+      {repoRow}
+      <CollectionsPanel t={t} onToast={onToast} />
+    </DndHost>,
+  );
+  return session;
 }
 
 const zeroRect = () =>
   ({ x: 0, y: 0, top: 0, left: 0, right: 0, bottom: 0, width: 0, height: 0, toJSON: () => ({}) }) as DOMRect;
 
 /**
- * Drags one tree row onto another through real dnd-kit pointer events:
- * jsdom reports 0x0 rects, so every treeitem gets a synthetic 260x40 row
- * rect (stacked in DOM order) before the pointer sequence runs. This
- * exercises the same DndContext → sensor → collision → onDragEnd path a
- * real drag takes (C3-A6).
+ * Drags one element onto a tree row through real dnd-kit pointer events:
+ * jsdom reports 0x0 rects, so the dragged element and every treeitem get a
+ * synthetic 260x40 row rect (stacked in DOM order) before the pointer
+ * sequence runs. This exercises the same App-level DndContext → sensor →
+ * collision → dispatch path a real drag takes (C3-A6 after the R6b
+ * topology lift).
  */
-function dragRowOnto(dragged: HTMLElement, target: HTMLElement) {
-  const rows = Array.from(document.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+function dragElementOntoRow(dragged: HTMLElement, target: HTMLElement) {
+  const treeRows = Array.from(document.querySelectorAll<HTMLElement>('[role="treeitem"]'));
+  const stack = [dragged, ...treeRows.filter(el => el !== dragged)];
   const rectFor = (el: HTMLElement): DOMRect => {
-    const top = rows.indexOf(el) * 40;
+    const top = stack.indexOf(el) * 40;
     return { x: 0, y: top, top, left: 0, right: 260, bottom: top + 40, width: 260, height: 40, toJSON: () => ({}) } as DOMRect;
   };
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
-    return this.hasAttribute('aria-level') ? rectFor(this) : zeroRect();
+    return this.hasAttribute('aria-level') || this === dragged ? rectFor(this) : zeroRect();
   });
   const from = rectFor(dragged);
   const to = rectFor(target);
@@ -81,6 +165,11 @@ function dragRowOnto(dragged: HTMLElement, target: HTMLElement) {
   fireEvent.pointerMove(document, { pointerId: 1, clientX: from.x + 60, clientY: from.y + 20 });
   fireEvent.pointerMove(document, { pointerId: 1, clientX: to.x + 10, clientY: to.y + 20 });
   fireEvent.pointerUp(document, { pointerId: 1, clientX: to.x + 10, clientY: to.y + 20 });
+}
+
+/** Tree-row drag kept as the shorthand the node-drag suites use. */
+function dragRowOnto(dragged: HTMLElement, target: HTMLElement) {
+  dragElementOntoRow(dragged, target);
 }
 
 beforeEach(() => {
@@ -106,6 +195,21 @@ beforeEach(() => {
   });
   vi.mocked(api.deleteCollection).mockImplementation(async (id) => {
     serverList = serverList.filter(c => c.id !== id);
+  });
+  // CT4 fake server: the membership add grows the target's counts, so the
+  // panel's post-add resync reads back the new counts (C4-A1).
+  vi.mocked(api.addReposToCollection).mockImplementation(async (id, repoIds) => {
+    const added = repoIds.length;
+    serverList = serverList.map(c => (c.id === id
+      ? { ...c, repo_count: c.repo_count + added, repo_count_recursive: c.repo_count_recursive + added }
+      : c));
+    return { added, skipped: 0 };
+  });
+  vi.mocked(api.removeReposFromCollection).mockImplementation(async (id, repoIds) => {
+    serverList = serverList.map(c => (c.id === id
+      ? { ...c, repo_count: Math.max(0, c.repo_count - repoIds.length) }
+      : c));
+    return { removed: repoIds.length };
   });
 });
 
@@ -256,8 +360,8 @@ describe('CollectionsPanel create (C3-A3)', () => {
   });
 });
 
-describe('CollectionsPanel rename (C3-A4)', () => {
-  it('double-click starts an inline edit; Enter commits the rename', async () => {
+describe('CollectionsPanel rename (C3-A4, R6b double-submit guard)', () => {
+  it('double-click starts an inline edit; Enter commits the rename once', async () => {
     const user = userEvent.setup();
     renderPanel();
     await screen.findByText('Tools');
@@ -270,7 +374,39 @@ describe('CollectionsPanel rename (C3-A4)', () => {
 
     await waitFor(() => expect(api.updateCollection).toHaveBeenCalledWith('b', { name: 'Scripts' }));
     await screen.findByText('Scripts');
-    expect(onToast).not.toHaveBeenCalled(); // success toasts come from the hook's resync path only when configured
+    // R6b: the Enter commit ends the editor; the blur that follows in the
+    // DOM cannot fire a second request (renameDoneRef guard).
+    expect(vi.mocked(api.updateCollection)).toHaveBeenCalledTimes(1);
+    expect(onToast).not.toHaveBeenCalled();
+  });
+
+  it('commits the rename on blur (the second explicit path)', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByText('Tools');
+
+    await user.dblClick(screen.getByText('Tools'));
+    const input = screen.getByDisplayValue('Tools');
+    await user.clear(input);
+    await user.type(input, 'Scripts');
+    fireEvent.blur(input);
+
+    await waitFor(() => expect(api.updateCollection).toHaveBeenCalledWith('b', { name: 'Scripts' }));
+    await screen.findByText('Scripts');
+    expect(vi.mocked(api.updateCollection)).toHaveBeenCalledTimes(1);
+  });
+
+  it('an unchanged name on blur sends nothing', async () => {
+    const user = userEvent.setup();
+    renderPanel();
+    await screen.findByText('Tools');
+
+    await user.dblClick(screen.getByText('Tools'));
+    const input = screen.getByDisplayValue('Tools');
+    fireEvent.blur(input);
+
+    expect(vi.mocked(api.updateCollection)).not.toHaveBeenCalled();
+    expect(screen.getByText('Tools')).toBeInTheDocument();
   });
 
   it('Escape cancels the edit without any request', async () => {
@@ -318,9 +454,9 @@ describe('CollectionsPanel delete (C3-A5)', () => {
   });
 });
 
-describe('CollectionsPanel node drag (C3-A6)', () => {
+describe('CollectionsPanel node drag after the App-level topology lift (C3-A6, C4-A10)', () => {
   it('nests a cross-level drop under the target and toasts', async () => {
-    renderPanel();
+    renderPanelInHost();
     const dragged = await screen.findByRole('treeitem', { name: /Tools/ });
     const target = screen.getByRole('treeitem', { name: /Docs/ });
 
@@ -331,7 +467,7 @@ describe('CollectionsPanel node drag (C3-A6)', () => {
   });
 
   it('sorts a same-level drop into the target slot', async () => {
-    renderPanel();
+    renderPanelInHost();
     const dragged = await screen.findByRole('treeitem', { name: /Firmware/ });
     const target = screen.getByRole('treeitem', { name: /Docs/ });
 
@@ -344,7 +480,7 @@ describe('CollectionsPanel node drag (C3-A6)', () => {
   });
 
   it('refuses a drop onto the node own subtree locally, with no request', async () => {
-    renderPanel();
+    renderPanelInHost();
     const dragged = await screen.findByRole('treeitem', { name: /Firmware/ });
     const target = screen.getByRole('treeitem', { name: /Tools/ });
 
@@ -357,6 +493,119 @@ describe('CollectionsPanel node drag (C3-A6)', () => {
     expect(onToast.mock.calls[0][0]).toEqual({
       message: 'A fleet cannot be dropped into itself or one of its sub-fleets.',
       type: 'warning',
+    });
+  });
+
+  it('a tree drag never starts the dock session and never adds members (C4-A10)', async () => {
+    const session = renderPanelInHost();
+    const dragged = await screen.findByRole('treeitem', { name: /Tools/ });
+    const target = screen.getByRole('treeitem', { name: /Docs/ });
+
+    dragRowOnto(dragged, target);
+
+    await waitFor(() => expect(api.updateCollection).toHaveBeenCalled());
+    // The tree drag stays outside the dock drag session: no active item
+    // was ever set, so the dock bar never rises for it.
+    expect(session.start).not.toHaveBeenCalled();
+    expect(session.cancel).not.toHaveBeenCalled();
+    // Nesting/sorting a fleet is a tree operation, never a membership one.
+    expect(vi.mocked(api.addReposToCollection)).not.toHaveBeenCalled();
+    expect(vi.mocked(api.moveSyncItem)).not.toHaveBeenCalled();
+  });
+});
+
+describe('CollectionsPanel repository drag onto a fleet node (C4-A1/A2/A3)', () => {
+  it('adds a single repository to the fleet, toasts, and refreshes the counts (C4-A1)', async () => {
+    renderPanelWithRepoRow(<FakeRepoRow repoId="r1" label="hello-world" />);
+    const dragged = screen.getByTestId('repo-r1');
+    const target = await screen.findByRole('treeitem', { name: /Firmware/ });
+
+    dragElementOntoRow(dragged, target);
+
+    // The membership add is the only request of the drop.
+    await waitFor(() => expect(api.addReposToCollection).toHaveBeenCalledWith('a', ['r1']));
+    // §5.2: a drop on the tree only tags the repository — never a moveSyncItem.
+    expect(vi.mocked(api.moveSyncItem)).not.toHaveBeenCalled();
+    expect(vi.mocked(api.updateCollection)).not.toHaveBeenCalled();
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith({ message: 'Added to "Firmware"', type: 'success' }));
+    // The panel's counts refresh through the post-add resync: 2 → 3.
+    await waitFor(() => {
+      const firmwareItem = screen.getByRole('treeitem', { name: /Firmware/ });
+      expect(within(firmwareItem).getByText('3')).toBeInTheDocument();
+    });
+  });
+
+  it('carries every checked repository when the dragged row is checked (C4-A2)', async () => {
+    vi.mocked(api.addReposToCollection).mockResolvedValueOnce({ added: 2, skipped: 1 });
+    renderPanelWithRepoRow(<FakeRepoRow repoId="r1" repoIds={['r1', 'r2', 'r3']} label="hello-world" />);    const dragged = screen.getByTestId('repo-r1');
+    const target = await screen.findByRole('treeitem', { name: /Firmware/ });
+
+    dragElementOntoRow(dragged, target);
+
+    // The payload is the whole checked selection, and the toast reports
+    // added/skipped.
+    await waitFor(() => expect(api.addReposToCollection).toHaveBeenCalledWith('a', ['r1', 'r2', 'r3']));
+    await waitFor(() => expect(onToast).toHaveBeenCalledWith({
+      message: 'Added 2 repositories (1 already members)',
+      type: 'success',
+    }));
+    expect(vi.mocked(api.moveSyncItem)).not.toHaveBeenCalled();
+  });
+
+  it('reports a failed whole-batch add through the mapped copy (C4-A2 failure row)', async () => {
+    vi.mocked(api.addReposToCollection).mockRejectedValueOnce(
+      new ApiRequestError('Repository nope not found', 'not_found', 404, 'repo_not_found'),
+    );
+    renderPanelWithRepoRow(<FakeRepoRow repoId="r1" repoIds={['r1', 'nope']} label="hello-world" />);
+    const dragged = screen.getByTestId('repo-r1');
+    const target = await screen.findByRole('treeitem', { name: /Firmware/ });
+
+    dragElementOntoRow(dragged, target);
+
+    await waitFor(() => expect(onToast).toHaveBeenCalledTimes(1));
+    const toast = onToast.mock.calls[0][0];
+    expect(toast.type).toBe('error');
+    // The mapped friendly copy (errorCodeCollectionRepoNotFound) names the
+    // failed batch's cause, with the raw detail behind it.
+    expect(toast.message).toContain('One of the repositories no longer exists. Refresh the list and try again.');
+    expect(toast.message).toContain('Failed to add repositories to the fleet');
+  });
+
+  it('concludes the dock session through its cancel path — the ghost clears (R6b)', async () => {
+    const session = renderPanelWithRepoRow(<FakeRepoRow repoId="r1" label="hello-world" />);
+    const dragged = screen.getByTestId('repo-r1');
+    const target = await screen.findByRole('treeitem', { name: /Firmware/ });
+
+    dragElementOntoRow(dragged, target);
+
+    await waitFor(() => expect(api.addReposToCollection).toHaveBeenCalled());
+    // The drag never landed on the dock bar, so it must not enter the
+    // dock-drop flow (no missed toast, no migration): it concludes through
+    // the session's cancel path, which clears the dragged-item ghost.
+    expect(session.end).not.toHaveBeenCalled();
+    expect(session.cancel).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(api.moveSyncItem)).not.toHaveBeenCalled();
+  });
+});
+
+describe('CollectionsPanel membership events (C4-A1 count refresh)', () => {
+  it('resyncs the list when a membership change is announced', async () => {
+    renderPanel();
+    await screen.findByText('Firmware');
+    const readsBefore = vi.mocked(api.listCollections).mock.calls.length;
+
+    // A membership change performed elsewhere (the add-to-fleet dialog, a
+    // drawer chip removal) announces itself; the panel's counts follow.
+    const grown = serverList.map(c => (c.id === 'a'
+      ? { ...c, repo_count: 9, repo_count_recursive: 12 }
+      : c));
+    serverList = grown;
+    window.dispatchEvent(new CustomEvent('repoharbor-collections-changed'));
+
+    await waitFor(() => expect(vi.mocked(api.listCollections).mock.calls.length).toBeGreaterThan(readsBefore));
+    await waitFor(() => {
+      const firmwareItem = screen.getByRole('treeitem', { name: /Firmware/ });
+      expect(within(firmwareItem).getByText('9')).toBeInTheDocument();
     });
   });
 });
@@ -386,7 +635,9 @@ describe('CollectionTree controlled export surface (C3-A9)', () => {
     expectTypeOf<CollectionTreeProps['selectedId']>().toEqualTypeOf<string | null>();
     expectTypeOf<CollectionTreeProps['onSelect']>().toEqualTypeOf<(id: string) => void>();
     expectTypeOf<CollectionTreeProps['onRename']>().toEqualTypeOf<(id: string, name: string) => void>();
-    expectTypeOf<CollectionTreeProps['onDrop']>().toEqualTypeOf<(draggedId: string, targetId: string) => void>();
+    expectTypeOf<CollectionTreeProps['allItem']>().toEqualTypeOf<
+      { label: string; selected: boolean; onSelect: () => void } | undefined
+    >();
   });
 
   it('drives selection, rename, child-create and delete through host callbacks', async () => {
@@ -395,7 +646,6 @@ describe('CollectionTree controlled export surface (C3-A9)', () => {
     const onRename = vi.fn();
     const onCreateChild = vi.fn();
     const onDelete = vi.fn();
-    const onDrop = vi.fn();
     renderWithTheme(
       <CollectionTree
         collections={[firmware, tools]}
@@ -404,7 +654,6 @@ describe('CollectionTree controlled export surface (C3-A9)', () => {
         onRename={onRename}
         onCreateChild={onCreateChild}
         onDelete={onDelete}
-        onDrop={onDrop}
         t={t}
       />,
     );
@@ -430,6 +679,29 @@ describe('CollectionTree controlled export surface (C3-A9)', () => {
     await user.click(within(firmwareItem).getByRole('button', { name: 'Fleet actions' }));
     await user.click(screen.getByText('Delete'));
     expect(onDelete).toHaveBeenCalledWith('a');
+  });
+
+  it('renders the optional「全部仓库」root row and reports its click (§5.7)', async () => {
+    const user = userEvent.setup();
+    const onAllSelect = vi.fn();
+    renderWithTheme(
+      <CollectionTree
+        collections={[firmware]}
+        selectedId="a"
+        onSelect={vi.fn()}
+        onRename={vi.fn()}
+        onCreateChild={vi.fn()}
+        onDelete={vi.fn()}
+        allItem={{ label: 'All repositories', selected: false, onSelect: onAllSelect }}
+        t={t}
+      />,
+    );
+
+    const allItem = await screen.findByRole('treeitem', { name: 'All repositories' });
+    expect(allItem).toHaveAttribute('aria-level', '1');
+    expect(allItem).toHaveAttribute('aria-selected', 'false');
+    await user.click(within(allItem).getByText('All repositories'));
+    expect(onAllSelect).toHaveBeenCalledTimes(1);
   });
 });
 

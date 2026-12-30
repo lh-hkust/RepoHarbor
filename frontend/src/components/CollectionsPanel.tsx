@@ -1,8 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-  DndContext, pointerWithin, useDraggable, useDroppable,
-  type DragEndEvent,
-} from '@dnd-kit/core';
+import { useDraggable, useDroppable } from '@dnd-kit/core';
 import {
   Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogContentText,
   DialogTitle, IconButton, ListItemIcon, Menu, MenuItem, TextField, Tooltip,
@@ -18,11 +15,15 @@ import MoreHorizOutlined from '@mui/icons-material/MoreHorizOutlined';
 import RefreshOutlined from '@mui/icons-material/RefreshOutlined';
 import SailingOutlined from '@mui/icons-material/SailingOutlined';
 import type { Collection } from '../domain';
-import { useDragSensors } from '../hooks/useDragSensors';
 import {
   buildCollectionTree, planCollectionDrop, useCollections,
   type CollectionToast, type CollectionTreeNode,
 } from '../hooks/useCollections';
+import {
+  COLLECTION_REPO_DROP_EVENT, COLLECTION_TREE_DROP_EVENT,
+  useCollectionMembership,
+  type CollectionRepoDropDetail, type CollectionTreeDropDetail,
+} from '../hooks/useCollectionMembership';
 import type { TranslateFn } from '../utils/errorMapping';
 
 /** localStorage key of the panel's collapsed state (Sidebar precedent). */
@@ -45,6 +46,14 @@ interface CollectionDragData {
  * callback live with the host. Only node expansion/collapse and the inline
  * rename editor stay internal to the tree.
  *
+ * Drag topology (R6b): every node is a draggable/droppable of the
+ * surrounding **App-level** DndContext — the tree owns no DndContext of
+ * its own. The App-level dispatch routes a repository drop onto a node to
+ * the membership add and a node-on-node drop to the tree owner's nest/sort
+ * logic, both through the window events of useCollectionMembership; a host
+ * that mounts the tree outside App wraps it in a DndContext wired the same
+ * way.
+ *
  * a11y (§5.8): `role="tree"`/`"treeitem"` with `aria-level`, `aria-expanded`
  * on parent items; the rename editor commits on Enter and cancels on Esc.
  */
@@ -61,8 +70,12 @@ export interface CollectionTreeProps {
   onCreateChild: (parentId: string) => void;
   /** `⋯` menu → delete; the host owns the confirm dialog. */
   onDelete: (id: string) => void;
-  /** A node was dropped onto another node (nest or same-level sort). */
-  onDrop: (draggedId: string, targetId: string) => void;
+  /**
+   * The optional「全部仓库」root row (§5.7): clicking it clears the fleet
+   * filter, returning the host's table to every repository. Rendered only
+   * when the host drives the selection through the filter.
+   */
+  allItem?: { label: string; selected: boolean; onSelect: () => void };
   t: TranslateFn;
 }
 
@@ -269,13 +282,12 @@ function CollectionTreeNodeRow({
 }
 
 export function CollectionTree(props: CollectionTreeProps) {
-  const { collections, onDrop, t } = props;
+  const { collections, allItem, t } = props;
   const forest = useMemo(() => buildCollectionTree(collections), [collections]);
   // Node expansion/collapse is internal tree state (design §5.1); the set
   // holds the *collapsed* ids so fresh nodes render expanded.
   const [collapsedIds, setCollapsedIds] = useState<ReadonlySet<string>>(new Set());
   const [renamingId, setRenamingId] = useState<string | null>(null);
-  const sensors = useDragSensors();
 
   const handleToggleExpand = useCallback((id: string) => {
     setCollapsedIds(prev => {
@@ -286,34 +298,53 @@ export function CollectionTree(props: CollectionTreeProps) {
     });
   }, []);
 
-  const handleDragEnd = useCallback((event: DragEndEvent) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const draggedId = (active.data.current as CollectionDragData | undefined)?.collectionId;
-    const targetId = (over.data.current as CollectionDragData | undefined)?.collectionId;
-    if (!draggedId || !targetId) return;
-    onDrop(draggedId, targetId);
-  }, [onDrop]);
+  // R6b: no DndContext here — the nodes are drag sources and drop targets
+  // of the surrounding App-level context, and the App-level dispatch
+  // decides what a drop means (repo payload → membership add; collection
+  // payload → the nest/sort the tree owner performs).
 
   return (
-    <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={handleDragEnd}>
-      <Box role="tree" aria-label={t('collectionPanelTitle')} sx={{ overflowY: 'auto', flex: 1, py: 0.5 }}>
-        {forest.map(node => (
-          <CollectionTreeNodeRow
-            key={node.collection.id}
-            node={node}
-            level={1}
-            selectedId={props.selectedId}
-            renamingId={renamingId}
-            onStartRename={setRenamingId}
-            onEndRename={() => setRenamingId(null)}
-            collapsedIds={collapsedIds}
-            onToggleExpand={handleToggleExpand}
-            treeProps={props}
-          />
-        ))}
-      </Box>
-    </DndContext>
+    <Box role="tree" aria-label={t('collectionPanelTitle')} sx={{ overflowY: 'auto', flex: 1, py: 0.5 }}>
+      {allItem && (
+        <Box
+          role="treeitem"
+          aria-level={1}
+          aria-selected={allItem.selected}
+          onClick={(e) => { e.stopPropagation(); allItem.onSelect(); }}
+          sx={{
+            display: 'flex', alignItems: 'center', gap: 0.5,
+            pl: 1, pr: 0.5, py: 0.25, minHeight: 32,
+            borderRadius: 1, cursor: 'pointer',
+            bgcolor: allItem.selected ? 'action.selected' : 'transparent',
+            '&:hover': { bgcolor: 'action.hover' },
+          }}
+        >
+          <Box sx={{ width: 24, flexShrink: 0 }} aria-hidden />
+          <Typography
+            variant="body2"
+            noWrap
+            component="span"
+            sx={{ flex: 1, minWidth: 0, fontWeight: allItem.selected ? 600 : 400 }}
+          >
+            {allItem.label}
+          </Typography>
+        </Box>
+      )}
+      {forest.map(node => (
+        <CollectionTreeNodeRow
+          key={node.collection.id}
+          node={node}
+          level={1}
+          selectedId={props.selectedId}
+          renamingId={renamingId}
+          onStartRename={setRenamingId}
+          onEndRename={() => setRenamingId(null)}
+          collapsedIds={collapsedIds}
+          onToggleExpand={handleToggleExpand}
+          treeProps={props}
+        />
+      ))}
+    </Box>
   );
 }
 
@@ -321,6 +352,16 @@ export interface CollectionsPanelProps {
   t: TranslateFn;
   /** The host's toast sink (the repositories page's onToast). */
   onToast: (toast: CollectionToast) => void;
+  /**
+   * The fleet filter selection, when the host drives it (CT4): the
+   * repositories page keeps the selection in its URL, so clicking a node
+   * filters the table and「全部仓库」clears it. Without it the panel owns a
+   * purely visual selection (the CT3 standalone behavior).
+   */
+  selection?: {
+    selectedId: string | null;
+    onSelect: (id: string | null) => void;
+  };
 }
 
 /**
@@ -330,14 +371,26 @@ export interface CollectionsPanelProps {
  * list, the create/rename/delete dialogs and the drag decisions, while the
  * tree itself is the shared controlled component exported above.
  *
+ * Drag topology (R6b): the tree nodes register with the App-level
+ * DndContext, and the App-level dispatch announces its decisions on the
+ * window bus — the panel answers a repository drop by adding the members
+ * (§5.2: pure metadata, zero moveSyncItem requests) and a node-on-node
+ * drop by running the nest/sort plan. The membership hook reports through
+ * the host's toast sink and announces COLLECTIONS_CHANGED_EVENT, which the
+ * panel's own fleet list re-reads so the node counts refresh at once.
+ *
  * A failure of the collections endpoints never blocks the page: it renders
  * an error state with a retry inside the panel only (C3-A7).
  */
-export function CollectionsPanel({ t, onToast }: CollectionsPanelProps) {
+export function CollectionsPanel({ t, onToast, selection }: CollectionsPanelProps) {
   const {
     collections, loading, loadFailure, reload,
     createCollection, renameCollection, moveCollection, deleteCollection,
   } = useCollections({ t, onToast });
+  const membership = useCollectionMembership({ t, onToast });
+  /** The latest list, so the drop listeners resolve names correctly. */
+  const collectionsRef = useRef(collections);
+  collectionsRef.current = collections;
 
   const [collapsed, setCollapsed] = useState(() => {
     try {
@@ -346,7 +399,16 @@ export function CollectionsPanel({ t, onToast }: CollectionsPanelProps) {
       return false;
     }
   });
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [internalSelectedId, setInternalSelectedId] = useState<string | null>(null);
+  const selectedId = selection ? selection.selectedId : internalSelectedId;
+  const handleSelect = useCallback((id: string) => {
+    if (selection) selection.onSelect(id);
+    else setInternalSelectedId(id);
+  }, [selection]);
+  const clearSelection = useCallback(() => {
+    if (selection) selection.onSelect(null);
+    else setInternalSelectedId(null);
+  }, [selection]);
   /** The create dialog's target: null = a root fleet, string = the parent id. */
   const [createParent, setCreateParent] = useState<string | null | undefined>(undefined);
   const [createName, setCreateName] = useState('');
@@ -387,7 +449,7 @@ export function CollectionsPanel({ t, onToast }: CollectionsPanelProps) {
     setDeleting(true);
     try {
       await deleteCollection(deleteTarget.id);
-      if (selectedId === deleteTarget.id) setSelectedId(null);
+      if (selectedId === deleteTarget.id) clearSelection();
       setDeleteTarget(null);
     } finally {
       setDeleting(false);
@@ -417,6 +479,38 @@ export function CollectionsPanel({ t, onToast }: CollectionsPanelProps) {
     }
     void moveCollection(draggedId, plan.parentId, plan.position);
   }, [collections, moveCollection, onToast, t]);
+
+  // R6b: the App-level dispatch routes a node-on-node drop here through the
+  // window bus; the ref always calls the latest plan so the listener never
+  // goes stale behind a list change.
+  const handleDropRef = useRef(handleDrop);
+  handleDropRef.current = handleDrop;
+  useEffect(() => {
+    const onTreeDrop = (event: Event) => {
+      const detail = (event as CustomEvent<CollectionTreeDropDetail>).detail;
+      if (!detail?.draggedId || !detail?.targetId) return;
+      handleDropRef.current(detail.draggedId, detail.targetId);
+    };
+    window.addEventListener(COLLECTION_TREE_DROP_EVENT, onTreeDrop);
+    return () => window.removeEventListener(COLLECTION_TREE_DROP_EVENT, onTreeDrop);
+  }, []);
+
+  // §5.2: a repository (single or a multi-select payload) released on a
+  // node becomes a member of that fleet — pure metadata. The membership
+  // hook reports through the toast sink, and the node counts follow
+  // through COLLECTIONS_CHANGED_EVENT (C4-A1).
+  const addReposRef = useRef(membership.addRepos);
+  addReposRef.current = membership.addRepos;
+  useEffect(() => {
+    const onRepoDrop = (event: Event) => {
+      const detail = (event as CustomEvent<CollectionRepoDropDetail>).detail;
+      if (!detail?.collectionId || !Array.isArray(detail.repoIds) || detail.repoIds.length === 0) return;
+      const target = collectionsRef.current.find(c => c.id === detail.collectionId);
+      void addReposRef.current(detail.collectionId, target?.name ?? detail.collectionId, detail.repoIds);
+    };
+    window.addEventListener(COLLECTION_REPO_DROP_EVENT, onRepoDrop);
+    return () => window.removeEventListener(COLLECTION_REPO_DROP_EVENT, onRepoDrop);
+  }, []);
 
   if (collapsed) {
     return (
@@ -518,11 +612,15 @@ export function CollectionsPanel({ t, onToast }: CollectionsPanelProps) {
         <CollectionTree
           collections={collections}
           selectedId={selectedId}
-          onSelect={setSelectedId}
+          onSelect={handleSelect}
           onRename={(id, name) => { void renameCollection(id, name); }}
           onCreateChild={(parentId) => openCreate(parentId)}
           onDelete={(id) => setDeleteTarget(collections.find(c => c.id === id) ?? null)}
-          onDrop={handleDrop}
+          allItem={selection ? {
+            label: t('collectionAllRepos'),
+            selected: selectedId === null,
+            onSelect: clearSelection,
+          } : undefined}
           t={t}
         />
       )}

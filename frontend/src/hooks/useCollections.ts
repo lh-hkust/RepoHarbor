@@ -4,6 +4,7 @@ import type { Collection } from '../domain';
 import { logger } from '../utils/logger';
 import { toastError, type TranslateFn } from '../utils/errorMapping';
 import type { TranslationKey } from '../i18n';
+import { COLLECTIONS_CHANGED_EVENT } from './useCollectionMembership';
 
 /** Toast payload shape shared with the repository page's onToast callback. */
 export interface CollectionToast {
@@ -251,6 +252,17 @@ export function useCollections({ t, onToast }: UseCollectionsOptions): UseCollec
       logger.error('collections: failed to resync collections:', error);
     }
   }, []);
+
+  // CT4: a membership mutation performed elsewhere (a drag onto a tree
+  // node, the add-to-fleet dialog, a drawer chip removal) announces itself
+  // on the window bus; the panel's counts follow at once (C4-A1). The
+  // silent resync keeps the current list on failure — a fleet read must
+  // never blank the tree over a transient error.
+  useEffect(() => {
+    const onChanged = () => { void resync(); };
+    window.addEventListener(COLLECTIONS_CHANGED_EVENT, onChanged);
+    return () => window.removeEventListener(COLLECTIONS_CHANGED_EVENT, onChanged);
+  }, [resync]);
 
   const mutate = useCallback(async (options: {
     run: () => Promise<unknown>;
